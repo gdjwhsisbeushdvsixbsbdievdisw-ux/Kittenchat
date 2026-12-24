@@ -47,3 +47,19 @@ Khi bật đăng nhập Google OAuth 2.0 hoặc cấu hình tên miền ủy quy
 ### 2. Thêm vào Firebase Authentication -> Settings -> Authorized Domains:
 - `ais-dev-d34odhw4qlkco6tqj5nwy2-613084767814.asia-southeast1.run.app`
 - `sublime-2-306297609341.asia-southeast1.run.app`
+- `gdjwhsisbeushdvsixbsbdievdisw-ux.github.io`
+- `{{DOMAIN_MAY_CHU}}` (ví dụ: tên miền Render của bạn, không có `https://`)
+
+## Triển khai Máy chủ & Kết nối GitHub Pages
+
+1. **Deploy máy chủ (`server.ts`)**: GitHub Pages chỉ chạy giao diện tĩnh nên không chạy được `server.ts`. Dùng **Publish** của AI Studio hoặc **Render** (kho đã có sẵn `render.yaml`), sau đó lấy URL máy chủ thay vào `{{URL_MAY_CHU}}`.
+2. **Cấu hình khóa bí mật trên máy chủ** (tuyệt đối không ghi vào mã nguồn):
+   - `GEMINI_API_KEY`: khóa Gemini AI.
+   - `SESSION_SECRET`: khóa ký phiên đăng nhập (Render tự sinh qua `generateValue: true`).
+   - `ALLOWED_ORIGINS`: danh sách nguồn được phép gọi API (ví dụ: `https://gdjwhsisbeushdvsixbsbdievdisw-ux.github.io`).
+   - `RESEND_API_KEY` (và tùy chọn `RESEND_FROM_EMAIL`): gửi OTP qua email thật.
+3. **Tự kết nối GitHub Pages với máy chủ**: Trong kho GitHub → **Settings → Secrets and variables → Actions → Variables**, thêm:
+   - `VITE_API_BASE` = `{{URL_MAY_CHU}}`
+   - `USE_GITHUB_ACTIONS_PAGES` = `true`
+   *(Sau đó ở **Settings → Pages → Source**, chọn **GitHub Actions**).*
+

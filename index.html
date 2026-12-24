@@ -170,9 +170,15 @@
               placeholder="Tìm nhân vật, tác giả..."
               aria-label="Tìm kiếm nhân vật"
             />
+            <button type="button" id="mobile-search-close-btn" class="icon-btn icon-btn--plain mobile-search-close" title="Đóng tìm kiếm" aria-label="Đóng tìm kiếm">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
           </form>
 
           <div class="topbar-actions">
+            <button type="button" id="mobile-search-toggle-btn" class="icon-btn mobile-search-toggle" title="Tìm kiếm" aria-label="Mở tìm kiếm" aria-expanded="false" aria-controls="global-search-form">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            </button>
             <button type="button" id="topbar-notif-btn" class="icon-btn" title="Thông báo" aria-label="Thông báo">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
               <span id="topbar-notif-count" class="notif-badge tabular hidden">0</span>

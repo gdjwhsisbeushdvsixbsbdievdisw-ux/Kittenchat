@@ -331,6 +331,46 @@ html.dark .topbar {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.mobile-search-toggle,
+.mobile-search-close {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .topbar-search {
+    display: none;
+  }
+
+  .mobile-search-toggle {
+    display: inline-flex;
+  }
+
+  .topbar.is-search-open > #mobile-menu-btn,
+  .topbar.is-search-open > .brand--mobile,
+  .topbar.is-search-open > .topbar-actions {
+    display: none;
+  }
+
+  .topbar.is-search-open .topbar-search {
+    display: flex;
+    max-width: none;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .topbar.is-search-open .topbar-search input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .topbar.is-search-open .mobile-search-close {
+    display: inline-flex;
+    flex-shrink: 0;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
