@@ -1,0 +1,6 @@
+{
+  "name": "Sublime",
+  "description": "Nền tảng trò chuyện nhân vật AI, sáng tạo nhân vật HTML và cộng đồng hiện đại với giao diện xanh dương và trắng tối giản.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

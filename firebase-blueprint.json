@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Public profile of a Sublime user, creator, or staff member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "staffRole": { "type": "string", "enum": ["none", "moderator", "admin", "super_admin", "owner"] },
+        "tier": { "type": "string", "enum": ["user", "vip", "creator", "vip_creator"] },
+        "creatorLevel": { "type": "string", "enum": ["none", "new", "official", "featured"] },
+        "followersCount": { "type": "integer" },
+        "followingCount": { "type": "integer" },
+        "charactersCount": { "type": "integer" },
+        "gems": { "type": "integer" },
+        "coins": { "type": "integer" },
+        "level": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "inviteCode": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isVerified": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "staffRole", "tier", "isPublic", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "User Private Info",
+      "description": "Isolated PII and personal preferences for a Sublime user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "ageVerified18": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["vi", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "dmPrivacy": { "type": "string", "enum": ["everyone", "followers", "nobody"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "referredBy": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "ageVerified18", "onboardingCompleted", "updatedAt"]
+    },
+    "Character": {
+      "title": "AI Character",
+      "description": "Standard or HTML AI character created by a user or creator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortDescription": { "type": "string", "maxLength": 240 },
+        "greeting": { "type": "string", "maxLength": 2000 },
+        "personality": { "type": "string", "maxLength": 4000 },
+        "worldLore": { "type": "string", "maxLength": 3000 },
+        "sampleDialogue": { "type": "string", "maxLength": 3000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array" },
+        "language": { "type": "string", "enum": ["vi", "en", "ja", "ko"] },
+        "type": { "type": "string", "enum": ["standard", "html"] },
+        "htmlTemplate": { "type": "string", "maxLength": 16000 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "status": { "type": "string", "enum": ["draft", "pending", "published", "rejected"] },
+        "isNsfw18": { "type": "boolean" },
+        "isVipOnly": { "type": "boolean" },
+        "tokenPrice": { "type": "integer" },
+        "communityRecommended": { "type": "boolean" },
+        "editorsPick": { "type": "boolean" },
+        "chatCount": { "type": "integer" },
+        "likeCount": { "type": "integer" },
+        "followCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "authorName", "name", "type", "visibility", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Message inside a user's private character chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "threadId", "ownerId", "role", "content", "createdAt"]
+    },
+    "ForumPost": {
+      "title": "Forum Post",
+      "description": "Community forum thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "isPinned": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["public", "vip", "creator", "hidden"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "authorName", "category", "title", "content", "visibility", "createdAt", "updatedAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Stories, guides, and character reviews.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["story", "guide", "review"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "status": { "type": "string", "enum": ["draft", "pending", "published", "rejected"] },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "authorName", "kind", "title", "visibility", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "Support Ticket",
+      "description": "User help request, feedback, or bug report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["bug", "feedback", "payment", "account", "report"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Admin Audit Log",
+      "description": "Immutable record of administrative actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorName", "actorRole", "action", "createdAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "Admin Role Record",
+      "description": "Trusted staff role document checked by security rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["moderator", "admin", "super_admin", "owner"] },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "ChatModule": {
+      "title": "Chat Module",
+      "description": "Admin-managed AI chat module configuration with pricing in diamonds/gold and masked API key reference (no plaintext secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 300 },
+        "model": { "type": "string", "enum": ["gemini-helium", "gemini-4-neon"] },
+        "gemsCost": { "type": "integer" },
+        "goldCost": { "type": "integer" },
+        "freeForVip": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "apiKeySource": { "type": "string", "enum": ["server_env", "internal_scoped"] },
+        "apiKeyPrefix": { "type": "string", "maxLength": 24 },
+        "apiKeyLastFour": { "type": "string", "maxLength": 8 },
+        "hasApiKey": { "type": "boolean" },
+        "usageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "model", "gemsCost", "goldCost", "freeForVip", "enabled", "isDefault", "apiKeySource", "hasApiKey", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Trusted RBAC mapping for Moderator, Admin, Super Admin, and Owner."
+    },
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public user profile visible across characters, forums, and rankings."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII, age gate, theme, language, and privacy preferences."
+    },
+    "/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Standard and HTML AI character catalog."
+    },
+    "/users/{uid}/chats/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User's private character chat message history."
+    },
+    "/forumPosts/{postId}": {
+      "schema": { "$ref": "#/entities/ForumPost" },
+      "description": "Community forum threads with role-based category visibility."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Stories, guides, and reviews."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets owned by users and managed by staff."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin action audit trail."
+    },
+    "/chatModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/ChatModule" },
+      "description": "Publicly readable active AI chat modules (masked key metadata only); admin-only write access."
+    }
+  }
+}

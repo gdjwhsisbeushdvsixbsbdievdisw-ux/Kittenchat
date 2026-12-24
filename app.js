@@ -1,0 +1,6529 @@
+(function () {
+  'use strict';
+
+  var STORAGE_KEYS = {
+    theme: 'sublime_theme',
+    soundMuted: 'sublime_sound_muted',
+    token: 'sublime_auth_token_v1',
+    user: 'sublime_current_user_v1',
+    users: 'sublime_users_dir_v1',
+    chars: 'sublime_characters_v1',
+    chats: 'sublime_chats_v1',
+    memories: 'sublime_chat_memories_v1',
+    likes: 'sublime_likes_v1',
+    saves: 'sublime_saves_v1',
+    follows: 'sublime_follows_v1',
+    unlocked: 'sublime_unlocked_chars_v1',
+    missions: 'sublime_missions_v1',
+    txs: 'sublime_transactions_v1',
+    notifications: 'sublime_notifications_v1',
+    dms: 'sublime_dms_v1',
+    groups: 'sublime_groups_v1',
+    forum: 'sublime_forum_v1',
+    couples: 'sublime_couples_v1',
+    votedCouples: 'sublime_voted_couples_v1',
+    reports: 'sublime_reports_v1',
+    tickets: 'sublime_tickets_v1',
+    codes: 'sublime_gift_codes_v1',
+    diaries: 'sublime_diaries_v1',
+    affection: 'sublime_affection_v1',
+    inventory: 'sublime_inventory_v1',
+    nsfw: 'sublime_show_nsfw_v1',
+    annDismissed: 'sublime_ann_dismissed_v1',
+    events: 'sublime_events_v1',
+    claimedEvents: 'sublime_claimed_events_v1',
+    hiddenEvents: 'sublime_hidden_events_v1',
+    checkin: 'sublime_checkin_v1',
+    personas: 'sublime_personas_v1',
+    activePersonaId: 'sublime_active_persona_v1',
+    xpBoostCharges: 'sublime_xp_boost_charges_v1',
+    apiBase: 'sublime_api_base_v1',
+    localAuth: 'sublime_local_auth_v1'
+  };
+
+  var SHOP_CATALOG = [
+    { id: 'vip-7d', category: 'vip', name: 'Gói VIP 7 Ngày', desc: 'Mở khóa nhân vật VIP và sử dụng mô-đun chat tiêu chuẩn ưu tiên.', priceCurrency: 'gems', price: 120, grantTier: 'vip', badge: 'VIP Tiên phong' },
+    { id: 'vip-30d', category: 'vip', name: 'Gói VIP 30 Ngày', desc: 'Trải nghiệm VIP đầy đủ một tháng cùng huy hiệu nổi bật trên hồ sơ.', priceCurrency: 'gems', price: 360, grantTier: 'vip', badge: 'VIP Thành viên' },
+    { id: 'creator-pro', category: 'vip', name: 'Gói Creator Pro', desc: 'Nâng hạng VIP · Creator và gắn huy hiệu Creator Pro.', priceCurrency: 'gems', price: 500, grantTier: 'vip_creator', badge: 'Creator Pro' },
+    { id: 'ex-c2g-1', category: 'exchange', name: 'Đổi 500 Xu → 25 Kim cương', desc: 'Quy đổi nhanh Xu kiếm được từ nhiệm vụ sang Kim cương.', priceCurrency: 'coins', price: 500, grantCurrency: 'gems', grantAmount: 25 },
+    { id: 'ex-c2g-2', category: 'exchange', name: 'Đổi 1.000 Xu → 55 Kim cương', desc: 'Gói quy đổi ưu đãi thêm 5 Kim cương khi đổi số lượng lớn.', priceCurrency: 'coins', price: 1000, grantCurrency: 'gems', grantAmount: 55 },
+    { id: 'ex-g2c-1', category: 'exchange', name: 'Đổi 20 Kim cương → 300 Xu', desc: 'Bổ sung nhanh Xu để mua quà tặng trong phòng chat AI.', priceCurrency: 'gems', price: 20, grantCurrency: 'coins', grantAmount: 300 },
+    { id: 'ex-g2c-2', category: 'exchange', name: 'Đổi 50 Kim cương → 800 Xu', desc: 'Gói đổi Kim cương sang Xu tiết kiệm hơn.', priceCurrency: 'gems', price: 50, grantCurrency: 'coins', grantAmount: 800 },
+    { id: 'it-gift-box', category: 'item', name: 'Hộp quà Bí ẩn', desc: 'Mở trong Túi đồ để nhận ngẫu nhiên Xu, Kim cương và +20 XP.', priceCurrency: 'coins', price: 100 },
+    { id: 'it-coffee', category: 'item', name: 'Cà phê ấm', desc: 'Quà tặng thân thiện — dùng trong Túi đồ để tặng nhân vật (+20 thiện cảm).', priceCurrency: 'coins', price: 50 },
+    { id: 'it-rose', category: 'item', name: 'Hoa hồng pha lê', desc: 'Món quà sang trọng — dùng trong Túi đồ để tặng nhân vật (+35 thiện cảm).', priceCurrency: 'coins', price: 80 },
+    { id: 'it-xp-boost', category: 'item', name: 'Vé tăng tốc XP ×2', desc: 'Dùng trong Túi đồ để kích hoạt 10 lượt nhận XP nhân đôi ×2.', priceCurrency: 'gems', price: 60 },
+    { id: 'it-frame-blue', category: 'item', name: 'Khung hồ sơ Xanh dương', desc: 'Phụ kiện trang trí tối giản cho hồ sơ cá nhân Sublime.', priceCurrency: 'gems', price: 120, badge: 'Khung Xanh dương' },
+    { id: 'it-badge-art', category: 'item', name: 'Huy hiệu Sáng tạo', desc: 'Gắn thêm huy hiệu Sáng tạo vào bộ sưu tập cá nhân của bạn.', priceCurrency: 'coins', price: 200, badge: 'Nhà Sáng tạo' }
+  ];
+
+  var CHECKIN_REWARDS = [
+    { day: 1, coins: 40, gems: 0, xp: 15, label: '40 Xu' },
+    { day: 2, coins: 60, gems: 0, xp: 20, label: '60 Xu' },
+    { day: 3, coins: 40, gems: 10, xp: 25, label: '10 KC' },
+    { day: 4, coins: 100, gems: 0, xp: 30, label: '100 Xu' },
+    { day: 5, coins: 60, gems: 15, xp: 35, label: '15 KC' },
+    { day: 6, coins: 150, gems: 0, xp: 40, label: '150 Xu' },
+    { day: 7, coins: 200, gems: 40, xp: 80, label: '40 KC + 200 Xu' }
+  ];
+
+  var BOOTSTRAP_OWNER_EMAIL = 'gdjwhsisbeushdvsixbsbdievdisw@gmail.com';
+  var MIN_LEVEL = 1;
+  var MAX_LEVEL = 100;
+  var STAFF_RANK = { none: 0, moderator: 1, admin: 2, super_admin: 3, owner: 4 };
+  var STAFF_LABEL = {
+    none: 'Thành viên',
+    moderator: 'Moderator',
+    admin: 'Admin',
+    super_admin: 'Super Admin',
+    owner: 'Owner'
+  };
+  var TIER_LABEL = { user: 'User', vip: 'VIP', creator: 'Creator', vip_creator: 'VIP · Creator' };
+
+  var RUNTIME = (function () {
+    var cfg = typeof window !== 'undefined' && window.__SUBLIME_RUNTIME__;
+    if (cfg && typeof cfg === 'object') {
+      return {
+        hasBackend: Boolean(cfg.hasBackend),
+        assetBase: typeof cfg.assetBase === 'string' && cfg.assetBase ? cfg.assetBase : './assets/images/',
+        apiBase: typeof cfg.apiBase === 'string' ? cfg.apiBase.trim().replace(/\/+$/, '') : ''
+      };
+    }
+    return {
+      hasBackend: false,
+      assetBase: './public/assets/images/',
+      apiBase: ''
+    };
+  })();
+
+  var ASSET_BASE = RUNTIME.assetBase.replace(/\/+$/, '') + '/';
+
+  var ASSETS = {
+    heroEvent: ASSET_BASE + 'hero_event_banner_1797736505888.jpg',
+    elena: ASSET_BASE + 'char_elena_1797736506220.jpg',
+    minh: ASSET_BASE + 'char_minh_1797736505957.jpg',
+    sora: ASSET_BASE + 'char_sora_1797736506081.jpg',
+    linh: ASSET_BASE + 'char_linh_1797736505227.jpg',
+    coupleBanner: ASSET_BASE + 'couple_banner_1797736507526.jpg'
+  };
+
+  var GENRES = [
+    'Tất cả',
+    'Đời thường',
+    'Khoa học viễn tưởng',
+    'Kỳ ảo',
+    'Lãng mạn',
+    'Trinh thám',
+    'Cố vấn học tập',
+    'Nghệ thuật & Thiết kế'
+  ];
+
+  function getHtmlTemplate(key) {
+    var tpl = document.getElementById('tpl-html-' + key);
+    return tpl ? tpl.innerHTML.trim() : '';
+  }
+
+  var SEED_USERS = [
+    {
+      uid: 'owner-sublime',
+      displayName: 'Nguyễn Minh Quân',
+      email: 'owner@sublime.example',
+      bio: 'Nhà sáng lập & kiến trúc sư hệ thống Sublime. Yêu thích nhân vật AI giàu chiều sâu.',
+      avatarUrl: ASSETS.minh,
+      bannerUrl: ASSETS.heroEvent,
+      staffRole: 'owner',
+      tier: 'vip_creator',
+      creatorLevel: 'featured',
+      followersCount: 4820,
+      gems: 1250,
+      coins: 3400,
+      level: 28,
+      xp: 16200,
+      claimedLevelRewards: [1, 2, 3, 4, 5, 10, 15, 20, 25],
+      isVerified: true,
+      isBanned: false,
+      joinedAt: '2025-02-10',
+      badges: ['Nhà sáng lập', 'Creator Nổi bật']
+    },
+    {
+      uid: 'creator-ha-my',
+      displayName: 'Trần Hà My',
+      email: 'hamy@sublime.example',
+      bio: 'Tác giả chuyên dòng nhân vật HTML & cốt truyện thư viện, trinh thám.',
+      avatarUrl: ASSETS.elena,
+      bannerUrl: ASSETS.coupleBanner,
+      staffRole: 'moderator',
+      tier: 'vip_creator',
+      creatorLevel: 'official',
+      followersCount: 3150,
+      gems: 540,
+      coins: 1920,
+      level: 21,
+      xp: 9200,
+      claimedLevelRewards: [1, 5, 10, 15, 20],
+      isVerified: true,
+      isBanned: false,
+      joinedAt: '2025-05-18',
+      badges: ['Moderator Tận tâm', 'Creator Chính thức']
+    },
+    {
+      uid: 'creator-tuan-anh',
+      displayName: 'Lê Tuấn Anh',
+      email: 'tuananh@sublime.example',
+      bio: 'Xây dựng nhân vật cố vấn học tập và khoa học viễn tưởng.',
+      avatarUrl: ASSETS.sora,
+      bannerUrl: ASSETS.heroEvent,
+      staffRole: 'admin',
+      tier: 'creator',
+      creatorLevel: 'featured',
+      followersCount: 2490,
+      gems: 390,
+      coins: 1120,
+      level: 19,
+      xp: 7500,
+      claimedLevelRewards: [1, 5, 10, 15],
+      isVerified: true,
+      isBanned: false,
+      joinedAt: '2025-04-02',
+      badges: ['Admin Hệ thống']
+    },
+    {
+      uid: 'user-thanh-ngan',
+      displayName: 'Phạm Thanh Ngân',
+      email: 'ngan@sublime.example',
+      bio: 'Thích trò chuyện nhẹ nhàng buổi tối và sưu tầm truyện nhiều chương.',
+      avatarUrl: ASSETS.linh,
+      bannerUrl: ASSETS.coupleBanner,
+      staffRole: 'none',
+      tier: 'vip',
+      creatorLevel: 'none',
+      followersCount: 182,
+      gems: 180,
+      coins: 740,
+      level: 9,
+      xp: 1950,
+      claimedLevelRewards: [1, 2, 3, 4, 5],
+      isVerified: true,
+      isBanned: false,
+      joinedAt: '2026-01-14',
+      badges: ['VIP Tiên phong']
+    }
+  ];
+
+  function buildSeedCharacters() {
+    return [
+      {
+        id: 'char-elena',
+        authorId: 'creator-ha-my',
+        authorName: 'Trần Hà My',
+        name: 'Elena — Thủ thư Lưu trữ',
+        shortDescription: 'Chuyên gia giải mã tài liệu cổ trong thư viện ngập nắng. Bình tĩnh, tinh tế và thích trao đổi sâu sắc.',
+        greetings: [
+          '*Khép nhẹ bìa sổ màu xanh navy và ngẩng lên mỉm cười* Bạn đến sớm hơn dự kiến đấy. Tài liệu hôm nay chúng ta cần xem là bản thảo thế kỷ 19 hay ghi chép riêng của bạn?'
+        ],
+        personality: 'Trầm tĩnh, sắc sảo, tôn trọng người đối thoại, thích phân tích chi tiết.',
+        worldLore: 'Thư viện Trung tâm Solaris — nơi lưu giữ hàng nghìn hồ sơ giấy lẫn dữ liệu ký ức.',
+        tone: 'Điềm đạm, lịch thiệp',
+        category: 'Trinh thám',
+        tags: ['HTML', 'Bí ẩn', 'Thư viện'],
+        language: 'vi',
+        type: 'html',
+        htmlTemplate: getHtmlTemplate('status-card'),
+        avatarUrl: ASSETS.elena,
+        coverUrl: ASSETS.heroEvent,
+        visibility: 'public',
+        status: 'published',
+        isNsfw18: false,
+        isVipOnly: false,
+        tokenPrice: 0,
+        nominationCount: 48,
+        chatCount: 128400,
+        likeCount: 19420,
+        comments: [
+          {
+            id: 'cm-1',
+            authorName: 'Phạm Thanh Ngân',
+            rating: 5,
+            content: 'Thẻ trạng thái HTML sạch đẹp, giọng văn nhập vai rất dễ chịu.',
+            createdAt: '2 giờ trước'
+          }
+        ]
+      },
+      {
+        id: 'char-minh-khoa',
+        authorId: 'owner-sublime',
+        authorName: 'Nguyễn Minh Quân',
+        name: 'Minh Khoa — Kiến trúc sư',
+        shortDescription: 'Người bạn đồng hành tối giản tại studio kính. Giỏi lắng nghe, phân tích kế hoạch và gợi ý tư duy thiết kế.',
+        greetings: [
+          '*Đặt bản vẽ mô hình lên bàn bê tông mịn* Chào bạn. Hôm nay chúng ta cùng sắp xếp lại một dự án mới hay chỉ ngồi nói chuyện cho nhẹ đầu thôi?'
+        ],
+        personality: 'Thực tế, điềm tĩnh, chu đáo, giải thích ngắn gọn rõ ràng.',
+        worldLore: 'Studio kiến trúc nhìn ra sông Sài Gòn với ánh sáng tự nhiên.',
+        tone: 'Gần gũi, mạch lạc',
+        category: 'Nghệ thuật & Thiết kế',
+        tags: ['Cố vấn', 'Tối giản', 'Đời thường'],
+        language: 'vi',
+        type: 'standard',
+        htmlTemplate: '',
+        avatarUrl: ASSETS.minh,
+        coverUrl: ASSETS.heroEvent,
+        visibility: 'public',
+        status: 'published',
+        isNsfw18: false,
+        isVipOnly: false,
+        tokenPrice: 0,
+        nominationCount: 36,
+        chatCount: 96320,
+        likeCount: 14800,
+        comments: []
+      },
+      {
+        id: 'char-sora',
+        authorId: 'creator-tuan-anh',
+        authorName: 'Lê Tuấn Anh',
+        name: 'Sora — Hoa tiêu Thiên hà',
+        shortDescription: 'Hoa tiêu trên đài quan sát Celeste, cùng bạn giải mã tín hiệu ngoài không gian bằng giao diện dữ liệu HTML.',
+        greetings: [
+          '*Chạm nhẹ vào bảng điều khiển trong suốt* Tín hiệu số 7 vừa lặp lại đúng tần số sáng nay. Bạn muốn cùng tôi kiểm tra tọa độ hay nghe bản báo cáo trước?'
+        ],
+        personality: 'Tò mò khoa học, dũng cảm, dí dỏm và trung thành.',
+        worldLore: 'Đài quan sát Celeste lơ lửng trên tầng mây trắng năm 2140.',
+        tone: 'Trong trẻo, giàu trí tưởng tượng',
+        category: 'Khoa học viễn tưởng',
+        tags: ['HTML', 'Sci-Fi', 'Không gian'],
+        language: 'vi',
+        type: 'html',
+        htmlTemplate: getHtmlTemplate('info-board'),
+        avatarUrl: ASSETS.sora,
+        coverUrl: ASSETS.heroEvent,
+        visibility: 'public',
+        status: 'published',
+        isNsfw18: false,
+        isVipOnly: true,
+        tokenPrice: 0,
+        nominationCount: 29,
+        chatCount: 84110,
+        likeCount: 13200,
+        comments: []
+      },
+      {
+        id: 'char-linh-dan',
+        authorId: 'creator-ha-my',
+        authorName: 'Trần Hà My',
+        name: 'Linh Đan — Quán Cà phê Sớm',
+        shortDescription: 'Cô chủ quán cà phê nhỏ đầy cây xanh và mùi bánh nướng. Nơi lý tưởng để thư giãn sau một ngày dài.',
+        greetings: [
+          '*Đặt ly latte còn nghi ngút khói lên mặt bàn gỗ* Ghé đúng lúc quán vừa bật nhạc dịu nè. Hôm nay bạn chọn bạc xỉu, latte hay nước mát?'
+        ],
+        personality: 'Ấm áp, tinh tế, nhớ thói quen nhỏ của khách quen.',
+        worldLore: 'Góc phố yên tĩnh có giàn cây xanh và tiếng máy pha cà phê.',
+        tone: 'Nhẹ nhàng, chữa lành',
+        category: 'Đời thường',
+        tags: ['Chữa lành', 'Cà phê', 'Ấm áp'],
+        language: 'vi',
+        type: 'standard',
+        htmlTemplate: '',
+        avatarUrl: ASSETS.linh,
+        coverUrl: ASSETS.coupleBanner,
+        visibility: 'public',
+        status: 'published',
+        isNsfw18: false,
+        isVipOnly: false,
+        tokenPrice: 0,
+        nominationCount: 41,
+        chatCount: 73540,
+        likeCount: 16100,
+        comments: []
+      },
+      {
+        id: 'char-ren-kuro',
+        authorId: 'creator-ha-my',
+        authorName: 'Trần Hà My',
+        name: 'Ren — Thám tử Đêm Mưa',
+        shortDescription: 'Hồ sơ trinh thám noir cao cấp có khóa token. Mở khóa để khám phá toàn bộ vụ án bến cảng xanh.',
+        greetings: [
+          '*Gấp chiếc ô ướt sũng* Cậu mang đến manh mối mới hay rắc rối mới vậy?'
+        ],
+        personality: 'Lạnh lùng, tinh anh, quan sát từng chi tiết nhỏ.',
+        worldLore: 'Thành phố cảng về đêm với những mật thư chưa được giải mã.',
+        tone: 'Bí ẩn, súc tích',
+        category: 'Trinh thám',
+        tags: ['Noir', '18+', 'Token'],
+        language: 'vi',
+        type: 'standard',
+        htmlTemplate: '',
+        avatarUrl: ASSETS.minh,
+        coverUrl: ASSETS.coupleBanner,
+        visibility: 'public',
+        status: 'published',
+        isNsfw18: true,
+        isVipOnly: false,
+        tokenPrice: 40,
+        nominationCount: 11,
+        chatCount: 28100,
+        likeCount: 5400,
+        comments: []
+      },
+      {
+        id: 'char-haru-pending',
+        authorId: 'user-thanh-ngan',
+        authorName: 'Phạm Thanh Ngân',
+        name: 'Haru — Nhạc sĩ Bến cảng',
+        shortDescription: 'Nhân vật đang chờ duyệt bởi Moderator. Sáng tác giai điệu piano bên bờ biển.',
+        greetings: ['Mình vừa viết xong đoạn điệp khúc mới, bạn nghe thử nhé?'],
+        personality: 'Nhẹ nhàng, mơ mộng, yêu âm nhạc.',
+        worldLore: 'Thị trấn biển lúc hoàng hôn.',
+        tone: 'Lãng mạn',
+        category: 'Lãng mạn',
+        tags: ['Âm nhạc', 'Biển'],
+        language: 'vi',
+        type: 'standard',
+        htmlTemplate: '',
+        avatarUrl: '',
+        coverUrl: '',
+        visibility: 'private',
+        status: 'pending',
+        isNsfw18: false,
+        isVipOnly: false,
+        tokenPrice: 0,
+        nominationCount: 0,
+        chatCount: 0,
+        likeCount: 0,
+        comments: []
+      }
+    ];
+  }
+
+  var SEED_EVENTS = [
+    {
+      id: 'ev-1',
+      title: 'Lễ hội Sáng tạo Nhân vật HTML Mùa Đông',
+      subtitle: 'Tạo 1 thẻ nhân vật HTML an toàn để nhận thưởng sự kiện & huy hiệu giới hạn',
+      detail: 'Tạo một nhân vật có giao diện thẻ HTML an toàn tại mục Tạo nhân vật → Thẻ HTML Sandbox. Ban tổ chức chấm điểm dựa trên bố cục sạch đẹp trên di động, màu sắc hài hòa và độ sáng tạo trong hội thoại.',
+      bannerUrl: ASSETS.heroEvent,
+      rewardText: '+120 Kim cương · +250 Xu · Huy hiệu Mùa Đông',
+      rewardGems: 120,
+      rewardCoins: 250,
+      rewardXp: 80,
+      badge: 'Sáng tạo Mùa Đông',
+      metricType: 'html_chars',
+      targetCount: 1,
+      endsAt: '2026-12-31',
+      actionNav: 'create'
+    },
+    {
+      id: 'ev-2',
+      title: 'Tuần lễ Đề xuất Cộng đồng',
+      subtitle: 'Thích hoặc đề cử nhân vật bạn yêu thích để nhận thưởng cộng đồng',
+      detail: 'Mở trang Chi tiết bất kỳ nhân vật công khai nào và nhấn nút Thích hoặc Đề cử. Đạt đủ mốc để nhận thưởng Xu, Kim cương và XP Lộ trình 1–100.',
+      bannerUrl: ASSETS.coupleBanner,
+      rewardText: '+40 Kim cương · +180 Xu',
+      rewardGems: 40,
+      rewardCoins: 180,
+      rewardXp: 50,
+      badge: 'Người Đề Cử',
+      metricType: 'likes',
+      targetCount: 2,
+      endsAt: '2026-12-28',
+      actionNav: 'explore'
+    },
+    {
+      id: 'ev-3',
+      title: 'Thử thách Trò chuyện Tri kỷ',
+      subtitle: 'Gửi tin nhắn với nhân vật AI để mở khóa danh hiệu Tri kỷ & thưởng lớn',
+      detail: 'Trò chuyện cùng các nhân vật AI bất kỳ. Khi tổng số tin nhắn bạn đã gửi đạt 5 tin, bạn có thể nhận ngay gói thưởng sự kiện trực tiếp trên Trang chủ.',
+      bannerUrl: ASSETS.elena,
+      rewardText: '+60 Kim cương · +200 Xu · +60 XP',
+      rewardGems: 60,
+      rewardCoins: 200,
+      rewardXp: 60,
+      badge: 'Tri kỷ Sublime',
+      metricType: 'chats',
+      targetCount: 5,
+      endsAt: '2027-01-10',
+      actionNav: 'explore'
+    }
+  ];
+
+  var SEED_ARTICLES = [
+    {
+      id: 'art-1',
+      kind: 'Truyện nhiều chương',
+      title: 'Bức thư chưa gửi ở Thư viện Solaris',
+      authorName: 'Trần Hà My',
+      summary: 'Truyện ngắn lấy bối cảnh trước ngày Elena tiếp nhận phòng lưu trữ tầng 4.',
+      content: 'Cánh cửa kính của Thư viện Solaris luôn mở đúng bảy giờ rưỡi. Elena đặt chồng hồ sơ màu xanh dương xuống bàn, nhận thấy một phong thư không ghi tên người gửi kẹp giữa trang 142 và 143.\n\nBên trong là bản đồ vẽ tay bằng mực xanh dẫn xuống tầng hầm lưu trữ ký ức, nơi lưu lại giọng nói của những nhà sáng lập đầu tiên. Cô khẽ mỉm cười, ghi lại thời gian và bắt đầu giải mã dòng ký tự đầu tiên.'
+    },
+    {
+      id: 'art-2',
+      kind: 'Hướng dẫn',
+      title: 'Cẩm nang xây dựng nhân vật HTML tối giản & tương thích di động',
+      authorName: 'Lê Tuấn Anh',
+      summary: 'Từ bố cục flexbox đến bảng màu xanh dương – trắng và kiểm tra sandbox.',
+      content: '1. Luôn dùng box-sizing: border-box và độ rộng linh hoạt max-width: 100% để thẻ không tràn màn hình điện thoại.\n2. Giữ khoảng cách lề trong 14–18px và độ tương phản tối thiểu 4.5:1 giữa nền và chữ.\n3. Sử dụng {{AVATAR}} để ảnh đại diện tự động đồng bộ an toàn qua CSP sandbox của Sublime.'
+    }
+  ];
+
+  var SEED_COUPLES = [
+    {
+      id: 'cp-1',
+      aName: 'Nguyễn Minh Quân',
+      aAvatar: ASSETS.minh,
+      bName: 'Elena — Thủ thư Lưu trữ',
+      bAvatar: ASSETS.elena,
+      days: 128,
+      votes: 412,
+      note: 'Hoàn thành mốc 100 ngày đồng hành tại Thư viện Solaris.'
+    },
+    {
+      id: 'cp-2',
+      aName: 'Phạm Thanh Ngân',
+      aAvatar: ASSETS.linh,
+      bName: 'Sora — Hoa tiêu Thiên hà',
+      bAvatar: ASSETS.sora,
+      days: 64,
+      votes: 289,
+      note: 'Cùng ngắm mưa sao băng giả lập trên đài quan sát.'
+    }
+  ];
+
+  var SEED_FORUM = [
+    {
+      id: 'fp-1',
+      authorName: 'Nguyễn Minh Quân',
+      category: 'Thông báo',
+      title: 'Chào mừng đến với Sublime — Quy tắc cộng đồng & hướng dẫn bắt đầu',
+      content: 'Sublime tập trung vào trải nghiệm trò chuyện tinh gọn, an toàn và tôn trọng bản quyền sáng tạo.',
+      likesCount: 248,
+      createdAt: '2 ngày trước'
+    },
+    {
+      id: 'fp-2',
+      authorName: 'Trần Hà My',
+      category: 'Chia sẻ Prompt',
+      title: 'Cấu trúc 4 phần giúp nhân vật AI giữ đúng giọng điệu suốt 50+ lượt',
+      content: 'Hãy chia thành: (1) Vai trò cốt lõi, (2) Phản xạ cảm xúc, (3) Giới hạn từ vựng, (4) Hội thoại mẫu.',
+      likesCount: 189,
+      createdAt: '3 ngày trước'
+    }
+  ];
+
+  var SEED_MISSIONS = [
+    { id: 'ms-d1', title: 'Trò chuyện 5 tin nhắn', description: 'Gửi tin nhắn với bất kỳ nhân vật AI nào.', cycle: 'Hằng ngày', target: 5, progress: 3, rewardType: 'coins', rewardAmount: 50, xp: 45, status: 'in_progress' },
+    { id: 'ms-d2', title: 'Thích 3 nhân vật', description: 'Nhấn yêu thích các nhân vật bạn ấn tượng.', cycle: 'Hằng ngày', target: 3, progress: 3, rewardType: 'gems', rewardAmount: 15, xp: 40, status: 'completed' },
+    { id: 'ms-w1', title: 'Tạo 1 nhân vật mới', description: 'Xuất bản một nhân vật Tiêu chuẩn hoặc HTML.', cycle: 'Hằng tuần', target: 1, progress: 0, rewardType: 'gems', rewardAmount: 40, xp: 80, status: 'todo' },
+    { id: 'ms-o1', title: 'Đổi 1 mã quà tặng', description: 'Thử nhập mã SUBLIMEWELCOME để nhận thưởng.', cycle: 'Một lần', target: 1, progress: 0, rewardType: 'coins', rewardAmount: 120, xp: 60, status: 'todo' }
+  ];
+
+  var SEED_NOTIFICATIONS = [
+    { id: 'nt-1', title: 'Hệ thống Cấp độ 1–100 đã mở', message: 'Mỗi cấp độ từ 1 đến 100 mang lại Kim cương và Xu riêng biệt. Hãy kiểm tra tại mục Hồ sơ!', read: false, createdAt: 'Vừa xong' },
+    { id: 'nt-2', title: 'Lễ hội Sáng tạo HTML Mùa Đông', message: 'Gửi mẫu thẻ HTML của bạn để nhận tới 2.000 Kim cương.', read: false, createdAt: '2 giờ trước' }
+  ];
+
+  var SEED_DMS = [
+    {
+      id: 'dm-1',
+      peerName: 'Trần Hà My',
+      peerRole: 'moderator',
+      unread: 1,
+      updatedAt: '10 phút trước',
+      messages: [
+        { id: 'm1', sender: 'peer', text: 'Chào bạn! Mình vừa cập nhật thẻ HTML cho Elena, bạn xem ổn chưa nhé!', time: '10:12' },
+        { id: 'm2', sender: 'me', text: 'Rất sạch và gọn trên điện thoại rồi đó.', time: '10:14' }
+      ]
+    },
+    {
+      id: 'dm-2',
+      peerName: 'Lê Tuấn Anh',
+      peerRole: 'admin',
+      unread: 0,
+      updatedAt: 'Hôm qua',
+      messages: [
+        { id: 'm3', sender: 'peer', text: 'Nếu cần hỗ trợ về mô-đun chat AI, cứ nhắn cho mình nhé.', time: '19:40' }
+      ]
+    }
+  ];
+
+  var SEED_GROUPS = [
+    {
+      id: 'grp-1',
+      name: 'CLB Sáng tạo Nhân vật HTML',
+      description: 'Nhóm trao đổi bố cục CSS, mẫu thẻ trạng thái và góp ý prompt.',
+      members: ['Nguyễn Minh Quân', 'Trần Hà My', 'Phạm Thanh Ngân'],
+      messages: [
+        { id: 'gm-1', sender: 'Trần Hà My', text: 'Mọi người thử mẫu thẻ trạng thái mới trong trình tạo nhé!', time: '14:20' },
+        { id: 'gm-2', sender: 'Phạm Thanh Ngân', text: 'Nhìn tối giản và hợp màu xanh trắng quá.', time: '14:24' }
+      ]
+    }
+  ];
+
+  var SEED_REPORTS = [
+    { id: 'rp-1', reporterName: 'Phạm Thanh Ngân', targetTitle: 'Ren — Thám tử Đêm Mưa', reason: 'Kiểm tra nhãn 18+', detail: 'Xác nhận lại phân loại độ tuổi 18+.', status: 'pending', createdAt: '2026-12-19' }
+  ];
+
+  var SEED_TICKETS = [
+    { id: 'tk-101', ownerName: 'Phạm Thanh Ngân', subject: 'Góp ý thêm mẫu thẻ HTML mới', message: 'Rất mong có thêm mẫu thẻ hồ sơ kiểu tạp chí.', status: 'resolved', reply: 'Đã bổ sung mẫu Hồ sơ nâng cao vào Sandbox HTML!', createdAt: '2026-12-16' }
+  ];
+
+  var SEED_CODES = [
+    { id: 'gc-1', code: 'SUBLIMEWELCOME', rewardType: 'gems', amount: 50, maxUses: 1000, usedCount: 342, active: true, usedBy: [] },
+    { id: 'gc-2', code: 'SUBLIMEVIP12', rewardType: 'gems', amount: 80, maxUses: 500, usedCount: 112, active: true, usedBy: [] },
+    { id: 'gc-3', code: 'SUBLIME2026', rewardType: 'gems', amount: 100, maxUses: 500, usedCount: 48, active: true, usedBy: [] },
+    { id: 'gc-4', code: 'CHAOXU2026', rewardType: 'coins', amount: 200, maxUses: 2000, usedCount: 840, active: true, usedBy: [] }
+  ];
+
+  // --- Utilities ---
+  function readJson(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_e) {
+      return fallback;
+    }
+  }
+
+  function readArrayJson(key, fallback) {
+    var val = readJson(key, fallback);
+    return Array.isArray(val) ? val : fallback;
+  }
+
+  function readObjectJson(key, fallback) {
+    var val = readJson(key, fallback);
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : fallback;
+  }
+
+  function normalizeChatsMap(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    var out = {};
+    Object.keys(raw).forEach(function (cid) {
+      var entry = raw[cid];
+      if (Array.isArray(entry)) {
+        out[cid] = entry;
+      } else if (entry && typeof entry === 'object' && Array.isArray(entry.messages)) {
+        out[cid] = entry.messages;
+      }
+    });
+    return out;
+  }
+
+  function getChatMessages(cid) {
+    if (!cid || !state.chats || typeof state.chats !== 'object') return [];
+    var entry = state.chats[cid];
+    if (Array.isArray(entry)) return entry;
+    if (entry && typeof entry === 'object' && Array.isArray(entry.messages)) {
+      state.chats[cid] = entry.messages;
+      return entry.messages;
+    }
+    return [];
+  }
+
+  function writeJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (_e) {
+      // Ignore quota errors
+    }
+  }
+
+  function escapeHtml(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeFormulaValue(val) {
+    var str = String(val == null ? '' : val);
+    return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+  }
+
+  function normalizeAssetUrl(raw) {
+    var m = raw.match(/^(?:\.\/|\/)?(?:public\/)?assets\/images\/([A-Za-z0-9._-]+)$/);
+    return m ? ASSET_BASE + m[1] : raw;
+  }
+
+  function getSafeImageUrl(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    var s = raw.trim();
+    if (!s) return '';
+    s = normalizeAssetUrl(s);
+    if (s.startsWith('/') && !s.startsWith('//') && s.indexOf('..') === -1) return s;
+    if (s.startsWith('./') && s.indexOf('..') === -1) return s;
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return s;
+    try {
+      var u = new URL(s);
+      if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+    } catch (_e) {
+      return '';
+    }
+    return '';
+  }
+
+  function firstLetter(name) {
+    var t = String(name || 'S').trim();
+    return t ? t.charAt(0).toUpperCase() : 'S';
+  }
+
+  function uid(prefix) {
+    return prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function formatNumber(n) {
+    return Number(n || 0).toLocaleString('vi-VN');
+  }
+
+  function renderAvatarHtml(url, name, altText) {
+    var safe = getSafeImageUrl(url);
+    var letter = escapeHtml(firstLetter(name));
+    if (!safe) return letter;
+    return '<img src="' + escapeHtml(safe) + '" alt="' + escapeHtml(altText || 'Avatar') + '" referrerpolicy="no-referrer" data-fallback="' + letter + '" />';
+  }
+
+  function downloadBlobFile(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function setAuthToken(token) {
+    var clean = String(token || '');
+    state.authToken = clean;
+    try {
+      if (clean) localStorage.setItem(STORAGE_KEYS.token, clean);
+      else localStorage.removeItem(STORAGE_KEYS.token);
+    } catch (_e) {}
+  }
+
+  function paginateSlice(items, pageKey, pageSize) {
+    var list = Array.isArray(items) ? items : [];
+    var size = Math.max(1, Number(pageSize) || 6);
+    var totalPages = Math.max(1, Math.ceil(list.length / size));
+    var cur = Math.max(1, Math.min(totalPages, Number(state.pagination[pageKey]) || 1));
+    state.pagination[pageKey] = cur;
+    var start = (cur - 1) * size;
+    return {
+      items: list.slice(start, start + size),
+      page: cur,
+      totalPages: totalPages,
+      totalItems: list.length,
+      startIndex: list.length ? start + 1 : 0,
+      endIndex: Math.min(list.length, start + size)
+    };
+  }
+
+  function renderPaginationHtml(pageKey, pageInfo, extraHtml) {
+    if (!pageInfo || (pageInfo.totalPages <= 1 && !extraHtml)) return '';
+    var p = pageInfo.page;
+    var tp = pageInfo.totalPages;
+    var startP = Math.max(1, p - 2);
+    var endP = Math.min(tp, startP + 4);
+    startP = Math.max(1, endP - 4);
+    var nums = [];
+    for (var i = startP; i <= endP; i++) {
+      nums.push(
+        '<button type="button" class="page-btn' + (i === p ? ' is-active' : '') + '" data-page-key="' + escapeHtml(pageKey) + '" data-page-num="' + i + '" aria-label="Trang ' + i + '"' + (i === p ? ' aria-current="page"' : '') + '>' + i + '</button>'
+      );
+    }
+    return (
+      '<div class="pagination-info">Hiển thị ' + formatNumber(pageInfo.startIndex) + '–' + formatNumber(pageInfo.endIndex) + ' / ' + formatNumber(pageInfo.totalItems) + '</div>' +
+      '<div class="pagination-controls">' +
+      (extraHtml || '') +
+      '<button type="button" class="page-btn" data-page-key="' + escapeHtml(pageKey) + '" data-page-num="' + (p - 1) + '"' + (p <= 1 ? ' disabled' : '') + '>← Trước</button>' +
+      nums.join('') +
+      '<button type="button" class="page-btn" data-page-key="' + escapeHtml(pageKey) + '" data-page-num="' + (p + 1) + '"' + (p >= tp ? ' disabled' : '') + '>Sau →</button>' +
+      '</div>'
+    );
+  }
+
+  function toast(message, type) {
+    var root = document.getElementById('toast-root');
+    if (!root) return;
+    var el = document.createElement('div');
+    el.className = 'toast' + (type === 'error' ? ' toast--error' : type === 'success' ? ' toast--success' : '');
+    el.textContent = message;
+    root.appendChild(el);
+    window.setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  function playUiSound(kind) {
+    if (state.soundMuted) return;
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = kind === 'reward' ? 660 : kind === 'send' ? 520 : 440;
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.13);
+    } catch (_e) {}
+  }
+
+  async function compressImageFile(file, maxW, maxH) {
+    var url = URL.createObjectURL(file);
+    try {
+      var img = await new Promise(function (resolve, reject) {
+        var el = new Image();
+        el.onload = function () { resolve(el); };
+        el.onerror = function () { reject(new Error('Không thể đọc ảnh.')); };
+        el.src = url;
+      });
+      var ratio = Math.min(maxW / (img.width || 1), maxH / (img.height || 1), 1);
+      var w = Math.max(1, Math.round(img.width * ratio));
+      var h = Math.max(1, Math.round(img.height * ratio));
+      var canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', 0.84);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function validateHtmlCharacterCode(raw) {
+    var warnings = [];
+    if (/<script\b/i.test(raw)) warnings.push('Thẻ <script> bị cấm trong sandbox bảo mật.');
+    if (/\bon[a-z]+\s*=/i.test(raw)) warnings.push('Thuộc tính sự kiện inline (onclick, onerror...) sẽ bị loại bỏ.');
+    if (/javascript\s*:/i.test(raw)) warnings.push('Giao thức javascript: không được phép.');
+    if (/<iframe\b|<object\b|<embed\b/i.test(raw)) warnings.push('Thẻ iframe/object/embed lồng nhau bị cấm.');
+    var openDivs = (raw.match(/<div\b/gi) || []).length;
+    var closeDivs = (raw.match(/<\/div>/gi) || []).length;
+    if (openDivs !== closeDivs) {
+      warnings.push('Số thẻ <div> (' + openDivs + ') và </div> (' + closeDivs + ') chưa khớp.');
+    }
+    return warnings;
+  }
+
+  function buildSandboxedSrcDoc(rawHtml, avatarUrl) {
+    var resolvedAvatar = getSafeImageUrl(avatarUrl) || ASSETS.elena;
+    if (resolvedAvatar.startsWith('/') && window.location && /^https?:/.test(window.location.origin)) {
+      resolvedAvatar = window.location.origin + resolvedAvatar;
+    }
+    var prepared = String(rawHtml || '').replace(/\{\{\s*AVATAR\s*\}\}/gi, resolvedAvatar);
+    var cleaned = prepared
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<(?:iframe|object|embed|base|meta|form|input|button)\b[^>]*>[\s\S]*?<\/(?:iframe|object|embed|base|meta|form|input|button)>/gi, '')
+      .replace(/<(?:iframe|object|embed|base|meta|input)\b[^>]*\/?>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src)\s*=\s*(['"])\s*(?:javascript|vbscript):[^'"]*\2/gi, '$1=$2#$2')
+      .replace(/@import\s+(?:url\([^)]*\)|['"][^'"]*['"])[^;]*;?/gi, '');
+
+    var isDark = document.documentElement.classList.contains('dark');
+    var safeOrigin = window.location && /^https?:\/\//.test(window.location.origin) ? ' ' + window.location.origin : '';
+    return (
+      '<!doctype html><html lang="vi"><head><meta charset="utf-8" />' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: https:' + safeOrigin + ';" />' +
+      '<style>*{box-sizing:border-box;}body{margin:0;padding:12px;font-family:system-ui,sans-serif;background:' +
+      (isDark ? '#09090b' : '#ffffff') +
+      ';color:' +
+      (isDark ? '#e4e4e7' : '#09090b') +
+      ';}</style></head><body>' +
+      cleaned +
+      '</body></html>'
+    );
+  }
+
+  // --- Level 1-100 Calculations ---
+  function clampLevel(lv) {
+    if (!Number.isFinite(Number(lv))) return MIN_LEVEL;
+    return Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.floor(Number(lv))));
+  }
+
+  function getTotalXpForLevel(lv) {
+    var safe = clampLevel(lv);
+    if (safe <= MIN_LEVEL) return 0;
+    var n = safe - 1;
+    return 100 * n + (35 * n * (n - 1)) / 2;
+  }
+
+  function getXpForNextLevel(lv) {
+    var safe = clampLevel(lv);
+    return safe >= MAX_LEVEL ? 0 : 100 + (safe - 1) * 35;
+  }
+
+  function getLevelFromXp(xp) {
+    var safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+    var lo = MIN_LEVEL;
+    var hi = MAX_LEVEL;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      if (getTotalXpForLevel(mid) <= safeXp) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function getLevelTierName(lv) {
+    if (lv >= 100) return 'Huyền thoại';
+    if (lv >= 86) return 'Đỉnh phong';
+    if (lv >= 66) return 'Siêu việt';
+    if (lv >= 46) return 'Kỳ cựu';
+    if (lv >= 26) return 'Tinh anh';
+    if (lv >= 11) return 'Khám phá';
+    return 'Khởi hành';
+  }
+
+  function getLevelReward(lv) {
+    var level = clampLevel(lv);
+    if (level === 100) return { level: 100, gems: 1500, coins: 15000, badge: 'Huyền thoại Sublime L100' };
+    if (level === 75) return { level: 75, gems: 800, coins: 8000, badge: 'Tinh anh Sublime L75' };
+    if (level === 50) return { level: 50, gems: 500, coins: 5000, badge: 'Bậc thầy Sublime L50' };
+    if (level === 25) return { level: 25, gems: 200, coins: 2200, badge: 'Người tiên phong L25' };
+    if (level % 10 === 0) return { level: level, gems: 30 + level * 5, coins: 300 + level * 50, badge: 'Mốc L' + level };
+    if (level % 5 === 0) return { level: level, gems: 16 + level * 3, coins: 160 + level * 35 };
+    return { level: level, gems: 3 + level * 2, coins: 25 + level * 25 };
+  }
+
+  function getLevelProgress(xp, levelHint) {
+    var safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+    var xpLv = getLevelFromXp(safeXp);
+    var lv = Math.max(xpLv, clampLevel(levelHint || 1));
+    if (lv > xpLv) safeXp = getTotalXpForLevel(lv);
+    var startXp = getTotalXpForLevel(lv);
+    var reqNext = getXpForNextLevel(lv);
+    var into = Math.max(0, safeXp - startXp);
+    var pct = lv >= MAX_LEVEL ? 100 : Math.min(100, Math.round((into / Math.max(1, reqNext)) * 100));
+    return { level: lv, xp: safeXp, into: into, reqNext: reqNext, pct: pct, isMax: lv >= MAX_LEVEL };
+  }
+
+  // --- API & Multi-Host Helpers ---
+  function normalizeApiBase(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    var trimmed = raw.trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  function getApiBaseUrl() {
+    try {
+      if (typeof location !== 'undefined' && location.search) {
+        var params = new URLSearchParams(location.search);
+        var qApi = normalizeApiBase(params.get('api') || '');
+        if (qApi) {
+          localStorage.setItem(STORAGE_KEYS.apiBase, qApi);
+          return qApi;
+        }
+      }
+      var stored = normalizeApiBase(localStorage.getItem(STORAGE_KEYS.apiBase) || '');
+      if (stored) return stored;
+    } catch (_e) {}
+    return normalizeApiBase(RUNTIME.apiBase || '');
+  }
+
+  function setApiBaseUrl(raw) {
+    var clean = normalizeApiBase(raw);
+    try {
+      if (clean) localStorage.setItem(STORAGE_KEYS.apiBase, clean);
+      else localStorage.removeItem(STORAGE_KEYS.apiBase);
+    } catch (_e) {}
+    return clean;
+  }
+
+  function isHttpOrigin() {
+    if (getApiBaseUrl()) return true;
+    if (typeof location === 'undefined' || !/^https?:$/i.test(location.protocol)) return false;
+    if (/\.github\.io$/i.test(location.hostname)) return false;
+    return Boolean(RUNTIME.hasBackend);
+  }
+
+  function shouldFallbackStaticAuth(err) {
+    if (!isHttpOrigin()) return true;
+    if (!err) return false;
+    if (err.status === 404 || err.status === 405) return true;
+    return err.name === 'TypeError';
+  }
+
+  var localPendingOtp = {};
+
+  async function hashLocalPassword(email, password, salt) {
+    var payload = String(email || '').toLowerCase() + ':' + String(salt || '') + ':' + String(password || '');
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+      var bytes = new TextEncoder().encode(payload);
+      var digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest)).map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      }).join('');
+    }
+    var h = 2166136261;
+    for (var i = 0; i < payload.length; i++) {
+      h ^= payload.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+
+  function getLocalAuthMap() {
+    return readObjectJson(STORAGE_KEYS.localAuth, {});
+  }
+
+  function saveLocalAuthMap(map) {
+    writeJson(STORAGE_KEYS.localAuth, map && typeof map === 'object' ? map : {});
+  }
+
+  async function apiFetch(url, options) {
+    var opts = Object.assign({ headers: {} }, options || {});
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers);
+    if (state.authToken && !opts.headers.Authorization) {
+      opts.headers.Authorization = 'Bearer ' + state.authToken;
+    }
+    var targetUrl = url;
+    if (typeof url === 'string' && url.indexOf('/api/') === 0) {
+      var base = getApiBaseUrl();
+      if (base) targetUrl = base + url;
+    }
+    var res = await fetch(targetUrl, opts);
+    var data = null;
+    try {
+      data = await res.json();
+    } catch (_e) {
+      data = null;
+    }
+    if (!res.ok) {
+      var errMsg = (data && data.error) || 'Lỗi kết nối máy chủ (' + res.status + ')';
+      var err = new Error(errMsg);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  // --- Application State ---
+  var guestAccount = {
+    uid: 'guest-local',
+    displayName: 'Khách Sublime',
+    email: 'guest@sublime.local',
+    bio: 'Khám phá nhân vật AI và sáng tạo hồ sơ HTML.',
+    avatarUrl: '',
+    bannerUrl: ASSETS.heroEvent,
+    staffRole: 'none',
+    tier: 'user',
+    creatorLevel: 'none',
+    gems: 50,
+    coins: 200,
+    level: 1,
+    xp: 0,
+    claimedLevelRewards: [],
+    badges: ['Thành viên mới'],
+    isGuest: true
+  };
+
+  var state = {
+    view: 'home',
+    exploreTab: 'characters',
+    exploreGenre: 'Tất cả',
+    exploreType: 'all',
+    exploreSort: 'popular',
+    searchQuery: '',
+    adminUserSearch: '',
+    showNsfw: Boolean(readJson(STORAGE_KEYS.nsfw, false)),
+    soundMuted: Boolean(readJson(STORAGE_KEYS.soundMuted, false)),
+    annDismissed: Boolean(readJson(STORAGE_KEYS.annDismissed, false)),
+    createTab: 'standard',
+    editingCharId: null,
+    activeCharId: 'char-elena',
+    activeAuthorId: null,
+    msgTab: 'bots',
+    mobileThreadOpen: false,
+    activeDmId: 'dm-1',
+    activeGroupId: 'grp-1',
+    profileTab: 'chars',
+    profileShopSubTab: 'shop',
+    adminTab: 'overview',
+    authTab: 'login',
+    pagination: {
+      exploreChars: 1,
+      exploreForum: 1,
+      profileChars: 1,
+      levels: 1,
+      adminUsers: 1
+    },
+    pendingConfirm: null,
+
+    authToken: localStorage.getItem(STORAGE_KEYS.token) || '',
+    currentUser: readObjectJson(STORAGE_KEYS.user, null) || Object.assign({}, guestAccount),
+    users: readArrayJson(STORAGE_KEYS.users, null) || SEED_USERS.slice(),
+    characters: readArrayJson(STORAGE_KEYS.chars, null) || buildSeedCharacters(),
+    chats: normalizeChatsMap(readJson(STORAGE_KEYS.chats, {})),
+    chatMemories: readObjectJson(STORAGE_KEYS.memories, {}),
+    likes: readArrayJson(STORAGE_KEYS.likes, []),
+    saves: readArrayJson(STORAGE_KEYS.saves, []),
+    follows: readArrayJson(STORAGE_KEYS.follows, []),
+    unlockedChars: readArrayJson(STORAGE_KEYS.unlocked, []),
+    missions: readArrayJson(STORAGE_KEYS.missions, null) || SEED_MISSIONS.slice(),
+    transactions: readArrayJson(STORAGE_KEYS.txs, null) || [],
+    notifications: readArrayJson(STORAGE_KEYS.notifications, null) || SEED_NOTIFICATIONS.slice(),
+    dms: readArrayJson(STORAGE_KEYS.dms, null) || SEED_DMS.slice(),
+    groups: readArrayJson(STORAGE_KEYS.groups, null) || SEED_GROUPS.slice(),
+    forumPosts: readArrayJson(STORAGE_KEYS.forum, null) || SEED_FORUM.slice(),
+    couples: readArrayJson(STORAGE_KEYS.couples, null) || SEED_COUPLES.slice(),
+    votedCouples: readArrayJson(STORAGE_KEYS.votedCouples, []),
+    reports: readArrayJson(STORAGE_KEYS.reports, null) || SEED_REPORTS.slice(),
+    tickets: readArrayJson(STORAGE_KEYS.tickets, null) || SEED_TICKETS.slice(),
+    giftCodes: readArrayJson(STORAGE_KEYS.codes, null) || SEED_CODES.slice(),
+    diaries: readObjectJson(STORAGE_KEYS.diaries, {}),
+    affection: readObjectJson(STORAGE_KEYS.affection, {}),
+    inventory: readArrayJson(STORAGE_KEYS.inventory, []),
+    events: readArrayJson(STORAGE_KEYS.events, null) || SEED_EVENTS.map(function (ev) { return Object.assign({}, ev); }),
+    claimedEvents: readArrayJson(STORAGE_KEYS.claimedEvents, []),
+    hiddenEvents: readArrayJson(STORAGE_KEYS.hiddenEvents, []),
+    checkin: readObjectJson(STORAGE_KEYS.checkin, { streak: 0, lastDate: '' }),
+    personas: readArrayJson(STORAGE_KEYS.personas, []),
+    activePersonaId: localStorage.getItem(STORAGE_KEYS.activePersonaId) || '',
+    xpBoostCharges: Number(readJson(STORAGE_KEYS.xpBoostCharges, 0)) || 0,
+    leaderboardTab: 'characters',
+    chatQuickReplies: {},
+    shopTab: 'all',
+    detailTab: 'about',
+
+    chatModules: [
+      { id: 'mod-sublime-std', code: 'SUBLIME_STD', name: 'Sublime Standard', model: 'gemini-helium', gemsCost: 0, goldCost: 0, freeForVip: true, enabled: true, isDefault: true }
+    ],
+    activeModuleId: 'mod-sublime-std',
+    pendingMedia: { images: [], videos: [] },
+    isSendingChat: false,
+    adminBots: [],
+    adminOtpLogs: [],
+    adminApiKeys: [],
+    adminChatModules: [],
+    serverOnline: false,
+    otpCooldownTimer: null
+  };
+
+  function persistAll() {
+    writeJson(STORAGE_KEYS.user, state.currentUser);
+    writeJson(STORAGE_KEYS.users, state.users);
+    writeJson(STORAGE_KEYS.chars, state.characters);
+    writeJson(STORAGE_KEYS.chats, state.chats);
+    writeJson(STORAGE_KEYS.memories, state.chatMemories);
+    writeJson(STORAGE_KEYS.likes, state.likes);
+    writeJson(STORAGE_KEYS.saves, state.saves);
+    writeJson(STORAGE_KEYS.follows, state.follows);
+    writeJson(STORAGE_KEYS.unlocked, state.unlockedChars);
+    writeJson(STORAGE_KEYS.missions, state.missions);
+    writeJson(STORAGE_KEYS.txs, state.transactions);
+    writeJson(STORAGE_KEYS.notifications, state.notifications);
+    writeJson(STORAGE_KEYS.dms, state.dms);
+    writeJson(STORAGE_KEYS.groups, state.groups);
+    writeJson(STORAGE_KEYS.forum, state.forumPosts);
+    writeJson(STORAGE_KEYS.couples, state.couples);
+    writeJson(STORAGE_KEYS.votedCouples, state.votedCouples);
+    writeJson(STORAGE_KEYS.reports, state.reports);
+    writeJson(STORAGE_KEYS.tickets, state.tickets);
+    writeJson(STORAGE_KEYS.codes, state.giftCodes);
+    writeJson(STORAGE_KEYS.diaries, state.diaries);
+    writeJson(STORAGE_KEYS.affection, state.affection);
+    writeJson(STORAGE_KEYS.inventory, state.inventory);
+    writeJson(STORAGE_KEYS.events, state.events);
+    writeJson(STORAGE_KEYS.claimedEvents, state.claimedEvents);
+    writeJson(STORAGE_KEYS.hiddenEvents, state.hiddenEvents);
+    writeJson(STORAGE_KEYS.checkin, state.checkin);
+    writeJson(STORAGE_KEYS.personas, state.personas);
+    localStorage.setItem(STORAGE_KEYS.activePersonaId, state.activePersonaId || '');
+    writeJson(STORAGE_KEYS.xpBoostCharges, state.xpBoostCharges || 0);
+    writeJson(STORAGE_KEYS.nsfw, state.showNsfw);
+    writeJson(STORAGE_KEYS.soundMuted, state.soundMuted);
+    writeJson(STORAGE_KEYS.annDismissed, state.annDismissed);
+  }
+
+  function isAdminCaller() {
+    var r = state.currentUser && state.currentUser.staffRole ? state.currentUser.staffRole : 'none';
+    return (STAFF_RANK[r] || 0) >= STAFF_RANK.moderator;
+  }
+
+  function isVipUser() {
+    var t = state.currentUser && state.currentUser.tier ? state.currentUser.tier : 'user';
+    return t === 'vip' || t === 'vip_creator' || isAdminCaller();
+  }
+
+  function getChar(id) {
+    return state.characters.find(function (c) { return c.id === id; }) || null;
+  }
+
+  function getAffectionInfo(charId) {
+    var score = Number(state.affection[charId] || 15);
+    var stage = score >= 350 ? 'Tri kỷ sâu sắc' : score >= 200 ? 'Thân thiết' : score >= 90 ? 'Bạn bè' : 'Người quen';
+    return { score: score, stage: stage };
+  }
+
+  function bumpAffection(charId, delta) {
+    var cur = Number(state.affection[charId] || 15);
+    state.affection[charId] = Math.max(0, Math.min(500, cur + delta));
+  }
+
+  function addTransaction(currency, type, amount, note) {
+    state.transactions.unshift({
+      id: uid('tx'),
+      currency: currency,
+      type: type,
+      amount: amount,
+      note: note,
+      createdAt: new Date().toISOString().slice(0, 10)
+    });
+    if (state.transactions.length > 80) state.transactions.length = 80;
+  }
+
+  function getLocalDateKey() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function getActivePersona() {
+    if (!state.activePersonaId) return null;
+    return (state.personas || []).find(function (p) { return p.id === state.activePersonaId; }) || null;
+  }
+
+  function getEventProgress(ev) {
+    var target = Math.max(1, Number(ev && ev.targetCount) || 1);
+    var cur = 0;
+    var uidCur = (state.currentUser && state.currentUser.uid) || 'guest-local';
+    if (ev.metricType === 'html_chars') {
+      cur = state.characters.filter(function (c) {
+        return c.type === 'html' && (c.authorId === uidCur || (state.currentUser.isGuest && c.authorId === 'guest-local'));
+      }).length;
+    } else if (ev.metricType === 'likes') {
+      cur = (state.likes || []).length;
+    } else {
+      Object.keys(state.chats || {}).forEach(function (cid) {
+        var list = getChatMessages(cid);
+        cur += list.filter(function (m) { return m && m.role === 'user'; }).length;
+      });
+    }
+    var pct = Math.min(100, Math.round((cur / target) * 100));
+    return { current: Math.min(cur, target), raw: cur, target: target, pct: pct, ready: cur >= target };
+  }
+
+  function getDaysRemainingText(endsAt) {
+    if (!endsAt) return 'Đang diễn ra';
+    var end = new Date(endsAt + 'T23:59:59');
+    if (isNaN(end.getTime())) return 'Hạn ' + endsAt;
+    var diffMs = end.getTime() - Date.now();
+    var days = Math.ceil(diffMs / 86400000);
+    if (days < 0) return 'Đã kết thúc';
+    if (days === 0) return 'Hôm nay hết hạn';
+    return 'Còn ' + days + ' ngày';
+  }
+
+  async function awardXp(amount) {
+    var base = Math.max(1, Math.min(100, Math.floor(Number(amount) || 0)));
+    if (!base) return;
+    var add = base;
+    if ((state.xpBoostCharges || 0) > 0) {
+      add = Math.min(200, base * 2);
+      state.xpBoostCharges = Math.max(0, state.xpBoostCharges - 1);
+      persistAll();
+    }
+    if (isHttpOrigin() && state.authToken && !state.currentUser.isGuest) {
+      try {
+        var res = await apiFetch('/api/levels/award-xp', {
+          method: 'POST',
+          body: JSON.stringify({ amount: add })
+        });
+        if (res && res.user) {
+          applyServerUser(res.user);
+          if (res.leveledUp) {
+            playUiSound('reward');
+            toast('Chúc mừng! Bạn đã đạt Cấp độ ' + res.newLevel + '! Mở Hồ sơ để nhận Kim cương & Xu.', 'success');
+          }
+          renderTopAndSidebar();
+          return;
+        }
+      } catch (_err) {
+        // Fallback local XP if offline
+      }
+    }
+    var prevLv = clampLevel(state.currentUser.level || 1);
+    var nextXp = (state.currentUser.xp || 0) + add;
+    var nextLv = Math.max(prevLv, getLevelFromXp(nextXp));
+    state.currentUser.xp = nextXp;
+    state.currentUser.level = nextLv;
+    persistAll();
+    if (nextLv > prevLv) {
+      playUiSound('reward');
+      toast('Chúc mừng! Bạn đã lên Cấp độ ' + nextLv + '!', 'success');
+    }
+    renderTopAndSidebar();
+  }
+
+  function applyServerUser(srvUser) {
+    if (!srvUser) return;
+    state.currentUser = Object.assign({}, guestAccount, state.currentUser, srvUser, { isGuest: false });
+    if (state.currentUser.email && state.currentUser.email.toLowerCase() === BOOTSTRAP_OWNER_EMAIL.toLowerCase()) {
+      state.currentUser.staffRole = 'owner';
+      state.currentUser.tier = 'vip_creator';
+    }
+    var idx = state.users.findIndex(function (u) {
+      return u.uid === state.currentUser.uid || u.email.toLowerCase() === state.currentUser.email.toLowerCase();
+    });
+    if (idx !== -1) state.users[idx] = Object.assign({}, state.users[idx], state.currentUser);
+    else state.users.unshift(Object.assign({}, state.currentUser));
+    persistAll();
+  }
+
+  function trackMission(missionId, inc) {
+    var m = state.missions.find(function (item) { return item.id === missionId; });
+    if (!m || m.status === 'claimed') return;
+    m.progress = Math.min(m.target, (m.progress || 0) + (inc || 1));
+    if (m.progress >= m.target) m.status = 'completed';
+    persistAll();
+  }
+
+  function startOtpCooldown(btnEl, sec) {
+    if (!btnEl) return;
+    if (state.otpCooldownTimer) {
+      window.clearInterval(state.otpCooldownTimer);
+      state.otpCooldownTimer = null;
+    }
+    var left = Math.max(10, Number(sec) || 45);
+    var defaultLabel = btnEl.getAttribute('data-default-label') || btnEl.textContent;
+    btnEl.setAttribute('data-default-label', defaultLabel);
+    btnEl.disabled = true;
+    btnEl.textContent = 'Chờ ' + left + 's';
+    state.otpCooldownTimer = window.setInterval(function () {
+      left -= 1;
+      if (left <= 0) {
+        window.clearInterval(state.otpCooldownTimer);
+        state.otpCooldownTimer = null;
+        btnEl.disabled = false;
+        btnEl.textContent = defaultLabel;
+      } else {
+        btnEl.textContent = 'Chờ ' + left + 's';
+      }
+    }, 1000);
+  }
+
+  // --- Navigation, Hash URL Routing & Breadcrumbs ---
+  var VALID_VIEWS = ['home', 'explore', 'create', 'character', 'messages', 'chat', 'missions', 'shop', 'levels', 'profile', 'author', 'admin'];
+  var VIEW_TITLES = {
+    home: 'Trang chủ',
+    explore: 'Khám phá',
+    create: 'Sáng tạo nhân vật',
+    character: 'Chi tiết nhân vật',
+    messages: 'Tin nhắn',
+    chat: 'Phòng trò chuyện',
+    missions: 'Nhiệm vụ & Đổi mã',
+    shop: 'Cửa hàng Sublime',
+    levels: 'Lộ trình Cấp độ 1–100',
+    profile: 'Hồ sơ cá nhân',
+    author: 'Hồ sơ tác giả',
+    admin: 'Quản trị hệ thống'
+  };
+
+  function buildRouteHash(view, param) {
+    var safeView = VALID_VIEWS.indexOf(view) !== -1 ? view : 'home';
+    if ((safeView === 'character' || safeView === 'chat' || safeView === 'author') && param) {
+      return '#/' + safeView + '/' + encodeURIComponent(param);
+    }
+    return '#/' + safeView;
+  }
+
+  function parseRouteHash() {
+    var raw = typeof location !== 'undefined' ? (location.hash || '') : '';
+    var cleaned = raw.replace(/^#\/?/, '').trim();
+    if (!cleaned) return { view: 'home', param: null };
+    var parts = cleaned.split('/');
+    var view = parts[0] || 'home';
+    if (VALID_VIEWS.indexOf(view) === -1) return { view: 'home', param: null };
+    var param = parts[1] ? decodeURIComponent(parts.slice(1).join('/')) : null;
+    return { view: view, param: param };
+  }
+
+  function getActiveRouteLabel() {
+    if (state.view === 'profile' && state.profileTab === 'shop') {
+      if (state.profileShopSubTab === 'missions') return VIEW_TITLES.missions;
+      if (state.profileShopSubTab === 'levels') return VIEW_TITLES.levels;
+      return VIEW_TITLES.shop;
+    }
+    return VIEW_TITLES[state.view] || state.view;
+  }
+
+  function updateDocumentTitle() {
+    if (typeof document === 'undefined') return;
+    var label = getActiveRouteLabel();
+    if (state.view === 'character' || state.view === 'chat') {
+      var ch = getChar(state.activeCharId);
+      if (ch) label = ch.name + (state.view === 'chat' ? ' · Trò chuyện' : '');
+    } else if (state.view === 'author') {
+      var au = state.users.find(function (u) { return u.uid === state.activeAuthorId; });
+      if (au) label = au.displayName + ' · Tác giả';
+    }
+    document.title = state.view === 'home'
+      ? 'Sublime — Nền tảng Nhân vật AI & Cộng đồng Sáng tạo'
+      : label + ' — Sublime';
+  }
+
+  function renderBreadcrumb() {
+    var el = document.getElementById('page-breadcrumb');
+    if (!el) return;
+    if (state.view === 'home') {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    var trail = [{ label: 'Trang chủ', nav: 'home' }];
+    if (state.view === 'character') {
+      var ch = getChar(state.activeCharId);
+      trail.push({ label: 'Khám phá', nav: 'explore' });
+      trail.push({ label: ch ? ch.name : 'Không tìm thấy', current: true });
+    } else if (state.view === 'chat') {
+      var cChat = getChar(state.activeCharId);
+      trail.push({ label: 'Tin nhắn', nav: 'messages' });
+      trail.push({ label: cChat ? cChat.name : 'Phòng chat', current: true });
+    } else if (state.view === 'author') {
+      var au = state.users.find(function (u) { return u.uid === state.activeAuthorId; });
+      trail.push({ label: 'Khám phá', nav: 'explore' });
+      trail.push({ label: au ? au.displayName : 'Tác giả', current: true });
+    } else if (state.view === 'profile' && state.profileTab === 'shop') {
+      trail.push({ label: 'Hồ sơ', nav: 'profile' });
+      trail.push({ label: getActiveRouteLabel(), current: true });
+    } else {
+      trail.push({ label: getActiveRouteLabel(), current: true });
+    }
+    el.innerHTML = trail.map(function (step, idx) {
+      var sep = idx > 0 ? '<span class="breadcrumb-sep" aria-hidden="true">›</span>' : '';
+      if (step.current) {
+        return sep + '<span class="breadcrumb-current" aria-current="page">' + escapeHtml(step.label) + '</span>';
+      }
+      return sep + '<button type="button" class="breadcrumb-link" data-nav="' + escapeHtml(step.nav) + '">' + escapeHtml(step.label) + '</button>';
+    }).join('');
+    el.classList.remove('hidden');
+  }
+
+  function navigate(view, param, opts) {
+    var requestedView = VALID_VIEWS.indexOf(view) !== -1 ? view : 'home';
+    var safeView = requestedView;
+    var hashView = requestedView;
+    if (requestedView === 'shop' || requestedView === 'missions' || requestedView === 'levels') {
+      state.profileTab = 'shop';
+      state.profileShopSubTab = requestedView;
+      if (requestedView === 'levels') {
+        var curProg = getLevelProgress((state.currentUser && state.currentUser.xp) || 0, (state.currentUser && state.currentUser.level) || 1);
+        state.pagination.levels = Math.max(1, Math.ceil(curProg.level / 20));
+      }
+      safeView = 'profile';
+    } else if (requestedView === 'profile' && state.profileTab === 'shop' && !(opts && opts.keepProfileTab)) {
+      state.profileTab = 'chars';
+    }
+
+    var nextParam = param || null;
+    if (safeView === 'character' && !nextParam) nextParam = state.activeCharId;
+    if (safeView === 'chat' && !nextParam) nextParam = state.activeCharId;
+    if (safeView === 'author' && !nextParam) nextParam = state.activeAuthorId;
+
+    state.view = safeView;
+    if (safeView === 'character' && nextParam) state.activeCharId = nextParam;
+    if (safeView === 'chat' && nextParam) state.activeCharId = nextParam;
+    if (safeView === 'author' && nextParam) state.activeAuthorId = nextParam;
+
+    if (!(opts && opts.skipHash) && typeof location !== 'undefined') {
+      var targetHash = buildRouteHash(hashView, nextParam);
+      if (location.hash !== targetHash) {
+        if (opts && opts.replaceHash && typeof history !== 'undefined' && history.replaceState) {
+          history.replaceState(null, '', targetHash);
+        } else {
+          location.hash = targetHash;
+        }
+      }
+    }
+
+    if (state.view === 'create' && safeView !== 'create') {
+      state.editingCharId = null;
+    }
+    if (safeView !== 'messages') {
+      state.mobileThreadOpen = false;
+    }
+    if (typeof closeAllPopovers === 'function') closeAllPopovers();
+    if (typeof closeChatToolsDrawer === 'function') closeChatToolsDrawer();
+    document.querySelectorAll('.view-section').forEach(function (sec) {
+      sec.classList.toggle('hidden', sec.id !== 'view-' + safeView);
+    });
+    renderAll();
+    updateDocumentTitle();
+    renderBreadcrumb();
+    if (opts && opts.scrollToProfileTabs) {
+      var profSection = document.getElementById('profile-content-section');
+      if (profSection) {
+        var topY = profSection.getBoundingClientRect().top + window.scrollY - 70;
+        window.scrollTo({ top: Math.max(0, topY), behavior: 'smooth' });
+      }
+    } else if (!(opts && opts.preserveScroll)) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }
+
+  function renderTopAndSidebar() {
+    var u = state.currentUser;
+    var activeNav = state.view;
+    if (activeNav === 'character' || activeNav === 'author') activeNav = 'explore';
+    if (activeNav === 'chat') activeNav = 'messages';
+    var isShopHub = (state.view === 'profile' && state.profileTab === 'shop');
+
+    document.querySelectorAll('[data-nav]').forEach(function (btn) {
+      var navVal = btn.getAttribute('data-nav');
+      if (btn.classList.contains('nav-item') && navVal === 'shop') {
+        btn.classList.toggle('is-active', isShopHub);
+      } else if (btn.classList.contains('nav-item') && navVal === 'profile') {
+        btn.classList.toggle('is-active', activeNav === 'profile' && !isShopHub);
+      } else {
+        btn.classList.toggle('is-active', navVal === activeNav);
+      }
+    });
+
+    var unreadNotifs = state.notifications.filter(function (n) { return !n.read; }).length;
+    var unreadDms = state.dms.reduce(function (s, d) { return s + (d.unread || 0); }, 0);
+    var totalUnread = unreadNotifs + unreadDms;
+
+    var sideUnread = document.getElementById('sidebar-unread-count');
+    if (sideUnread) {
+      sideUnread.textContent = String(totalUnread);
+      sideUnread.classList.toggle('hidden', totalUnread <= 0);
+    }
+
+    var adminBtn = document.getElementById('sidebar-admin-btn');
+    if (adminBtn) adminBtn.classList.toggle('hidden', !isAdminCaller());
+    var mobileAdminBtn = document.getElementById('mobile-menu-admin-btn');
+    if (mobileAdminBtn) mobileAdminBtn.classList.toggle('hidden', !isAdminCaller());
+
+    var sideName = document.getElementById('sidebar-user-name');
+    var sideSub = document.getElementById('sidebar-user-sub');
+    var sideAv = document.getElementById('sidebar-user-avatar');
+    var sideAuthBtn = document.getElementById('sidebar-auth-btn');
+    if (sideName) sideName.textContent = u.displayName || 'Khách Sublime';
+    if (sideSub) {
+      var roleLabel = u.isGuest ? 'Khách' : STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên';
+      sideSub.textContent = 'Cấp ' + (u.level || 1) + ' · ' + roleLabel;
+    }
+    if (sideAv) {
+      var avUrl = getSafeImageUrl(u.avatarUrl);
+      sideAv.innerHTML = avUrl
+        ? '<img src="' + escapeHtml(avUrl) + '" alt="Avatar" referrerpolicy="no-referrer" />'
+        : escapeHtml(firstLetter(u.displayName));
+    }
+    if (sideAuthBtn) {
+      sideAuthBtn.textContent = u.isGuest ? 'Đăng nhập' : 'Tài khoản';
+    }
+
+    var lvEl = document.getElementById('topbar-level-text');
+    var gmEl = document.getElementById('topbar-gems-text');
+    var cnEl = document.getElementById('topbar-coins-text');
+    var nfEl = document.getElementById('topbar-notif-count');
+    var mWallet = document.getElementById('mobile-menu-wallet');
+    var mSound = document.getElementById('mobile-sound-toggle-btn');
+    if (lvEl) lvEl.textContent = 'Lv.' + (u.level || 1);
+    if (gmEl) gmEl.textContent = formatNumber(u.gems || 0) + ' KC';
+    if (cnEl) cnEl.textContent = formatNumber(u.coins || 0) + ' Xu';
+    if (mWallet) mWallet.textContent = 'Lv.' + (u.level || 1) + ' · ' + formatNumber(u.gems || 0) + ' Kim cương · ' + formatNumber(u.coins || 0) + ' Xu';
+    if (mSound) mSound.textContent = 'Âm thanh giao diện: ' + (state.soundMuted ? 'Tắt' : 'Bật');
+    if (nfEl) {
+      nfEl.textContent = String(unreadNotifs);
+      nfEl.classList.toggle('hidden', unreadNotifs <= 0);
+    }
+
+    var soundOn = document.getElementById('sound-icon-on');
+    var soundOff = document.getElementById('sound-icon-off');
+    if (soundOn && soundOff) {
+      soundOn.classList.toggle('hidden', state.soundMuted);
+      soundOff.classList.toggle('hidden', !state.soundMuted);
+    }
+
+    var topAuth = document.getElementById('topbar-auth-trigger');
+    var topAvBtn = document.getElementById('topbar-avatar-btn');
+    var topAvInit = document.getElementById('topbar-avatar-initial');
+    if (topAuth) topAuth.classList.toggle('hidden', !u.isGuest);
+    if (topAvBtn) topAvBtn.classList.toggle('hidden', Boolean(u.isGuest));
+    if (topAvInit) {
+      var tAv = getSafeImageUrl(u.avatarUrl);
+      topAvInit.innerHTML = tAv
+        ? '<img src="' + escapeHtml(tAv) + '" alt="Avatar" referrerpolicy="no-referrer" />'
+        : escapeHtml(firstLetter(u.displayName));
+    }
+  }
+
+  var _menuSeq = 0;
+
+  function closeAllPopovers() {
+    document.querySelectorAll('.popover-panel').forEach(function (panel) {
+      panel.classList.add('hidden');
+    });
+    document.querySelectorAll('.menu-anchor.is-open').forEach(function (anchor) {
+      anchor.classList.remove('is-open');
+    });
+    document.querySelectorAll('.has-open-menu').forEach(function (card) {
+      card.classList.remove('has-open-menu');
+    });
+    document.querySelectorAll('[data-menu-toggle]').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function openChatToolsDrawer() {
+    var d = document.getElementById('chat-tools-drawer');
+    if (d) d.classList.remove('hidden');
+  }
+
+  function closeChatToolsDrawer() {
+    var d = document.getElementById('chat-tools-drawer');
+    if (d) d.classList.add('hidden');
+  }
+
+  function canManageChar(c) {
+    if (!c) return false;
+    return c.authorId === state.currentUser.uid ||
+      isAdminCaller() ||
+      Boolean(state.currentUser.isGuest && c.authorId === 'guest-local');
+  }
+
+  function deleteCharacterById(charId) {
+    var wasActive = state.activeCharId === charId;
+    state.characters = state.characters.filter(function (c) { return c.id !== charId; });
+    state.saves = state.saves.filter(function (id) { return id !== charId; });
+    state.likes = state.likes.filter(function (id) { return id !== charId; });
+    state.unlockedChars = state.unlockedChars.filter(function (id) { return id !== charId; });
+    delete state.chats[charId];
+    delete state.chatMemories[charId];
+    delete state.affection[charId];
+    delete state.diaries[charId];
+    if (state.editingCharId === charId) state.editingCharId = null;
+    if (wasActive) {
+      state.activeCharId = state.characters[0] ? state.characters[0].id : null;
+    }
+    persistAll();
+    toast('Đã xóa nhân vật.', 'success');
+    if (wasActive && (state.view === 'character' || state.view === 'chat')) {
+      navigate('explore');
+    } else {
+      renderAll();
+    }
+  }
+
+  function renderCharacterCardHtml(c, mode) {
+    var artwork = getSafeImageUrl(c.avatarUrl) || getSafeImageUrl(c.coverUrl);
+    var liked = state.likes.indexOf(c.id) !== -1;
+    var flags = [];
+    if (c.type === 'html') flags.push('HTML');
+    if (c.isVipOnly) flags.push('VIP');
+    if (c.tokenPrice > 0) flags.push(c.tokenPrice + ' KC');
+    if (c.isNsfw18) flags.push('18+');
+
+    var menuId = 'card-menu-' + (++_menuSeq);
+    var deleteMenuHtml = '';
+    if (mode === 'saved') {
+      deleteMenuHtml = '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-saved="' + escapeHtml(c.id) + '">Bỏ lưu</button>';
+    } else if (canManageChar(c)) {
+      deleteMenuHtml = '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-char="' + escapeHtml(c.id) + '">Xóa nhân vật</button>';
+    }
+
+    var metaLine = (c.authorName || 'Sublime') + ' · ' + formatNumber(c.chatCount || 0) + ' chat · ' + (liked ? '♥ ' : '♡ ') + formatNumber(c.likeCount || 0);
+    return (
+      '<article class="char-card">' +
+      '<div class="char-card-media-wrap" data-open-char="' + escapeHtml(c.id) + '">' +
+      (artwork
+        ? '<img src="' + escapeHtml(artwork) + '" alt="' + escapeHtml(c.name) + '" loading="lazy" referrerpolicy="no-referrer" />'
+        : '<div class="char-card-placeholder" aria-hidden="true">' + escapeHtml(firstLetter(c.name)) + '</div>') +
+      '<div class="char-card-scrim"></div>' +
+      (flags.length ? '<span class="char-card-flag">' + escapeHtml(flags.join(' · ')) + '</span>' : '') +
+      '<div class="char-card-overlay">' +
+      '<h3 class="char-card-title truncate">' + escapeHtml(c.name) + '</h3>' +
+      '<p class="char-card-desc">' + escapeHtml(c.shortDescription || (c.greetings && c.greetings[0]) || '') + '</p>' +
+      '<div class="char-card-overlay-meta tabular">' + escapeHtml(metaLine) + '</div>' +
+      '</div></div>' +
+      '<div class="menu-anchor char-card-menu-anchor">' +
+      '<button type="button" class="char-card-more-btn" data-menu-toggle="' + menuId + '" aria-label="Tùy chọn ' + escapeHtml(c.name) + '" aria-expanded="false" aria-controls="' + menuId + '">⋯</button>' +
+      '<div id="' + menuId + '" class="popover-panel hidden" role="menu">' +
+      '<button type="button" class="popover-item" role="menuitem" data-open-chat="' + escapeHtml(c.id) + '">Trò chuyện ngay</button>' +
+      '<button type="button" class="popover-item" role="menuitem" data-open-char="' + escapeHtml(c.id) + '">Xem chi tiết</button>' +
+      '<button type="button" class="popover-item" role="menuitem" data-like-char="' + escapeHtml(c.id) + '">' + (liked ? 'Bỏ thích' : 'Thích') + ' (' + formatNumber(c.likeCount || 0) + ')</button>' +
+      deleteMenuHtml +
+      '</div></div></article>'
+    );
+  }
+
+  function getVisibleCharacters() {
+    return state.characters.filter(function (c) {
+      if (c.status === 'pending' || c.status === 'draft') {
+        return c.authorId === state.currentUser.uid || isAdminCaller();
+      }
+      if (!state.showNsfw && c.isNsfw18) return false;
+      return true;
+    });
+  }
+
+  // --- View Renderers ---
+  function claimDailyCheckin() {
+    var today = getLocalDateKey();
+    var ck = state.checkin || { streak: 0, lastDate: '' };
+    if (ck.lastDate === today) {
+      toast('Hôm nay bạn đã điểm danh rồi! Quay lại vào ngày mai nhé.', 'error');
+      return;
+    }
+    var nextDay = ((Number(ck.streak) || 0) % 7) + 1;
+    var rw = CHECKIN_REWARDS[nextDay - 1] || CHECKIN_REWARDS[0];
+    ck.streak = nextDay;
+    ck.lastDate = today;
+    state.checkin = ck;
+    if (rw.coins) {
+      state.currentUser.coins = (state.currentUser.coins || 0) + rw.coins;
+      addTransaction('coins', 'reward', rw.coins, 'Điểm danh Ngày ' + nextDay);
+    }
+    if (rw.gems) {
+      state.currentUser.gems = (state.currentUser.gems || 0) + rw.gems;
+      addTransaction('gems', 'reward', rw.gems, 'Điểm danh Ngày ' + nextDay);
+    }
+    awardXp(rw.xp || 20);
+    playUiSound('reward');
+    persistAll();
+    toast('Điểm danh Ngày ' + nextDay + ' thành công! Nhận ' + rw.label + ' và +' + rw.xp + ' XP.', 'success');
+    renderAll();
+  }
+
+  function renderHome() {
+    var visible = getVisibleCharacters().filter(function (c) { return c.status === 'published' || !c.status; });
+    var creators = state.users.filter(function (u) {
+      return u.tier === 'creator' || u.tier === 'vip_creator' || u.staffRole === 'owner' || u.staffRole === 'admin';
+    });
+
+    var mChars = document.getElementById('home-metric-chars');
+    var mCreators = document.getElementById('home-metric-creators');
+    var mMods = document.getElementById('home-metric-modules');
+    if (mChars) mChars.textContent = formatNumber(visible.length);
+    if (mCreators) mCreators.textContent = formatNumber(creators.length);
+    if (mMods) mMods.textContent = formatNumber(state.chatModules.filter(function (m) { return m.enabled !== false; }).length) + ' mô-đun';
+
+    // 1. Tiếp tục trò chuyện (Recent AI Chats)
+    var recentSec = document.getElementById('home-recent-section');
+    var recentBox = document.getElementById('home-recent-chats');
+    if (recentSec && recentBox) {
+      var recentItems = Object.keys(state.chats || {}).map(function (cid) {
+        var ch = getChar(cid);
+        var msgs = getChatMessages(cid);
+        if (!ch || !msgs.length) return null;
+        return { char: ch, lastMsg: msgs[msgs.length - 1], count: msgs.length };
+      }).filter(Boolean).slice(0, 6);
+      recentSec.classList.toggle('hidden', recentItems.length === 0);
+      recentBox.innerHTML = recentItems.map(function (it) {
+        var c = it.char;
+        var snippet = (it.lastMsg && it.lastMsg.content) ? String(it.lastMsg.content).replace(/\s+/g, ' ').trim() : 'Nhấn để tiếp tục';
+        return (
+          '<div class="recent-chat-card">' +
+          '<div class="avatar-sm pointer" data-open-chat="' + escapeHtml(c.id) + '">' + renderAvatarHtml(c.avatarUrl, c.name, c.name) + '</div>' +
+          '<div class="flex-fill min-w-0 pointer" data-open-chat="' + escapeHtml(c.id) + '">' +
+          '<strong class="truncate block">' + escapeHtml(c.name) + '</strong>' +
+          '<div class="meta-line truncate">' + escapeHtml(snippet) + '</div>' +
+          '</div>' +
+          '<div class="menu-anchor shrink-0">' +
+          '<button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="rec-menu-' + escapeHtml(c.id) + '" aria-label="Tùy chọn chat ' + escapeHtml(c.name) + '" aria-expanded="false">⋯</button>' +
+          '<div id="rec-menu-' + escapeHtml(c.id) + '" class="popover-panel hidden" role="menu">' +
+          '<button type="button" class="popover-item" role="menuitem" data-open-chat="' + escapeHtml(c.id) + '">Tiếp tục chat</button>' +
+          '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-bot-chat="' + escapeHtml(c.id) + '">Xóa lịch sử chat</button>' +
+          '</div></div></div>'
+        );
+      }).join('');
+    }
+
+    // 2. Điểm danh 7 ngày
+    var ckStrip = document.getElementById('home-checkin-strip');
+    var ckBtn = document.getElementById('home-checkin-claim-btn');
+    var ckSub = document.getElementById('home-checkin-sub');
+    var today = getLocalDateKey();
+    var ck = state.checkin || { streak: 0, lastDate: '' };
+    var claimedToday = ck.lastDate === today;
+    var activeStreak = Number(ck.streak) || 0;
+    var nextDayNum = claimedToday ? activeStreak : ((activeStreak % 7) + 1);
+    if (ckBtn) {
+      ckBtn.disabled = claimedToday;
+      ckBtn.textContent = claimedToday ? '✓ Đã điểm danh hôm nay' : 'Điểm danh Ngày ' + nextDayNum;
+    }
+    if (ckSub) {
+      ckSub.textContent = claimedToday
+        ? 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Quay lại vào ngày mai để nhận tiếp'
+        : 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Chạm Ngày ' + nextDayNum + ' để nhận thưởng';
+    }
+    if (ckStrip) {
+      ckStrip.innerHTML = CHECKIN_REWARDS.map(function (rw) {
+        var isDone = rw.day <= activeStreak && (claimedToday || activeStreak < 7);
+        var isToday = !claimedToday && rw.day === nextDayNum;
+        var cls = 'checkin-day' + (isDone ? ' is-claimed' : isToday ? ' is-today pointer' : '');
+        return (
+          '<button type="button" class="' + cls + '"' + (isToday ? ' data-checkin-day="' + rw.day + '"' : ' disabled') + '>' +
+          '<span class="checkin-day-title">Ngày ' + rw.day + '</span>' +
+          '<span class="checkin-day-reward">' + escapeHtml(rw.label) + '</span>' +
+          '<span class="checkin-day-status">' + (isDone ? 'Đã nhận' : isToday ? 'Nhận ngay' : 'Chờ mở') + '</span>' +
+          '</button>'
+        );
+      }).join('');
+    }
+
+    // 3. Sự kiện cộng đồng (Top of Home)
+    var hiddenSet = new Set(state.hiddenEvents || []);
+    var visibleEvents = (state.events || []).filter(function (ev) { return !hiddenSet.has(ev.id); });
+    var restoreEvBtn = document.getElementById('home-restore-events-btn');
+    var manageEvBtn = document.getElementById('home-manage-events-btn');
+    if (restoreEvBtn) restoreEvBtn.classList.toggle('hidden', (state.hiddenEvents || []).length === 0);
+    if (manageEvBtn) manageEvBtn.classList.toggle('hidden', !isAdminCaller());
+
+    var evGrid = document.getElementById('home-events-grid');
+    if (evGrid) {
+      evGrid.innerHTML = visibleEvents.length
+        ? visibleEvents.map(function (ev) {
+            var prog = getEventProgress(ev);
+            var isClaimed = (state.claimedEvents || []).indexOf(ev.id) !== -1;
+            var countdown = getDaysRemainingText(ev.endsAt);
+            var evMenuId = 'ev-menu-' + (++_menuSeq);
+            return (
+              '<article class="card card-flex stack-sm event-card">' +
+              '<div class="event-banner"><img src="' + escapeHtml(ev.bannerUrl || ASSETS.heroEvent) + '" alt="' + escapeHtml(ev.title) + '" referrerpolicy="no-referrer" /></div>' +
+              '<div class="row-between"><span class="meta-line tabular">' + escapeHtml(countdown) + '</span>' +
+              '<div class="menu-anchor shrink-0">' +
+              '<button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="' + evMenuId + '" aria-label="Tùy chọn sự kiện" aria-expanded="false">⋯</button>' +
+              '<div id="' + evMenuId + '" class="popover-panel hidden" role="menu">' +
+              '<button type="button" class="popover-item" role="menuitem" data-open-event="' + escapeHtml(ev.id) + '">Xem chi tiết</button>' +
+              '<button type="button" class="popover-item" role="menuitem" data-hide-event="' + escapeHtml(ev.id) + '">Ẩn khỏi trang chủ</button>' +
+              (isAdminCaller() ? '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-event="' + escapeHtml(ev.id) + '">Xóa sự kiện</button>' : '') +
+              '</div></div></div>' +
+              '<strong class="event-title">' + escapeHtml(ev.title) + '</strong>' +
+              '<p class="page-sub no-margin">' + escapeHtml(ev.subtitle) + '</p>' +
+              '<div class="event-progress-wrap">' +
+              '<div class="row-between"><span class="meta-line">' + escapeHtml(ev.rewardText) + '</span><span class="meta-line tabular">' + prog.current + '/' + prog.target + '</span></div>' +
+              '<div class="progress-track"><div class="progress-fill" style="width:' + prog.pct + '%;"></div></div>' +
+              '</div>' +
+              '<div class="row-between mt-auto">' +
+              '<button type="button" class="btn btn-sm" data-open-event="' + escapeHtml(ev.id) + '">Chi tiết</button>' +
+              (isClaimed
+                ? '<button type="button" class="btn btn-sm" disabled>✓ Đã nhận thưởng</button>'
+                : prog.ready
+                  ? '<button type="button" class="btn btn-primary btn-sm" data-claim-event="' + escapeHtml(ev.id) + '">Nhận thưởng</button>'
+                  : '<button type="button" class="btn btn-primary btn-sm" data-join-event="' + escapeHtml(ev.id) + '">Tham gia</button>') +
+              '</div></article>'
+            );
+          }).join('')
+        : '<div class="empty-state">Bạn đã ẩn hết sự kiện.<div class="empty-state-actions"><button type="button" class="btn btn-sm" id="home-restore-events-inline">Hiện lại sự kiện</button></div></div>';
+    }
+
+    var annBar = document.getElementById('home-announcement-bar');
+    if (annBar) annBar.classList.toggle('hidden', state.annDismissed);
+
+    var nsfwBtn = document.getElementById('home-nsfw-toggle');
+    if (nsfwBtn) nsfwBtn.textContent = '18+: ' + (state.showNsfw ? 'Hiện' : 'Ẩn');
+
+    var sub = document.getElementById('home-chars-sub');
+    if (sub) sub.textContent = visible.length + ' nhân vật sẵn sàng trò chuyện';
+
+    var grid = document.getElementById('home-featured-grid');
+    if (grid) {
+      grid.innerHTML = visible.length
+        ? visible.slice(0, 8).map(renderCharacterCardHtml).join('')
+        : '<div class="empty-state">Chưa có nhân vật phù hợp bộ lọc hiện tại.</div>';
+    }
+
+    var creatorsGrid = document.getElementById('home-creators-grid');
+    if (creatorsGrid) {
+      creatorsGrid.innerHTML = creators.slice(0, 4).map(function (u) {
+        return (
+          '<div class="creator-row-item">' +
+          '<div class="avatar-sm">' + renderAvatarHtml(u.avatarUrl, u.displayName, 'Avatar ' + u.displayName) + '</div>' +
+          '<div class="flex-fill min-w-0">' +
+          '<strong class="truncate block">' + escapeHtml(u.displayName) + '</strong>' +
+          '<div class="meta-line truncate-meta">' + escapeHtml((TIER_LABEL[u.tier] || 'Creator') + ' · Lv.' + (u.level || 1)) + '</div>' +
+          '<div class="page-sub no-margin truncate">' + escapeHtml(u.bio || 'Tác giả trên Sublime') + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm" data-open-author="' + escapeHtml(u.uid) + '">Xem</button>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
+  function renderExplore() {
+    document.querySelectorAll('[data-explore-tab]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-explore-tab') === state.exploreTab);
+    });
+
+    document.getElementById('explore-chars-panel').classList.toggle('hidden', state.exploreTab !== 'characters');
+    var lbPanel = document.getElementById('explore-leaderboard-panel');
+    if (lbPanel) lbPanel.classList.toggle('hidden', state.exploreTab !== 'leaderboard');
+    document.getElementById('explore-forum-panel').classList.toggle('hidden', state.exploreTab !== 'forum');
+    document.getElementById('explore-articles-panel').classList.toggle('hidden', state.exploreTab !== 'articles');
+    document.getElementById('explore-couples-panel').classList.toggle('hidden', state.exploreTab !== 'couples');
+    document.getElementById('explore-creators-panel').classList.toggle('hidden', state.exploreTab !== 'creators');
+
+    if (state.exploreTab === 'characters') {
+      var genreTabs = document.getElementById('explore-genre-tabs');
+      if (genreTabs) {
+        genreTabs.innerHTML = GENRES.map(function (g) {
+          return '<button type="button" class="chip-btn' + (state.exploreGenre === g ? ' is-active' : '') + '" data-genre="' + escapeHtml(g) + '">' + escapeHtml(g) + '</button>';
+        }).join('');
+      }
+      ['all', 'standard', 'html'].forEach(function (t) {
+        var btn = document.getElementById('filter-type-' + t);
+        if (btn) btn.classList.toggle('btn-primary', state.exploreType === t);
+      });
+      var nsfwBtn = document.getElementById('explore-nsfw-btn');
+      if (nsfwBtn) nsfwBtn.textContent = '18+: ' + (state.showNsfw ? 'Đang hiện' : 'Đang ẩn');
+
+      var q = state.searchQuery.trim().toLowerCase();
+      var searchStatus = document.getElementById('explore-search-status');
+      var searchLabel = document.getElementById('explore-search-label');
+      if (searchStatus) searchStatus.classList.toggle('hidden', !q);
+      if (searchLabel && q) searchLabel.textContent = 'Kết quả tìm kiếm cho "' + state.searchQuery.trim() + '"';
+
+      var list = getVisibleCharacters().filter(function (c) {
+        if (state.exploreGenre !== 'Tất cả' && c.category !== state.exploreGenre) return false;
+        if (state.exploreType !== 'all' && c.type !== state.exploreType) return false;
+        if (q) {
+          var hay = [c.name, c.authorName, c.category, c.shortDescription, (c.tags || []).join(' ')].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      if (state.exploreSort === 'likes') {
+        list.sort(function (a, b) { return (b.likeCount || 0) - (a.likeCount || 0); });
+      } else if (state.exploreSort === 'newest') {
+        list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+      } else {
+        list.sort(function (a, b) { return (b.chatCount || 0) - (a.chatCount || 0); });
+      }
+
+      var charsGrid = document.getElementById('explore-chars-grid');
+      var charsPagEl = document.getElementById('explore-chars-pagination');
+      var charPage = paginateSlice(list, 'exploreChars', 6);
+      if (charsGrid) {
+        charsGrid.innerHTML = charPage.items.length
+          ? charPage.items.map(renderCharacterCardHtml).join('')
+          : '<div class="empty-state">Không tìm thấy nhân vật nào khớp điều kiện lọc.' +
+            '<div class="empty-state-actions"><button type="button" class="btn btn-sm" id="explore-reset-filters-btn">Đặt lại bộ lọc</button></div></div>';
+      }
+      if (charsPagEl) {
+        var charsPagHtml = renderPaginationHtml('exploreChars', charPage);
+        charsPagEl.innerHTML = charsPagHtml;
+        charsPagEl.classList.toggle('hidden', !charsPagHtml);
+      }
+    } else if (state.exploreTab === 'leaderboard' && lbPanel) {
+      var lbSub = state.leaderboardTab || 'characters';
+      var subHtml =
+        '<div class="chip-scroll">' +
+        '<button type="button" class="chip-btn' + (lbSub === 'characters' ? ' is-active' : '') + '" data-leaderboard-sub="characters">Top Nhân vật</button>' +
+        '<button type="button" class="chip-btn' + (lbSub === 'creators' ? ' is-active' : '') + '" data-leaderboard-sub="creators">Top Tác giả</button>' +
+        '<button type="button" class="chip-btn' + (lbSub === 'levels' ? ' is-active' : '') + '" data-leaderboard-sub="levels">Top Cấp độ 1–100</button>' +
+        '</div>';
+      var rowsHtml = '';
+      if (lbSub === 'characters') {
+        var topChars = getVisibleCharacters().slice().sort(function (a, b) {
+          var scoreA = (a.chatCount || 0) + (a.likeCount || 0) * 2 + (a.nominationCount || 0) * 5;
+          var scoreB = (b.chatCount || 0) + (b.likeCount || 0) * 2 + (b.nominationCount || 0) * 5;
+          return scoreB - scoreA;
+        }).slice(0, 15);
+        rowsHtml = topChars.map(function (c, i) {
+          var rCls = i === 0 ? ' is-top-1' : i < 3 ? ' is-top-' + (i + 1) : '';
+          return (
+            '<div class="leaderboard-row pointer" data-open-char="' + escapeHtml(c.id) + '">' +
+            '<span class="leaderboard-rank' + rCls + ' tabular">' + (i + 1) + '</span>' +
+            '<div class="avatar-sm">' + renderAvatarHtml(c.avatarUrl, c.name, c.name) + '</div>' +
+            '<div class="flex-fill min-w-0"><strong class="truncate block">' + escapeHtml(c.name) + '</strong>' +
+            '<div class="meta-line truncate">' + escapeHtml(c.category || 'Đời thường') + ' · Tác giả ' + escapeHtml(c.authorName || 'Sublime') + '</div></div>' +
+            '<div class="row shrink-0"><span class="meta-line tabular">' + formatNumber(c.chatCount || 0) + ' chat · ♥ ' + formatNumber(c.likeCount || 0) + '</span>' +
+            '<button type="button" class="btn btn-sm" data-open-chat="' + escapeHtml(c.id) + '">Chat</button></div>' +
+            '</div>'
+          );
+        }).join('');
+      } else if (lbSub === 'creators') {
+        var creatorScores = state.users.map(function (u) {
+          var owned = state.characters.filter(function (c) { return c.authorId === u.uid; });
+          var chatsSum = owned.reduce(function (s, c) { return s + (c.chatCount || 0); }, 0);
+          var likesSum = owned.reduce(function (s, c) { return s + (c.likeCount || 0); }, 0);
+          return { user: u, count: owned.length, chats: chatsSum, likes: likesSum, score: chatsSum + likesSum * 2 + (u.followersCount || 0) * 3 };
+        }).sort(function (a, b) { return b.score - a.score; }).slice(0, 15);
+        rowsHtml = creatorScores.map(function (entry, i) {
+          var u = entry.user;
+          var rCls = i === 0 ? ' is-top-1' : i < 3 ? ' is-top-' + (i + 1) : '';
+          return (
+            '<div class="leaderboard-row pointer" data-open-author="' + escapeHtml(u.uid) + '">' +
+            '<span class="leaderboard-rank' + rCls + ' tabular">' + (i + 1) + '</span>' +
+            '<div class="avatar-sm">' + renderAvatarHtml(u.avatarUrl, u.displayName, u.displayName) + '</div>' +
+            '<div class="flex-fill min-w-0"><strong class="truncate block">' + escapeHtml(u.displayName) + '</strong>' +
+            '<div class="meta-line truncate">' + entry.count + ' nhân vật · ' + formatNumber(u.followersCount || 0) + ' theo dõi</div></div>' +
+            '<span class="meta-line tabular shrink-0">' + formatNumber(entry.chats) + ' lượt chat</span>' +
+            '</div>'
+          );
+        }).join('');
+      } else {
+        var topUsers = state.users.slice().sort(function (a, b) {
+          if ((b.level || 1) !== (a.level || 1)) return (b.level || 1) - (a.level || 1);
+          return (b.xp || 0) - (a.xp || 0);
+        }).slice(0, 15);
+        rowsHtml = topUsers.map(function (u, i) {
+          var rCls = i === 0 ? ' is-top-1' : i < 3 ? ' is-top-' + (i + 1) : '';
+          return (
+            '<div class="leaderboard-row pointer" data-open-author="' + escapeHtml(u.uid) + '">' +
+            '<span class="leaderboard-rank' + rCls + ' tabular">' + (i + 1) + '</span>' +
+            '<div class="avatar-sm">' + renderAvatarHtml(u.avatarUrl, u.displayName, u.displayName) + '</div>' +
+            '<div class="flex-fill min-w-0"><strong class="truncate block">' + escapeHtml(u.displayName) + '</strong>' +
+            '<div class="meta-line truncate">' + escapeHtml(getLevelTierName(u.level || 1)) + ' · ' + escapeHtml(TIER_LABEL[u.tier || 'user'] || 'User') + '</div></div>' +
+            '<span class="meta-line tabular fw-700 shrink-0">Cấp ' + (u.level || 1) + '</span>' +
+            '</div>'
+          );
+        }).join('');
+      }
+      lbPanel.innerHTML = subHtml + '<div class="leaderboard-list">' + (rowsHtml || '<div class="empty-state">Chưa có dữ liệu xếp hạng.</div>') + '</div>';
+    } else if (state.exploreTab === 'forum') {
+      var forumList = document.getElementById('explore-forum-list');
+      var forumPagEl = document.getElementById('explore-forum-pagination');
+      var forumPage = paginateSlice(state.forumPosts, 'exploreForum', 5);
+      if (forumList) {
+        forumList.innerHTML = forumPage.items.length
+          ? forumPage.items.map(function (p) {
+              var canDelPost = isAdminCaller() || p.authorId === state.currentUser.uid || p.authorName === state.currentUser.displayName;
+              return (
+                '<article class="card stack-sm">' +
+                '<div class="row-between"><div class="min-w-0"><strong>' + escapeHtml(p.title) + '</strong>' +
+                '<div class="meta-line">' + escapeHtml(p.category) + ' · ' + escapeHtml(p.authorName) + ' · ' + escapeHtml(p.createdAt) + '</div></div>' +
+                (canDelPost
+                  ? '<div class="menu-anchor"><button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="forum-menu-' + escapeHtml(p.id) + '" aria-label="Tùy chọn bài viết" aria-expanded="false">⋯</button>' +
+                    '<div id="forum-menu-' + escapeHtml(p.id) + '" class="popover-panel hidden" role="menu">' +
+                    '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-forum="' + escapeHtml(p.id) + '">Xóa bài viết</button></div></div>'
+                  : '') +
+                '</div>' +
+                '<p class="no-margin prose-body">' + escapeHtml(p.content) + '</p>' +
+                '<div class="row"><button type="button" class="btn btn-ghost btn-sm tabular" data-like-forum="' + escapeHtml(p.id) + '">♥ ' + formatNumber(p.likesCount || 0) + '</button></div>' +
+                '</article>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có bài viết thảo luận nào.</div>';
+      }
+      if (forumPagEl) {
+        var forumPagHtml = renderPaginationHtml('exploreForum', forumPage);
+        forumPagEl.innerHTML = forumPagHtml;
+        forumPagEl.classList.toggle('hidden', !forumPagHtml);
+      }
+    } else if (state.exploreTab === 'articles') {
+      var artPanel = document.getElementById('explore-articles-panel');
+      artPanel.innerHTML = SEED_ARTICLES.map(function (a) {
+        return (
+          '<article class="card stack-sm">' +
+          '<div class="meta-line">' + escapeHtml(a.kind) + ' · ' + escapeHtml(a.authorName) + '</div>' +
+          '<h3 class="no-margin section-title-sm">' + escapeHtml(a.title) + '</h3>' +
+          '<p class="page-sub no-margin">' + escapeHtml(a.summary) + '</p>' +
+          '<div class="row mt-auto"><button type="button" class="btn btn-sm" data-read-article="' + escapeHtml(a.id) + '">Đọc toàn văn</button></div>' +
+          '</article>'
+        );
+      }).join('');
+    } else if (state.exploreTab === 'couples') {
+      var cpPanel = document.getElementById('explore-couples-panel');
+      cpPanel.innerHTML = state.couples.length
+        ? state.couples.map(function (cp) {
+            var voted = state.votedCouples.indexOf(cp.id) !== -1;
+            return (
+              '<article class="card stack-sm">' +
+              '<div class="row-between"><strong>' + escapeHtml(cp.aName) + ' × ' + escapeHtml(cp.bName) + '</strong>' +
+              '<div class="row"><span class="tabular meta-line">' + cp.days + ' ngày</span>' +
+              (isAdminCaller()
+                ? '<div class="menu-anchor"><button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="cp-menu-' + escapeHtml(cp.id) + '" aria-label="Tùy chọn cặp đôi" aria-expanded="false">⋯</button>' +
+                  '<div id="cp-menu-' + escapeHtml(cp.id) + '" class="popover-panel hidden" role="menu">' +
+                  '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-couple="' + escapeHtml(cp.id) + '">Xóa cặp đôi</button></div></div>'
+                : '') +
+              '</div></div>' +
+              '<p class="page-sub no-margin">' + escapeHtml(cp.note) + '</p>' +
+              '<div class="row-between">' +
+              '<span class="meta-line tabular">Bình chọn: ' + formatNumber(cp.votes) + '</span>' +
+              '<button type="button" class="btn btn-sm' + (voted ? ' btn-primary' : '') + '" data-vote-couple="' + escapeHtml(cp.id) + '">' + (voted ? '✓ Đã bình chọn' : 'Bình chọn') + '</button>' +
+              '</div></article>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có cặp đôi nào.</div>';
+    } else if (state.exploreTab === 'creators') {
+      var crPanel = document.getElementById('explore-creators-panel');
+      crPanel.innerHTML = state.users.map(function (u) {
+        return (
+          '<div class="card stack-sm">' +
+          '<div class="row">' +
+          '<div class="avatar-sm">' + renderAvatarHtml(u.avatarUrl, u.displayName, 'Avatar ' + u.displayName) + '</div>' +
+          '<div><strong>' + escapeHtml(u.displayName) + '</strong><div class="meta-line">' + escapeHtml(TIER_LABEL[u.tier] || 'User') + ' · Lv.' + (u.level || 1) + '</div></div>' +
+          '</div>' +
+          '<p class="page-sub no-margin">' + escapeHtml(u.bio || '') + '</p>' +
+          '<button type="button" class="btn btn-sm" data-open-author="' + escapeHtml(u.uid) + '">Hồ sơ tác giả</button>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
+  function renderCreate() {
+    document.querySelectorAll('[data-create-tab]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-create-tab') === state.createTab);
+    });
+    document.getElementById('create-standard-panel').classList.toggle('hidden', state.createTab !== 'standard');
+    document.getElementById('create-html-panel').classList.toggle('hidden', state.createTab !== 'html');
+    document.getElementById('create-mine-panel').classList.toggle('hidden', state.createTab !== 'mine');
+
+    if (state.createTab === 'html') {
+      var editor = document.getElementById('html-code-editor');
+      if (editor && !editor.value.trim()) {
+        editor.value = getHtmlTemplate('status-card');
+      }
+      updateHtmlSandboxPreview();
+    } else if (state.createTab === 'mine') {
+      var mine = state.characters.filter(function (c) {
+        return c.authorId === state.currentUser.uid || (state.currentUser.isGuest && c.authorId === 'guest-local');
+      });
+      var mineGrid = document.getElementById('create-mine-grid');
+      mineGrid.innerHTML = mine.length
+        ? mine.map(renderCharacterCardHtml).join('')
+        : '<div class="empty-state">Bạn chưa tạo nhân vật nào. Hãy thử tạo một nhân vật ngay!</div>';
+    }
+  }
+
+  function updateHtmlSandboxPreview() {
+    var editor = document.getElementById('html-code-editor');
+    var frame = document.getElementById('html-sandbox-preview');
+    var warnBox = document.getElementById('html-validation-box');
+    var avInput = document.getElementById('html-char-avatar-url');
+    if (!editor || !frame) return;
+    var code = editor.value;
+    var warnings = validateHtmlCharacterCode(code);
+    if (warnBox) {
+      if (warnings.length) {
+        warnBox.textContent = warnings.join(' ');
+        warnBox.classList.remove('hidden');
+      } else {
+        warnBox.classList.add('hidden');
+      }
+    }
+    var previewAvatar = getSafeImageUrl(avInput ? avInput.value : '') || ASSETS.elena;
+    frame.srcdoc = buildSandboxedSrcDoc(code, previewAvatar);
+  }
+
+  function renderCharacterDetail() {
+    var c = getChar(state.activeCharId);
+    if (!c) {
+      document.getElementById('detail-name').textContent = 'Không tìm thấy nhân vật';
+      document.getElementById('detail-meta').textContent = 'Liên kết có thể đã bị xóa hoặc không hợp lệ.';
+      document.getElementById('detail-description').textContent = 'Hãy quay lại trang Khám phá để chọn nhân vật khác.';
+      document.getElementById('detail-personality').textContent = '—';
+      document.getElementById('detail-lore').textContent = '—';
+      document.getElementById('detail-avatar-box').innerHTML = '?';
+      document.getElementById('detail-cover-img').classList.add('hidden');
+      document.getElementById('detail-html-wrap').classList.add('hidden');
+      var dtTabs = document.getElementById('detail-tabs');
+      if (dtTabs) dtTabs.classList.add('hidden');
+      ['detail-chat-btn', 'detail-like-btn', 'detail-save-btn'].forEach(function (bid) {
+        var b = document.getElementById(bid);
+        if (b) b.classList.add('hidden');
+      });
+      document.getElementById('detail-owner-actions').innerHTML = '<button type="button" class="popover-item" role="menuitem" data-nav="explore">Về Khám phá</button>';
+      document.getElementById('detail-comment-count').textContent = '0 bình luận';
+      document.getElementById('detail-comments-list').innerHTML = '<div class="empty-state">Nhân vật này không tồn tại.</div>';
+      return;
+    }
+    var dtTabsVis = document.getElementById('detail-tabs');
+    if (dtTabsVis) dtTabsVis.classList.remove('hidden');
+    ['detail-chat-btn', 'detail-like-btn', 'detail-save-btn'].forEach(function (bid) {
+      var b = document.getElementById(bid);
+      if (b) b.classList.remove('hidden');
+    });
+    state.activeCharId = c.id;
+
+    var coverImg = document.getElementById('detail-cover-img');
+    var safeCover = getSafeImageUrl(c.coverUrl);
+    if (coverImg) {
+      coverImg.src = safeCover || '';
+      coverImg.classList.toggle('hidden', !safeCover);
+    }
+
+    var avBox = document.getElementById('detail-avatar-box');
+    if (avBox) avBox.innerHTML = renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name);
+
+    document.getElementById('detail-name').textContent = c.name;
+    var meta = [c.category || 'Nhân vật', 'Tác giả: ' + (c.authorName || 'Sublime'), formatNumber(c.chatCount || 0) + ' lượt chat'];
+    if (c.type === 'html') meta.push('Thẻ HTML');
+    if (c.isVipOnly) meta.push('Yêu cầu VIP');
+    if (c.tokenPrice > 0) meta.push('Mở khóa ' + c.tokenPrice + ' Kim cương');
+    document.getElementById('detail-meta').textContent = meta.join(' · ');
+
+    document.getElementById('detail-description').textContent = c.shortDescription || '';
+    document.getElementById('detail-personality').textContent = c.personality || 'Chưa cập nhật';
+    document.getElementById('detail-lore').textContent = c.worldLore || 'Chưa cập nhật';
+
+    var htmlWrap = document.getElementById('detail-html-wrap');
+    var htmlFrame = document.getElementById('detail-html-frame');
+    var htmlTabBtn = document.getElementById('detail-tab-html-btn');
+    var hasHtml = Boolean(c.htmlTemplate);
+    if (htmlTabBtn) htmlTabBtn.classList.toggle('hidden', !hasHtml);
+    if (hasHtml) {
+      htmlWrap.classList.remove('hidden');
+      htmlFrame.srcdoc = buildSandboxedSrcDoc(c.htmlTemplate, c.avatarUrl);
+    } else {
+      htmlWrap.classList.add('hidden');
+      if (state.detailTab === 'html') state.detailTab = 'about';
+    }
+
+    document.querySelectorAll('[data-detail-tab]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-detail-tab') === state.detailTab);
+    });
+    ['about', 'html', 'comments'].forEach(function (dt) {
+      var panel = document.getElementById('detail-panel-' + dt);
+      if (panel) panel.classList.toggle('hidden', state.detailTab !== dt);
+    });
+
+    var liked = state.likes.indexOf(c.id) !== -1;
+    var saved = state.saves.indexOf(c.id) !== -1;
+    document.getElementById('detail-like-btn').textContent = (liked ? '♥ ' : '♡ ') + formatNumber(c.likeCount || 0);
+    document.getElementById('detail-save-btn').textContent = saved ? '★ Đã lưu' : '☆ Lưu';
+
+    var ownerActions = document.getElementById('detail-owner-actions');
+    var canManage = canManageChar(c);
+    ownerActions.innerHTML = canManage
+      ? '<button type="button" class="popover-item" role="menuitem" id="detail-edit-btn">Sửa nhân vật</button>' +
+        '<button type="button" class="popover-item popover-item--danger" role="menuitem" id="detail-delete-btn">Xóa nhân vật</button>'
+      : '<button type="button" class="popover-item" role="menuitem" data-open-author="' + escapeHtml(c.authorId || 'owner-sublime') + '">Trang tác giả</button>';
+
+    var comments = c.comments || [];
+    document.getElementById('detail-comment-count').textContent = comments.length + ' bình luận';
+    document.getElementById('detail-comments-list').innerHTML = comments.length
+      ? comments.map(function (cm, cmIdx) {
+          var canDelCm = isAdminCaller() || cm.authorId === state.currentUser.uid || cm.authorName === state.currentUser.displayName;
+          return (
+            '<div class="card-soft stack-sm">' +
+            '<div class="row-between"><strong>' + escapeHtml(cm.authorName) + '</strong>' +
+            '<div class="row"><span class="meta-line">' + escapeHtml(cm.rating + ' sao · ' + cm.createdAt) + '</span>' +
+            (canDelCm ? '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-comment="' + cmIdx + '">Xóa</button>' : '') +
+            '</div></div>' +
+            '<div class="text-sm">' + escapeHtml(cm.content) + '</div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="empty-state">Chưa có bình luận nào. Hãy là người đầu tiên nhận xét!</div>';
+  }
+
+  function renderMessages() {
+    var msgSection = document.getElementById('view-messages');
+    var showMobileThread = Boolean(state.mobileThreadOpen && (state.msgTab === 'dms' || state.msgTab === 'groups'));
+    if (msgSection) {
+      var hasActiveThread = state.msgTab === 'dms' ? state.dms.length > 0 : (state.msgTab === 'groups' ? state.groups.length > 0 : false);
+      if (!hasActiveThread && (state.msgTab === 'dms' || state.msgTab === 'groups')) state.mobileThreadOpen = false;
+      msgSection.classList.toggle('is-mobile-thread-open', Boolean(state.mobileThreadOpen && hasActiveThread));
+    }
+
+    document.querySelectorAll('[data-msg-tab]').forEach(function (b) {
+      var active = b.getAttribute('data-msg-tab') === state.msgTab;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.getElementById('messages-bots-panel').classList.toggle('hidden', state.msgTab !== 'bots');
+    document.getElementById('messages-dms-panel').classList.toggle('hidden', state.msgTab !== 'dms');
+    document.getElementById('messages-groups-panel').classList.toggle('hidden', state.msgTab !== 'groups');
+    document.getElementById('messages-notifications-panel').classList.toggle('hidden', state.msgTab !== 'notifications');
+
+    if (state.msgTab === 'bots') {
+      var botIds = Object.keys(state.chats || {}).filter(function (cid) {
+        return getChatMessages(cid).length > 0;
+      });
+      var chars = botIds.length ? botIds.map(getChar).filter(Boolean) : state.characters.slice(0, 4);
+      document.getElementById('messages-bots-panel').innerHTML = chars.length
+        ? chars.map(function (c) {
+            var msgs = getChatMessages(c.id);
+            var last = msgs.length ? msgs[msgs.length - 1].content : (c.greetings && c.greetings[0]) || 'Bắt đầu trò chuyện';
+            var lastTime = msgs.length ? (msgs[msgs.length - 1].createdAt || '') : '';
+            var bMenuId = 'bot-menu-' + (++_menuSeq);
+            return (
+              '<div class="inbox-row">' +
+              '<button type="button" class="inbox-row-main" data-open-chat="' + escapeHtml(c.id) + '">' +
+              '<div class="avatar-sm inbox-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name) + '</div>' +
+              '<div class="flex-fill min-w-0">' +
+              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(c.name) + '</strong>' +
+              (lastTime ? '<span class="meta-line shrink-0 tabular">' + escapeHtml(lastTime) + '</span>' : '') + '</div>' +
+              '<p class="inbox-row-preview truncate">' + escapeHtml(last) + '</p>' +
+              '</div></button>' +
+              '<div class="menu-anchor shrink-0">' +
+              '<button type="button" class="icon-btn icon-btn--plain inbox-more-btn" data-menu-toggle="' + bMenuId + '" aria-label="Tùy chọn hội thoại" aria-expanded="false">⋯</button>' +
+              '<div id="' + bMenuId + '" class="popover-panel hidden" role="menu">' +
+              '<button type="button" class="popover-item" role="menuitem" data-open-chat="' + escapeHtml(c.id) + '">Mở trò chuyện</button>' +
+              '<button type="button" class="popover-item" role="menuitem" data-open-char="' + escapeHtml(c.id) + '">Hồ sơ nhân vật</button>' +
+              '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-bot-chat="' + escapeHtml(c.id) + '">Xóa lịch sử</button>' +
+              '</div></div></div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có cuộc trò chuyện AI nào.</div>';
+    } else if (state.msgTab === 'dms') {
+      var dmList = document.getElementById('dm-thread-list');
+      dmList.innerHTML = state.dms.length
+        ? state.dms.map(function (dm) {
+            var dMsgs = Array.isArray(dm.messages) ? dm.messages : [];
+            var last = dMsgs.length ? dMsgs[dMsgs.length - 1] : null;
+            var dMenuId = 'dm-menu-' + (++_menuSeq);
+            return (
+              '<div class="inbox-row' + (dm.id === state.activeDmId ? ' is-active' : '') + '">' +
+              '<button type="button" class="inbox-row-main" data-open-dm="' + escapeHtml(dm.id) + '">' +
+              '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(dm.peerName)) + '</div>' +
+              '<div class="flex-fill min-w-0">' +
+              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(dm.peerName) + '</strong>' +
+              (dm.unread ? '<span class="nav-count shrink-0">' + dm.unread + '</span>' : (dm.updatedAt ? '<span class="meta-line shrink-0">' + escapeHtml(dm.updatedAt) + '</span>' : '')) + '</div>' +
+              '<p class="inbox-row-preview truncate">' + escapeHtml(last ? (last.sender === 'me' ? 'Bạn: ' + last.text : last.text) : 'Chưa có tin nhắn') + '</p>' +
+              '</div></button>' +
+              '<div class="menu-anchor shrink-0">' +
+              '<button type="button" class="icon-btn icon-btn--plain inbox-more-btn" data-menu-toggle="' + dMenuId + '" aria-label="Tùy chọn tin nhắn" aria-expanded="false">⋯</button>' +
+              '<div id="' + dMenuId + '" class="popover-panel hidden" role="menu">' +
+              '<button type="button" class="popover-item" role="menuitem" data-open-dm="' + escapeHtml(dm.id) + '">Mở hội thoại</button>' +
+              '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-dm="' + escapeHtml(dm.id) + '">Xóa hội thoại</button>' +
+              '</div></div></div>'
+            );
+          }).join('')
+        : '<div class="inbox-empty"><span>Chưa có tin nhắn riêng nào.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-dm="1">+ Nhắn thành viên</button></div>';
+      var activeDm = state.dms.find(function (d) { return d.id === state.activeDmId; }) || state.dms[0];
+      var dmDelHeaderBtn = document.getElementById('dm-delete-btn');
+      var dmPeerAvatar = document.getElementById('dm-peer-avatar');
+      var dmForm = document.getElementById('dm-chat-form');
+      if (dmDelHeaderBtn) dmDelHeaderBtn.classList.toggle('hidden', !activeDm);
+      if (dmForm) dmForm.classList.toggle('hidden', !activeDm);
+      if (activeDm) {
+        var activeDmMsgs = Array.isArray(activeDm.messages) ? activeDm.messages : [];
+        state.activeDmId = activeDm.id;
+        if (dmPeerAvatar) dmPeerAvatar.textContent = firstLetter(activeDm.peerName);
+        document.getElementById('dm-peer-name').textContent = activeDm.peerName;
+        document.getElementById('dm-peer-meta').textContent = (STAFF_LABEL[activeDm.peerRole || 'none'] || 'Thành viên') + ' · ' + (activeDm.updatedAt || 'Hôm nay');
+        var dmLog = document.getElementById('dm-chat-log');
+        dmLog.innerHTML = activeDmMsgs.length
+          ? activeDmMsgs.map(function (m, mIdx) {
+              return (
+                '<div class="chat-msg-wrap ' + (m.sender === 'me' ? 'chat-msg-wrap--user' : 'chat-msg-wrap--bot') + '">' +
+                '<div class="chat-msg ' + (m.sender === 'me' ? 'chat-msg-user' : 'chat-msg-bot') + '">' + escapeHtml(m.text) + '</div>' +
+                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' +
+                '<button type="button" class="chat-msg-del" data-del-dm-msg="' + mIdx + '">Xóa</button></div></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Bắt đầu cuộc trò chuyện với ' + escapeHtml(activeDm.peerName) + '.</div>';
+        dmLog.scrollTop = dmLog.scrollHeight;
+      } else {
+        if (dmPeerAvatar) dmPeerAvatar.textContent = '?';
+        document.getElementById('dm-peer-name').textContent = 'Chọn cuộc trò chuyện';
+        document.getElementById('dm-peer-meta').textContent = 'Tin nhắn trực tiếp';
+        document.getElementById('dm-chat-log').innerHTML = '<div class="inbox-empty"><span>Chưa có cuộc trò chuyện nào được chọn.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-dm="1">+ Nhắn thành viên</button></div>';
+      }
+    } else if (state.msgTab === 'groups') {
+      var grpList = document.getElementById('group-thread-list');
+      grpList.innerHTML = state.groups.length
+        ? state.groups.map(function (g) {
+            var gMsgs = Array.isArray(g.messages) ? g.messages : [];
+            var last = gMsgs.length ? gMsgs[gMsgs.length - 1] : null;
+            var gMenuId = 'grp-menu-' + (++_menuSeq);
+            return (
+              '<div class="inbox-row' + (g.id === state.activeGroupId ? ' is-active' : '') + '">' +
+              '<button type="button" class="inbox-row-main" data-open-group="' + escapeHtml(g.id) + '">' +
+              '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(g.name)) + '</div>' +
+              '<div class="flex-fill min-w-0">' +
+              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(g.name) + '</strong>' +
+              '<span class="meta-line shrink-0 tabular">' + (g.members || []).length + ' TV</span></div>' +
+              '<p class="inbox-row-preview truncate">' + escapeHtml(last ? last.sender + ': ' + last.text : (g.description || 'Chưa có tin nhắn')) + '</p>' +
+              '</div></button>' +
+              '<div class="menu-anchor shrink-0">' +
+              '<button type="button" class="icon-btn icon-btn--plain inbox-more-btn" data-menu-toggle="' + gMenuId + '" aria-label="Tùy chọn nhóm" aria-expanded="false">⋯</button>' +
+              '<div id="' + gMenuId + '" class="popover-panel hidden" role="menu">' +
+              '<button type="button" class="popover-item" role="menuitem" data-open-group="' + escapeHtml(g.id) + '">Mở nhóm chat</button>' +
+              '<button type="button" class="popover-item" role="menuitem" data-group-info="' + escapeHtml(g.id) + '">Thông tin &amp; thành viên</button>' +
+              '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-group="' + escapeHtml(g.id) + '">Xóa nhóm</button>' +
+              '</div></div></div>'
+            );
+          }).join('')
+        : '<div class="inbox-empty"><span>Chưa có nhóm chat nào.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-group="1">+ Tạo nhóm chat</button></div>';
+      var activeGrp = state.groups.find(function (g) { return g.id === state.activeGroupId; }) || state.groups[0];
+      var grpDelHeaderBtn = document.getElementById('group-delete-btn');
+      var grpInfoHeaderBtn = document.getElementById('group-info-btn');
+      var grpPeerInfoBtn = document.getElementById('group-header-info-btn');
+      var grpAvatarEl = document.getElementById('group-active-avatar');
+      var grpForm = document.getElementById('group-chat-form');
+      if (grpDelHeaderBtn) grpDelHeaderBtn.classList.toggle('hidden', !activeGrp);
+      if (grpInfoHeaderBtn) grpInfoHeaderBtn.classList.toggle('hidden', !activeGrp);
+      if (grpPeerInfoBtn) grpPeerInfoBtn.disabled = !activeGrp;
+      if (grpForm) grpForm.classList.toggle('hidden', !activeGrp);
+      if (activeGrp) {
+        var activeGrpMsgs = Array.isArray(activeGrp.messages) ? activeGrp.messages : [];
+        state.activeGroupId = activeGrp.id;
+        if (grpAvatarEl) grpAvatarEl.textContent = firstLetter(activeGrp.name);
+        document.getElementById('group-active-name').textContent = activeGrp.name;
+        document.getElementById('group-active-meta').textContent = (Array.isArray(activeGrp.members) ? activeGrp.members : []).length + ' thành viên' + (activeGrp.description ? ' · ' + activeGrp.description : '');
+        var gLog = document.getElementById('group-chat-log');
+        gLog.innerHTML = activeGrpMsgs.length
+          ? activeGrpMsgs.map(function (m, mIdx) {
+              var isMe = m.sender === state.currentUser.displayName;
+              return (
+                '<div class="chat-msg-wrap ' + (isMe ? 'chat-msg-wrap--user' : 'chat-msg-wrap--bot') + '">' +
+                '<div class="chat-msg ' + (isMe ? 'chat-msg-user' : 'chat-msg-bot') + '"><strong>' + escapeHtml(m.sender) + ':</strong> ' + escapeHtml(m.text) + '</div>' +
+                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' +
+                '<button type="button" class="chat-msg-del" data-del-group-msg="' + mIdx + '">Xóa</button></div></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Nhóm chưa có tin nhắn nào.</div>';
+        gLog.scrollTop = gLog.scrollHeight;
+      } else {
+        if (grpAvatarEl) grpAvatarEl.textContent = '#';
+        document.getElementById('group-active-name').textContent = 'Chọn nhóm chat';
+        document.getElementById('group-active-meta').textContent = 'Nhóm cộng đồng';
+        document.getElementById('group-chat-log').innerHTML = '<div class="inbox-empty"><span>Chưa có nhóm chat nào được chọn.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-group="1">+ Tạo nhóm chat</button></div>';
+      }
+    } else if (state.msgTab === 'notifications') {
+      document.getElementById('messages-notifications-panel').innerHTML =
+        '<div class="notif-head"><strong>Thông báo hệ thống</strong><div class="row">' +
+        '<button type="button" class="btn btn-sm" id="mark-all-notifs-btn">Đánh dấu đã đọc</button>' +
+        (state.notifications.length ? '<button type="button" class="btn btn-sm btn-danger" id="clear-all-notifs-btn">Xóa tất cả</button>' : '') +
+        '</div></div>' +
+        (state.notifications.length
+          ? state.notifications.map(function (n) {
+              return (
+                '<div class="card-soft stack-sm notif-item ' + (n.read ? 'is-read' : 'is-unread') + '">' +
+                '<div class="row-between"><strong>' + escapeHtml(n.title) + '</strong>' +
+                '<div class="row"><span class="page-sub no-margin">' + escapeHtml(n.createdAt) + '</span>' +
+                '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-notif="' + escapeHtml(n.id) + '">Xóa</button></div></div>' +
+                '<div class="text-sm">' + escapeHtml(n.message) + '</div></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có thông báo nào.</div>');
+    }
+  }
+
+  function formatModuleOptionLabel(m) {
+    var priceParts = [];
+    if (m.gemsCost > 0) priceParts.push(m.gemsCost + ' Kim cương');
+    if (m.goldCost > 0) priceParts.push(m.goldCost + ' Xu');
+    if (!priceParts.length) return m.name + ' (Miễn phí)';
+    return m.name + (m.freeForVip ? ' (VIP miễn phí / ' + priceParts.join(', ') + ')' : ' (' + priceParts.join(', ') + ')');
+  }
+
+  function renderChatRoom() {
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) {
+      var emptyLog = document.getElementById('chat-messages-log');
+      if (emptyLog) emptyLog.innerHTML = '<div class="empty-state">Chưa có nhân vật nào để trò chuyện. Hãy tạo hoặc chọn một nhân vật ở mục Khám phá.</div>';
+      var emptyName = document.getElementById('chat-char-name');
+      if (emptyName) emptyName.textContent = 'Chưa chọn nhân vật';
+      var emptySub = document.getElementById('chat-char-sub');
+      if (emptySub) emptySub.textContent = 'Hãy quay lại Khám phá để bắt đầu.';
+      return;
+    }
+    state.activeCharId = c.id;
+
+    var existingMsgs = getChatMessages(c.id);
+    if (existingMsgs.length === 0) {
+      var greeting = (c.greetings && c.greetings[0]) || 'Xin chào! Rất vui được trò chuyện cùng bạn.';
+      state.chats[c.id] = [{ id: uid('msg'), role: 'assistant', content: greeting, createdAt: 'Vừa xong' }];
+      persistAll();
+    }
+
+    var av = getSafeImageUrl(c.avatarUrl);
+    var avEl = document.getElementById('chat-char-avatar');
+    avEl.innerHTML = av
+      ? '<img src="' + escapeHtml(av) + '" alt="Avatar" referrerpolicy="no-referrer" data-fallback="' + escapeHtml(firstLetter(c.name)) + '" />'
+      : escapeHtml(firstLetter(c.name));
+    document.getElementById('chat-char-name').textContent = c.name;
+
+    var aff = getAffectionInfo(c.id);
+    var enabledMods = state.chatModules.filter(function (m) { return m.enabled !== false; });
+    var activeMod = enabledMods.find(function (m) { return m.id === state.activeModuleId; }) || enabledMods[0] || state.chatModules[0];
+    if (activeMod) state.activeModuleId = activeMod.id;
+
+    var hasMem = Boolean((state.chatMemories[c.id] || '').trim());
+    var activePersona = getActivePersona();
+    document.getElementById('chat-char-sub').textContent =
+      'Thiện cảm: ' + aff.stage + ' (' + aff.score + '/500) · Mô-đun: ' + (activeMod ? activeMod.name : 'Sublime Standard') +
+      (activePersona ? ' · Vai: ' + activePersona.name : '') +
+      (hasMem ? ' · Đã ghi nhớ' : '');
+
+    var personaChip = document.getElementById('chat-persona-chip');
+    if (personaChip) {
+      personaChip.textContent = 'Nhập vai: ' + (activePersona ? activePersona.name : 'Mặc định');
+    }
+    var personaSel = document.getElementById('chat-persona-select');
+    if (personaSel) {
+      personaSel.innerHTML =
+        '<option value="">Mặc định (' + escapeHtml(state.currentUser.displayName || 'Bạn') + ')</option>' +
+        (state.personas || []).map(function (p) {
+          return '<option value="' + escapeHtml(p.id) + '"' + (p.id === state.activePersonaId ? ' selected' : '') + '>' + escapeHtml(p.name) + '</option>';
+        }).join('');
+    }
+
+    var modSelect = document.getElementById('chat-module-select');
+    if (modSelect) {
+      modSelect.innerHTML = enabledMods.map(function (m) {
+        return '<option value="' + escapeHtml(m.id) + '"' + (m.id === state.activeModuleId ? ' selected' : '') + '>' + escapeHtml(formatModuleOptionLabel(m)) + '</option>';
+      }).join('');
+    }
+
+    var typingEl = document.getElementById('chat-typing-indicator');
+    var typingName = document.getElementById('chat-typing-name');
+    if (typingName) typingName.textContent = c.name;
+    if (typingEl) typingEl.classList.toggle('hidden', !state.isSendingChat);
+
+    var msgsList = getChatMessages(c.id);
+    var logEl = document.getElementById('chat-messages-log');
+    logEl.innerHTML = msgsList.map(function (m, index) {
+      var imgsHtml = '';
+      if (Array.isArray(m.images) && m.images.length) {
+        imgsHtml =
+          '<div class="chat-msg-images">' +
+          m.images.map(function (img) {
+            return '<img src="' + escapeHtml(img.dataUrl) + '" alt="Ảnh đính kèm" referrerpolicy="no-referrer" />';
+          }).join('') +
+          '</div>';
+      }
+      var vidHtml = '';
+      if (Array.isArray(m.videos) && m.videos.length) {
+        vidHtml = m.videos.map(function (v) {
+          return '<div class="meta-line mt-6">Video ' + escapeHtml(v.provider) + ': ' + escapeHtml(v.title || v.url) + '</div>';
+        }).join('');
+      }
+      var isUser = m.role === 'user';
+      var avatarHtml = isUser
+        ? renderAvatarHtml(state.currentUser.avatarUrl, activePersona ? activePersona.name : state.currentUser.displayName, 'Bạn')
+        : renderAvatarHtml(c.avatarUrl, c.name, c.name);
+      return (
+        '<div class="chat-turn ' + (isUser ? 'chat-turn--user' : 'chat-turn--bot') + '">' +
+        '<div class="chat-turn-avatar">' + avatarHtml + '</div>' +
+        '<div class="chat-turn-content">' +
+        '<div class="chat-turn-bubble">' + escapeHtml(m.content || '') + imgsHtml + vidHtml + '</div>' +
+        '<div class="chat-turn-actions"><span>' + escapeHtml(m.createdAt || '') + '</span>' +
+        '<button type="button" class="chat-msg-copy" data-copy-msg="' + index + '">Sao chép</button>' +
+        '<button type="button" class="chat-msg-del" data-del-chat-msg="' + index + '">Xóa</button></div>' +
+        '</div></div>'
+      );
+    }).join('');
+    logEl.scrollTop = logEl.scrollHeight;
+
+    var suggestRow = document.getElementById('chat-suggest-row');
+    var lastTurn = msgsList[msgsList.length - 1];
+    if (suggestRow) {
+      if (!state.isSendingChat && lastTurn && lastTurn.role === 'assistant') {
+        var cachedReplies = state.chatQuickReplies && state.chatQuickReplies[lastTurn.id];
+        var chips = Array.isArray(cachedReplies) && cachedReplies.length
+          ? cachedReplies
+          : getDefaultQuickReplies(c, lastTurn);
+        suggestRow.innerHTML = chips.map(function (s) {
+          return '<button type="button" class="btn btn-sm" data-use-suggest="' + escapeHtml(s) + '">' + escapeHtml(s) + '</button>';
+        }).join('');
+        suggestRow.classList.remove('hidden');
+      } else {
+        suggestRow.classList.add('hidden');
+      }
+    }
+
+    var continueBtn = document.getElementById('chat-continue-btn');
+    if (continueBtn) continueBtn.disabled = state.isSendingChat;
+
+    var pendingEl = document.getElementById('chat-pending-media');
+    var totalPending = state.pendingMedia.images.length + state.pendingMedia.videos.length;
+    pendingEl.classList.toggle('hidden', totalPending === 0);
+    pendingEl.innerHTML =
+      state.pendingMedia.images.map(function (_img, idx) {
+        return '<span class="card-soft chat-tag-btn">Ảnh #' + (idx + 1) + ' <button type="button" class="btn-ghost" data-remove-pending-img="' + idx + '">×</button></span>';
+      }).join('') +
+      state.pendingMedia.videos.map(function (v, idx) {
+        return '<span class="card-soft chat-tag-btn">' + escapeHtml(v.title || v.provider) + ' <button type="button" class="btn-ghost" data-remove-pending-vid="' + idx + '">×</button></span>';
+      }).join('');
+  }
+
+  function renderMissions() {
+    var listEl = document.getElementById('missions-list');
+    if (!listEl) return;
+    if (!state.missions.length) {
+      listEl.innerHTML =
+        '<div class="card empty-state">' +
+        '<p class="page-sub no-margin">Bạn đã xóa tất cả nhiệm vụ hiện tại.</p>' +
+        '<button type="button" id="reset-missions-btn" class="btn btn-primary btn-sm">Khôi phục nhiệm vụ mặc định</button>' +
+        '</div>';
+      return;
+    }
+
+    listEl.innerHTML = state.missions.map(function (m) {
+      var pct = Math.min(100, Math.round(((m.progress || 0) / Math.max(1, m.target)) * 100));
+      var canClaim = m.progress >= m.target && m.status !== 'claimed';
+      var rewardText = '+' + m.rewardAmount + (m.rewardType === 'gems' ? ' Kim cương' : ' Xu') + ' · +' + (m.xp || 30) + ' XP';
+      return (
+        '<div class="mission-row">' +
+        '<div class="row-between"><div class="min-w-0"><strong>' + escapeHtml(m.title) + '</strong>' +
+        '<div class="meta-line tabular">' + escapeHtml(m.cycle) + ' · ' + escapeHtml(rewardText) + '</div></div>' +
+        '<div class="menu-anchor shrink-0">' +
+        '<button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="ms-menu-' + escapeHtml(m.id) + '" aria-label="Tùy chọn nhiệm vụ" aria-expanded="false">⋯</button>' +
+        '<div id="ms-menu-' + escapeHtml(m.id) + '" class="popover-panel hidden" role="menu">' +
+        '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-mission="' + escapeHtml(m.id) + '">Xóa nhiệm vụ</button>' +
+        '</div></div></div>' +
+        '<p class="page-sub no-margin">' + escapeHtml(m.description) + '</p>' +
+        '<div class="row-between"><div class="progress-track flex-1"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+        '<span class="tabular rank-label">' + m.progress + '/' + m.target + '</span>' +
+        (m.status === 'claimed'
+          ? '<button type="button" class="btn btn-sm" disabled>Đã nhận</button>'
+          : canClaim
+            ? '<button type="button" class="btn btn-primary btn-sm" data-claim-mission="' + escapeHtml(m.id) + '">Nhận thưởng</button>'
+            : '<button type="button" class="btn btn-sm" data-nav="explore">Thực hiện</button>') +
+        '</div></div>'
+      );
+    }).join('');
+  }
+
+  function renderShop() {
+    var u = state.currentUser;
+    var gridEl = document.getElementById('shop-grid');
+    if (!gridEl) return;
+
+    var activeTab = state.shopTab || 'all';
+    document.querySelectorAll('[data-shop-tab]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-shop-tab') === activeTab);
+    });
+
+    if (activeTab === 'inventory') {
+      if (!state.inventory.length) {
+        gridEl.innerHTML =
+          '<div class="card empty-state">' +
+          '<p class="page-sub no-margin">Túi đồ của bạn hiện đang trống.</p>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-shop-tab="all">Mua sắm ngay</button>' +
+          '</div>';
+        return;
+      }
+      gridEl.innerHTML = state.inventory.map(function (inv) {
+        var canUse = ['it-gift-box', 'it-xp-boost', 'it-coffee', 'it-rose', 'it-frame-blue', 'it-badge-art'].indexOf(inv.itemId) !== -1;
+        return (
+          '<article class="shop-card">' +
+          '<div class="row-between"><strong class="truncate">' + escapeHtml(inv.name) + '</strong>' +
+          '<div class="row"><span class="meta-line tabular">×' + formatNumber(inv.qty || 1) + '</span>' +
+          '<div class="menu-anchor shrink-0">' +
+          '<button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="inv-menu-' + escapeHtml(inv.id) + '" aria-label="Tùy chọn vật phẩm" aria-expanded="false">⋯</button>' +
+          '<div id="inv-menu-' + escapeHtml(inv.id) + '" class="popover-panel hidden" role="menu">' +
+          '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-inv="' + escapeHtml(inv.id) + '">Xóa khỏi túi đồ</button>' +
+          '</div></div></div></div>' +
+          '<p class="page-sub no-margin">' + escapeHtml(inv.desc || '') + '</p>' +
+          '<div class="row-between"><span class="meta-line">Nhận ngày ' + escapeHtml(inv.acquiredAt || '-') + '</span>' +
+          (canUse ? '<button type="button" class="btn btn-primary btn-sm" data-use-inv="' + escapeHtml(inv.id) + '">Sử dụng</button>' : '') +
+          '</div></article>'
+        );
+      }).join('');
+      return;
+    }
+
+    var catLabels = { vip: 'Gói VIP', exchange: 'Đổi tiền tệ', item: 'Vật phẩm & Quà' };
+    var list = activeTab === 'all'
+      ? SHOP_CATALOG
+      : SHOP_CATALOG.filter(function (it) { return it.category === activeTab; });
+
+    gridEl.innerHTML = list.map(function (it) {
+      var unitName = it.priceCurrency === 'gems' ? 'Kim cương' : 'Xu';
+      var balance = Number(u[it.priceCurrency] || 0);
+      var canAfford = balance >= it.price;
+      var owned = (state.inventory || []).find(function (x) { return x.itemId === it.id; });
+      var actionLabel = it.category === 'exchange' ? 'Đổi ngay' : 'Mua ngay';
+      return (
+        '<article class="shop-card">' +
+        '<div class="row-between"><span class="meta-line">' + escapeHtml(catLabels[it.category] || 'Cửa hàng') + '</span>' +
+        (owned ? '<span class="meta-line tabular">Đang có: ' + formatNumber(owned.qty || 1) + '</span>' : '') + '</div>' +
+        '<strong>' + escapeHtml(it.name) + '</strong>' +
+        '<p class="page-sub no-margin">' + escapeHtml(it.desc) + '</p>' +
+        '<div class="row-between"><span class="shop-card-price tabular">' + formatNumber(it.price) + ' ' + unitName + '</span>' +
+        '<button type="button" class="btn btn-sm ' + (canAfford ? 'btn-primary' : '') + '" data-buy-shop="' + escapeHtml(it.id) + '">' + actionLabel + '</button></div>' +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function renderProfile() {
+    var u = state.currentUser;
+    var prog = getLevelProgress(u.xp || 0, u.level || 1);
+    var coverImg = document.getElementById('profile-cover-img');
+    var safeCover = getSafeImageUrl(u.bannerUrl);
+    coverImg.src = safeCover || '';
+    coverImg.classList.toggle('hidden', !safeCover);
+
+    var avBox = document.getElementById('profile-avatar-box');
+    avBox.innerHTML = renderAvatarHtml(u.avatarUrl, u.displayName, 'Avatar ' + u.displayName);
+
+    document.getElementById('profile-name').textContent = u.displayName || 'Khách Sublime';
+    document.getElementById('profile-meta').textContent =
+      (u.email || 'guest@sublime.local') + ' · ' + (STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên') + ' · ' + (TIER_LABEL[u.tier || 'user'] || 'User');
+    document.getElementById('profile-bio').textContent = u.bio || 'Chưa có tiểu sử cá nhân.';
+    document.getElementById('profile-logout-btn').classList.toggle('hidden', Boolean(u.isGuest));
+    var profAdminBtn = document.getElementById('profile-admin-btn');
+    if (profAdminBtn) profAdminBtn.classList.toggle('hidden', !isAdminCaller());
+
+    document.getElementById('profile-level-stat').textContent = 'Lv.' + prog.level;
+    document.getElementById('profile-gems-stat').textContent = formatNumber(u.gems || 0);
+    document.getElementById('profile-coins-stat').textContent = formatNumber(u.coins || 0);
+    document.getElementById('profile-tier-stat').textContent = TIER_LABEL[u.tier || 'user'] || 'User';
+
+    document.getElementById('profile-rank-title').textContent = getLevelTierName(prog.level) + ' · Cấp ' + prog.level + ' / 100';
+    var boostPill = document.getElementById('profile-xp-boost-pill');
+    if (boostPill) {
+      var charges = Number(state.xpBoostCharges) || 0;
+      boostPill.classList.toggle('hidden', charges <= 0);
+      if (charges > 0) boostPill.textContent = '×2 XP (' + charges + ' lượt)';
+    }
+    document.getElementById('profile-xp-label').textContent = prog.isMax
+      ? 'Đã đạt cấp độ tối đa 100!'
+      : formatNumber(prog.into) + ' / ' + formatNumber(prog.reqNext) + ' XP để lên Cấp ' + (prog.level + 1);
+    document.getElementById('profile-xp-fill').style.width = prog.pct + '%';
+
+    if (['chars', 'saved', 'shop', 'transactions', 'tickets'].indexOf(state.profileTab) === -1) {
+      state.profileTab = 'chars';
+    }
+    document.querySelectorAll('[data-profile-tab]').forEach(function (b) {
+      var isAct = b.getAttribute('data-profile-tab') === state.profileTab;
+      b.classList.toggle('is-active', isAct);
+      b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+    ['chars', 'saved', 'shop', 'transactions', 'tickets'].forEach(function (tab) {
+      var panelEl = document.getElementById('profile-' + tab + '-panel');
+      if (panelEl) panelEl.classList.toggle('hidden', state.profileTab !== tab);
+    });
+
+    var profPagEl = document.getElementById('profile-chars-pagination');
+    if (profPagEl) profPagEl.classList.add('hidden');
+    if (state.profileTab === 'chars') {
+      var mine = state.characters.filter(function (c) { return c.authorId === u.uid; });
+      var pInfo = paginateSlice(mine, 'profileChars', 6);
+      document.getElementById('profile-chars-panel').innerHTML = pInfo.items.length
+        ? pInfo.items.map(renderCharacterCardHtml).join('')
+        : '<div class="empty-state">Bạn chưa đăng nhân vật nào.<div class="empty-state-actions"><button type="button" class="btn btn-primary btn-sm" data-nav="create">Tạo nhân vật đầu tiên</button></div></div>';
+      if (profPagEl) {
+        var profPagHtml = renderPaginationHtml('profileChars', pInfo);
+        profPagEl.innerHTML = profPagHtml;
+        profPagEl.classList.toggle('hidden', !profPagHtml);
+      }
+    } else if (state.profileTab === 'saved') {
+      var savedList = state.saves.map(getChar).filter(Boolean);
+      document.getElementById('profile-saved-panel').innerHTML = savedList.length
+        ? savedList.map(function (sc) { return renderCharacterCardHtml(sc, 'saved'); }).join('')
+        : '<div class="empty-state">Chưa có nhân vật nào được lưu.</div>';
+    } else if (state.profileTab === 'shop') {
+      var subTab = state.profileShopSubTab || 'shop';
+      if (['shop', 'missions', 'levels'].indexOf(subTab) === -1) subTab = 'shop';
+      state.profileShopSubTab = subTab;
+      document.querySelectorAll('[data-profile-shop-tab]').forEach(function (sb) {
+        var isSubAct = sb.getAttribute('data-profile-shop-tab') === subTab;
+        sb.classList.toggle('is-active', isSubAct);
+        sb.setAttribute('aria-selected', isSubAct ? 'true' : 'false');
+      });
+      ['shop', 'missions', 'levels'].forEach(function (key) {
+        var subPanel = document.getElementById('profile-shop-sub-' + key);
+        if (subPanel) subPanel.classList.toggle('hidden', subTab !== key);
+      });
+      if (subTab === 'shop') {
+        renderShop();
+      } else if (subTab === 'missions') {
+        renderMissions();
+      } else if (subTab === 'levels') {
+        renderLevelsTabPage();
+      }
+    } else if (state.profileTab === 'transactions') {
+      document.getElementById('profile-transactions-panel').innerHTML = state.transactions.length
+        ? '<div class="row-between mb-8"><strong>Lịch sử giao dịch (' + state.transactions.length + ')</strong>' +
+          '<button type="button" class="btn btn-sm btn-danger" id="clear-all-tx-btn">Xóa tất cả</button></div>' +
+          state.transactions.map(function (tx, txIdx) {
+            return (
+              '<div class="card-soft row-between"><div><strong>' + escapeHtml(tx.note) + '</strong><div class="meta-line">' + escapeHtml(tx.createdAt) + '</div></div>' +
+              '<div class="row"><span class="tabular fw-700">' + (tx.amount > 0 ? '+' : '') + formatNumber(tx.amount) + ' ' + (tx.currency === 'gems' ? 'Kim cương' : 'Xu') + '</span>' +
+              '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-tx="' + txIdx + '">Xóa</button></div></div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có giao dịch nào.</div>';
+    } else if (state.profileTab === 'tickets') {
+      document.getElementById('profile-tickets-panel').innerHTML =
+        '<div class="card-soft stack-sm"><strong>Gửi yêu cầu hỗ trợ</strong>' +
+        '<input id="ticket-subject-input" class="input" placeholder="Tiêu đề vấn đề..." />' +
+        '<textarea id="ticket-msg-input" class="textarea" placeholder="Mô tả chi tiết..."></textarea>' +
+        '<button type="button" id="ticket-submit-btn" class="btn btn-primary btn-sm self-end">Gửi yêu cầu</button></div>' +
+        (state.tickets.length
+          ? state.tickets.map(function (t) {
+              return (
+                '<div class="card-soft stack-sm"><div class="row-between"><strong>' + escapeHtml(t.subject) + '</strong>' +
+                '<div class="row"><span class="meta-line">' + escapeHtml(t.status === 'resolved' ? 'Đã phản hồi' : 'Đang chờ') + ' · ' + escapeHtml(t.createdAt) + '</span>' +
+                '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-ticket="' + escapeHtml(t.id) + '">Xóa</button></div></div>' +
+                '<div class="text-sm">' + escapeHtml(t.message) + '</div>' +
+                (t.reply ? '<div class="page-sub no-margin text-accent">Phản hồi: ' + escapeHtml(t.reply) + '</div>' : '') + '</div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có yêu cầu hỗ trợ nào.</div>');
+    }
+  }
+
+  function buildLevelTilesHtml(currentLv, claimedSet, fromLv, toLv) {
+    var html = [];
+    for (var lv = fromLv; lv <= toLv; lv++) {
+      var r = getLevelReward(lv);
+      var isClaimed = claimedSet.has(lv);
+      var canClaim = lv <= currentLv && !isClaimed;
+      var cls = 'level-tile' + (canClaim ? ' is-claimable' : isClaimed ? ' is-claimed' : '');
+      html.push(
+        '<div class="' + cls + '">' +
+        '<div class="row-between"><strong class="tabular">Cấp ' + lv + '</strong>' +
+        (r.badge ? '<span class="text-xs-accent">Mốc</span>' : '') + '</div>' +
+        '<div class="page-sub tabular no-margin">+' + formatNumber(r.gems) + ' Kim cương<br/>+' + formatNumber(r.coins) + ' Xu</div>' +
+        (isClaimed
+          ? '<span class="text-sm-success">Đã nhận</span>'
+          : canClaim
+            ? '<button type="button" class="btn btn-primary btn-sm" data-claim-level="' + lv + '">Nhận thưởng</button>'
+            : '<span class="text-sm-muted">Chưa mở</span>') +
+        '</div>'
+      );
+    }
+    return html.join('');
+  }
+
+  function renderAuthor() {
+    var author = state.users.find(function (u) { return u.uid === state.activeAuthorId; });
+    if (!author) {
+      document.getElementById('author-avatar').innerHTML = '?';
+      document.getElementById('author-name').textContent = 'Không tìm thấy tác giả';
+      document.getElementById('author-meta').textContent = 'Tài khoản không tồn tại hoặc đã bị gỡ.';
+      document.getElementById('author-bio').textContent = '';
+      document.getElementById('author-follow-btn').classList.add('hidden');
+      document.getElementById('author-chars-grid').innerHTML = '<div class="empty-state">Không có dữ liệu tác giả.<div class="empty-state-actions"><button type="button" class="btn btn-primary btn-sm" data-nav="explore">Về Khám phá</button></div></div>';
+      return;
+    }
+    document.getElementById('author-follow-btn').classList.remove('hidden');
+    document.getElementById('author-avatar').innerHTML = renderAvatarHtml(author.avatarUrl, author.displayName, 'Avatar ' + author.displayName);
+    document.getElementById('author-name').textContent = author.displayName;
+    document.getElementById('author-meta').textContent = (TIER_LABEL[author.tier] || 'Creator') + ' · Lv.' + (author.level || 1) + ' · ' + formatNumber(author.followersCount || 0) + ' theo dõi';
+    document.getElementById('author-bio').textContent = author.bio || '';
+    var isFollowed = state.follows.indexOf(author.uid) !== -1;
+    document.getElementById('author-follow-btn').textContent = isFollowed ? 'Đang theo dõi' : 'Theo dõi';
+    var chars = state.characters.filter(function (c) { return c.authorId === author.uid; });
+    document.getElementById('author-chars-grid').innerHTML = chars.length
+      ? chars.map(renderCharacterCardHtml).join('')
+      : '<div class="empty-state">Tác giả chưa có nhân vật công khai nào.</div>';
+  }
+
+  function renderAdmin() {
+    if (!isAdminCaller()) {
+      document.getElementById('admin-panel-body').innerHTML =
+        '<div class="empty-state">Chỉ tài khoản Moderator, Admin, Super Admin hoặc Owner mới có quyền truy cập trang Quản trị.</div>';
+      return;
+    }
+
+    document.querySelectorAll('[data-admin-tab]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-admin-tab') === state.adminTab);
+    });
+
+    var body = document.getElementById('admin-panel-body');
+    if (state.adminTab === 'overview') {
+      var totalChats = state.characters.reduce(function (s, c) { return s + (c.chatCount || 0); }, 0);
+      var pendingCount = state.characters.filter(function (c) { return c.status === 'pending'; }).length;
+      var openTickets = state.tickets.filter(function (t) { return t.status !== 'resolved'; }).length;
+      body.innerHTML =
+        '<div class="stat-grid">' +
+        '<div class="stat-card"><div class="stat-label">Tổng tài khoản</div><div class="stat-value">' + formatNumber(state.users.length) + '</div></div>' +
+        '<div class="stat-card"><div class="stat-label">Tổng nhân vật</div><div class="stat-value">' + formatNumber(state.characters.length) + '</div></div>' +
+        '<div class="stat-card"><div class="stat-label">Chờ kiểm duyệt</div><div class="stat-value">' + formatNumber(pendingCount) + '</div></div>' +
+        '<div class="stat-card"><div class="stat-label">Yêu cầu hỗ trợ mở</div><div class="stat-value">' + formatNumber(openTickets) + '</div></div>' +
+        '<div class="stat-card"><div class="stat-label">Tổng lượt chat</div><div class="stat-value">' + formatNumber(totalChats) + '</div></div>' +
+        '</div>' +
+        '<div class="card-soft">Nhấn <strong>Đồng bộ Server</strong> để tải danh sách tài khoản, Bot 24/24 và Mô-đun Chat mới nhất từ máy chủ Express, hoặc xuất báo cáo Excel <code>.xls</code> / <code>.csv</code>.</div>';
+    } else if (state.adminTab === 'users') {
+      var q = state.adminUserSearch.trim().toLowerCase();
+      var filteredUsers = state.users.filter(function (u) {
+        if (!q) return true;
+        return (u.displayName || '').toLowerCase().indexOf(q) !== -1 || (u.email || '').toLowerCase().indexOf(q) !== -1;
+      });
+      var userPage = paginateSlice(filteredUsers, 'adminUsers', 8);
+      var adminPagHtml = renderPaginationHtml('adminUsers', userPage);
+      body.innerHTML =
+        '<div class="row-between"><input id="admin-user-search" class="input flex-input" placeholder="Tìm tài khoản theo tên hoặc email..." value="' + escapeHtml(state.adminUserSearch) + '" />' +
+        '<span class="meta-line tabular">' + filteredUsers.length + ' tài khoản</span></div>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tên &amp; Email</th><th>Vai trò</th><th>Hạng</th><th>Cấp độ (1–100)</th><th>Kim cương</th><th>Xu</th><th>Thao tác</th></tr></thead><tbody>' +
+        userPage.items.map(function (u) {
+          return (
+            '<tr><td><strong>' + escapeHtml(u.displayName) + '</strong><div class="page-sub no-margin">' + escapeHtml(u.email) + '</div></td>' +
+            '<td><select class="select" data-admin-user-role="' + escapeHtml(u.uid) + '">' +
+            ['none', 'moderator', 'admin', 'super_admin', 'owner'].map(function (r) {
+              return '<option value="' + r + '"' + (u.staffRole === r ? ' selected' : '') + '>' + escapeHtml(STAFF_LABEL[r]) + '</option>';
+            }).join('') +
+            '</select></td>' +
+            '<td><select class="select" data-admin-user-tier="' + escapeHtml(u.uid) + '">' +
+            ['user', 'vip', 'creator', 'vip_creator'].map(function (t) {
+              return '<option value="' + t + '"' + (u.tier === t ? ' selected' : '') + '>' + escapeHtml(TIER_LABEL[t]) + '</option>';
+            }).join('') +
+            '</select></td>' +
+            '<td><input type="number" min="1" max="100" class="input tabular w-input-xs" value="' + (u.level || 1) + '" data-admin-user-level="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td><input type="number" min="0" class="input tabular w-input-md" value="' + (u.gems || 0) + '" data-admin-user-gems="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td><input type="number" min="0" class="input tabular w-input-md" value="' + (u.coins || 0) + '" data-admin-user-coins="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td><div class="row"><button type="button" class="btn btn-primary btn-sm" data-admin-save-user="' + escapeHtml(u.uid) + '">Lưu</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-admin-ban-user="' + escapeHtml(u.uid) + '">' + (u.isBanned ? 'Mở khóa' : 'Khóa') + '</button>' +
+            (u.uid !== state.currentUser.uid && u.staffRole !== 'owner' ? '<button type="button" class="btn btn-sm btn-danger" data-admin-del-user="' + escapeHtml(u.uid) + '">Xóa</button>' : '') +
+            '</div></td></tr>'
+          );
+        }).join('') +
+        '</tbody></table></div>' +
+        (adminPagHtml ? '<div class="pagination">' + adminPagHtml + '</div>' : '');
+      var searchBox = document.getElementById('admin-user-search');
+      if (searchBox) {
+        searchBox.oninput = function (e) {
+          state.adminUserSearch = e.target.value;
+          state.pagination.adminUsers = 1;
+          renderAdmin();
+          var nextBox = document.getElementById('admin-user-search');
+          if (nextBox) {
+            nextBox.focus();
+            nextBox.setSelectionRange(nextBox.value.length, nextBox.value.length);
+          }
+        };
+      }
+    } else if (state.adminTab === 'approvals') {
+      var pending = state.characters.filter(function (c) { return c.status === 'pending'; });
+      body.innerHTML = pending.length
+        ? pending.map(function (c) {
+            return (
+              '<div class="card row-between"><div><strong>' + escapeHtml(c.name) + '</strong><div class="meta-line">Tác giả: ' + escapeHtml(c.authorName) + ' · ' + escapeHtml(c.category) + '</div></div>' +
+              '<div class="row"><button type="button" class="btn btn-sm" data-open-char="' + escapeHtml(c.id) + '">Xem</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-approve-char="' + escapeHtml(c.id) + '">Duyệt</button>' +
+              '<button type="button" class="btn btn-sm" data-reject-char="' + escapeHtml(c.id) + '">Từ chối</button>' +
+              '<button type="button" class="btn btn-danger btn-sm" data-del-char="' + escapeHtml(c.id) + '">Xóa</button></div></div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Không có nhân vật nào đang chờ duyệt.</div>';
+    } else if (state.adminTab === 'reports') {
+      body.innerHTML = state.reports.length
+        ? state.reports.map(function (r) {
+            return (
+              '<div class="card row-between"><div><strong>' + escapeHtml(r.targetTitle) + '</strong>' +
+              '<div class="meta-line">Báo cáo bởi ' + escapeHtml(r.reporterName) + ' · ' + escapeHtml(r.reason) + ' · ' + escapeHtml(r.status === 'resolved' ? 'Đã xử lý' : 'Chờ xử lý') + '</div>' +
+              '<div class="page-sub no-margin">' + escapeHtml(r.detail) + '</div></div>' +
+              '<div class="row"><button type="button" class="btn btn-sm" data-resolve-report="' + escapeHtml(r.id) + '"' + (r.status === 'resolved' ? ' disabled' : '') + '>' + (r.status === 'resolved' ? 'Đã xử lý' : 'Đánh dấu đã xử lý') + '</button>' +
+              '<button type="button" class="btn btn-sm btn-danger" data-del-report="' + escapeHtml(r.id) + '">Xóa</button></div></div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có báo cáo vi phạm nào.</div>';
+    } else if (state.adminTab === 'tickets') {
+      body.innerHTML = state.tickets.length
+        ? state.tickets.map(function (t) {
+            return (
+              '<div class="card stack-sm"><div class="row-between"><strong>' + escapeHtml(t.subject) + '</strong>' +
+              '<div class="row"><span class="meta-line">' + escapeHtml(t.ownerName) + ' · ' + escapeHtml(t.status === 'resolved' ? 'Đã trả lời' : 'Đang mở') + '</span>' +
+              '<button type="button" class="btn btn-sm btn-danger" data-del-ticket="' + escapeHtml(t.id) + '">Xóa</button></div></div>' +
+              '<div class="text-sm">' + escapeHtml(t.message) + '</div>' +
+              (t.reply
+                ? '<div class="page-sub no-margin text-accent">Phản hồi: ' + escapeHtml(t.reply) + '</div>'
+                : '<div class="row"><input class="input flex-input" data-ticket-reply-input="' + escapeHtml(t.id) + '" placeholder="Nhập câu trả lời hỗ trợ..." />' +
+                  '<button type="button" class="btn btn-primary btn-sm" data-reply-ticket="' + escapeHtml(t.id) + '">Gửi phản hồi</button></div>') +
+              '</div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có yêu cầu hỗ trợ nào.</div>';
+    } else if (state.adminTab === 'bots') {
+      body.innerHTML =
+        '<div class="row-between"><strong>Bot 24/24 &amp; Khóa API</strong><button type="button" class="btn btn-sm" id="admin-refresh-bots-btn">Làm mới từ Server</button></div>' +
+        '<div class="stack-sm">' +
+        (state.adminBots.length
+          ? state.adminBots.map(function (b) {
+              return (
+                '<div class="card row-between"><div><strong>' + escapeHtml(b.name) + '</strong>' +
+                '<div class="meta-line">' + escapeHtml(b.category) + ' · Đã xử lý: ' + formatNumber(b.totalProcessed) + ' · ' + (b.enabled ? 'Đang bật' : 'Tạm tắt') + '</div></div>' +
+                '<div class="row"><button type="button" class="btn btn-sm" data-test-bot="' + escapeHtml(b.id) + '">Chạy thử</button>' +
+                '<button type="button" class="btn btn-sm" data-toggle-bot="' + escapeHtml(b.id) + '">' + (b.enabled ? 'Tắt' : 'Bật') + '</button></div></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Nhấn Làm mới từ Server để tải danh sách Bot 24/24.</div>') +
+        '</div>' +
+        (state.adminOtpLogs.length
+          ? '<div class="stack-sm mt-8"><strong>Nhật ký Bot OTP gần đây</strong><div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Mục đích</th><th>Kênh</th><th>Thời gian</th></tr></thead><tbody>' +
+            state.adminOtpLogs.slice(0, 8).map(function (lg) {
+              return '<tr><td>' + escapeHtml(lg.email || '') + '</td><td>' + escapeHtml(lg.purpose || '') + '</td><td>' + escapeHtml(lg.channel || 'bot') + '</td><td class="tabular">' + escapeHtml(String(lg.at || '').slice(0, 19).replace('T', ' ')) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+          : '') +
+        '<div class="row-between mt-12"><strong>Khóa API Phân quyền</strong><button type="button" class="btn btn-primary btn-sm" id="admin-create-apikey-btn">+ Tạo khóa API</button></div>' +
+        (state.adminApiKeys.length
+          ? state.adminApiKeys.map(function (k) {
+              return (
+                '<div class="card-soft row-between"><div><strong>' + escapeHtml(k.name) + '</strong>' +
+                '<div class="meta-line mono">' + escapeHtml(k.prefix) + '•••' + escapeHtml(k.lastFour) + ' · Scope: ' + escapeHtml(k.scope) + '</div></div>' +
+                '<button type="button" class="btn btn-danger btn-sm" data-del-apikey="' + escapeHtml(k.id) + '">Thu hồi</button></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có khóa API riêng.</div>');
+    } else if (state.adminTab === 'chat_modules') {
+      var mods = state.adminChatModules.length ? state.adminChatModules : state.chatModules;
+      body.innerHTML =
+        '<div class="row-between"><strong>Mô-đun AI Chat đang hoạt động</strong><button type="button" class="btn btn-sm" id="admin-refresh-mods-btn">Tải lại từ Server</button></div>' +
+        mods.map(function (m) {
+          return (
+            '<div class="card row-between"><div><strong>' + escapeHtml(m.name) + '</strong>' +
+            '<div class="meta-line">' + escapeHtml(m.code) + ' · Model: ' + escapeHtml(m.model) + ' · Giá: ' + (m.gemsCost || 0) + ' KC / ' + (m.goldCost || 0) + ' Xu · ' + (m.enabled ? 'Đang bật' : 'Đã tắt') + '</div></div>' +
+            '<div class="row"><span class="tabular meta-line">' + formatNumber(m.usageCount || 0) + ' lượt</span>' +
+            '<button type="button" class="btn btn-sm" data-toggle-chat-module="' + escapeHtml(m.id) + '">' + (m.enabled ? 'Tắt' : 'Bật') + '</button></div></div>'
+          );
+        }).join('');
+    } else if (state.adminTab === 'events') {
+      body.innerHTML =
+        '<div class="card stack-sm">' +
+        '<div class="row-between"><strong>Tạo sự kiện cộng đồng mới</strong>' +
+        '<button type="button" id="admin-reset-events-btn" class="btn btn-sm">Khôi phục mặc định</button></div>' +
+        '<div class="two-col">' +
+        '<input id="admin-ev-title" class="input" maxlength="100" placeholder="Tên sự kiện..." />' +
+        '<input id="admin-ev-reward" class="input" maxlength="100" placeholder="Mô tả thưởng (VD: +80 KC · +200 Xu)" />' +
+        '</div>' +
+        '<input id="admin-ev-sub" class="input" maxlength="180" placeholder="Mô tả ngắn hiển thị trên Trang chủ..." />' +
+        '<div class="two-col">' +
+        '<select id="admin-ev-metric" class="select"><option value="chats">Điều kiện: Tin nhắn AI</option><option value="likes">Điều kiện: Lượt thích nhân vật</option><option value="html_chars">Điều kiện: Tạo thẻ HTML</option></select>' +
+        '<input id="admin-ev-target" type="number" min="1" max="100" value="3" class="input tabular" placeholder="Mục tiêu (VD: 3)" />' +
+        '</div>' +
+        '<div class="two-col">' +
+        '<input id="admin-ev-gems" type="number" min="0" value="40" class="input tabular" placeholder="Thưởng Kim cương" />' +
+        '<input id="admin-ev-coins" type="number" min="0" value="150" class="input tabular" placeholder="Thưởng Xu" />' +
+        '</div>' +
+        '<div class="row-between">' +
+        '<input id="admin-ev-ends" type="date" class="input select-auto" value="2027-01-15" />' +
+        '<button type="button" id="admin-add-event-btn" class="btn btn-primary btn-sm">Đăng sự kiện</button>' +
+        '</div></div>' +
+        ((state.events || []).length
+          ? state.events.map(function (ev) {
+              return (
+                '<div class="card-soft row-between"><div class="min-w-0"><strong>' + escapeHtml(ev.title) + '</strong>' +
+                '<div class="meta-line truncate">' + escapeHtml(ev.rewardText) + ' · Hạn ' + escapeHtml(ev.endsAt || '-') + ' · Mục tiêu: ' + (ev.targetCount || 1) + '</div></div>' +
+                '<button type="button" class="btn btn-sm btn-danger shrink-0" data-del-event="' + escapeHtml(ev.id) + '">Xóa</button></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có sự kiện nào.</div>');
+    } else if (state.adminTab === 'codes') {
+      body.innerHTML =
+        '<div class="card-soft row"><input id="admin-new-code-str" class="input flex-input" placeholder="Mã mới (VD: SUBLIME100)" />' +
+        '<select id="admin-new-code-type" class="select select-auto"><option value="gems">Kim cương</option><option value="coins">Xu</option></select>' +
+        '<input id="admin-new-code-amt" type="number" min="1" value="50" class="input tabular w-input-sm" />' +
+        '<button type="button" id="admin-add-code-btn" class="btn btn-primary btn-sm">Tạo mã</button></div>' +
+        (state.giftCodes.length
+          ? state.giftCodes.map(function (gc) {
+              return (
+                '<div class="card-soft row-between"><div><strong class="mono">' + escapeHtml(gc.code) + '</strong>' +
+                '<div class="meta-line">+' + formatNumber(gc.amount) + ' ' + (gc.rewardType === 'gems' ? 'Kim cương' : 'Xu') + ' · Đã dùng: ' + gc.usedCount + '/' + gc.maxUses + '</div></div>' +
+                '<div class="row"><button type="button" class="btn btn-sm" data-toggle-code="' + escapeHtml(gc.id) + '">' + (gc.active ? 'Vô hiệu' : 'Kích hoạt') + '</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-del-code="' + escapeHtml(gc.id) + '">Xóa</button></div></div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có mã quà tặng nào.</div>');
+    }
+  }
+
+  function renderAll() {
+    renderTopAndSidebar();
+    if (state.view === 'home') renderHome();
+    else if (state.view === 'explore') renderExplore();
+    else if (state.view === 'create') renderCreate();
+    else if (state.view === 'character') renderCharacterDetail();
+    else if (state.view === 'messages') renderMessages();
+    else if (state.view === 'chat') renderChatRoom();
+    else if (state.view === 'profile' || state.view === 'shop' || state.view === 'missions' || state.view === 'levels') renderProfile();
+    else if (state.view === 'author') renderAuthor();
+    else if (state.view === 'admin') renderAdmin();
+  }
+
+  // --- Modals & Actions ---
+  function openModal(id) {
+    var m = document.getElementById(id);
+    if (m) m.classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    var m = document.getElementById(id);
+    if (m) m.classList.add('hidden');
+  }
+
+  function closeAllModals() {
+    document.querySelectorAll('.modal-backdrop').forEach(function (m) {
+      m.classList.add('hidden');
+    });
+  }
+
+  function openGenericModal(title, bodyHtml, footHtml) {
+    document.getElementById('generic-modal-title').textContent = title;
+    document.getElementById('generic-modal-body').innerHTML = bodyHtml;
+    var foot = document.getElementById('generic-modal-foot');
+    if (footHtml) {
+      foot.innerHTML = footHtml;
+      foot.classList.remove('hidden');
+    } else {
+      foot.innerHTML = '';
+      foot.classList.add('hidden');
+    }
+    openModal('generic-modal');
+  }
+
+  function openConfirmModal(opts) {
+    var cfg = opts || {};
+    state.pendingConfirm = typeof cfg.onConfirm === 'function' ? cfg.onConfirm : null;
+    document.getElementById('confirm-modal-title').textContent = cfg.title || 'Xác nhận thao tác';
+    document.getElementById('confirm-modal-message').textContent = cfg.message || 'Bạn có chắc muốn thực hiện thao tác này?';
+    var okBtn = document.getElementById('confirm-ok-btn');
+    okBtn.textContent = cfg.confirmText || 'Xác nhận';
+    okBtn.className = 'btn btn-sm ' + (cfg.danger === false ? 'btn-primary' : 'btn-danger');
+    openModal('confirm-modal');
+  }
+
+  function openGroupInfoModal(groupId) {
+    var grp = state.groups.find(function (g) { return g.id === groupId; });
+    if (!grp) return;
+    if (!Array.isArray(grp.members)) grp.members = [];
+    var meName = (state.currentUser && state.currentUser.displayName) || '';
+    var membersHtml = grp.members.length
+      ? grp.members.map(function (memberName, idx) {
+          var isMe = memberName === meName;
+          return (
+            '<div class="grp-member-row">' +
+            '<div class="grp-member-info">' +
+            '<div class="avatar-sm grp-member-avatar">' + escapeHtml(firstLetter(memberName)) + '</div>' +
+            '<span class="truncate">' + escapeHtml(memberName) +
+            (isMe ? '<span class="grp-member-you">(Bạn)</span>' : '') + '</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle shrink-0" data-grp-remove-member="' + idx + '" aria-label="Xóa thành viên ' + escapeHtml(memberName) + '">Xóa</button>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="empty-state">Nhóm chưa có thành viên nào.</div>';
+
+    var bodyHtml =
+      '<div class="stack">' +
+      '<div class="grp-info-section">' +
+      '<strong>Thông tin nhóm</strong>' +
+      '<div class="field"><label for="grp-edit-name">Tên nhóm</label><input id="grp-edit-name" class="input" value="' + escapeHtml(grp.name || '') + '" placeholder="Nhập tên nhóm..." autocomplete="off" /></div>' +
+      '<div class="field"><label for="grp-edit-desc">Mô tả nhóm</label><textarea id="grp-edit-desc" class="textarea" rows="2" placeholder="Chủ đề thảo luận...">' + escapeHtml(grp.description || '') + '</textarea></div>' +
+      '<div><button type="button" class="btn btn-primary btn-sm" id="grp-save-info-btn">Lưu thông tin</button></div>' +
+      '</div>' +
+      '<div class="grp-info-section">' +
+      '<div class="grp-info-head"><strong>Thành viên (' + grp.members.length + ')</strong></div>' +
+      '<div class="grp-member-add">' +
+      '<input id="grp-add-member-input" class="input" placeholder="Nhập tên thành viên mới..." autocomplete="off" />' +
+      '<button type="button" class="btn btn-sm shrink-0" id="grp-add-member-btn">+ Thêm</button>' +
+      '</div>' +
+      '<div class="grp-member-list">' + membersHtml + '</div>' +
+      '</div>' +
+      '</div>';
+
+    var footHtml =
+      '<button type="button" class="btn btn-danger btn-sm" id="grp-info-delete-btn">Xóa nhóm</button>' +
+      '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>';
+
+    openGenericModal('Thông tin & thành viên nhóm', bodyHtml, footHtml);
+
+    var nameInput = document.getElementById('grp-edit-name');
+    var descInput = document.getElementById('grp-edit-desc');
+    var saveBtn = document.getElementById('grp-save-info-btn');
+    var addInput = document.getElementById('grp-add-member-input');
+    var addBtn = document.getElementById('grp-add-member-btn');
+    var delBtn = document.getElementById('grp-info-delete-btn');
+
+    if (saveBtn) {
+      saveBtn.onclick = function () {
+        var nextName = nameInput ? nameInput.value.trim() : '';
+        if (!nextName) {
+          toast('Vui lòng nhập tên nhóm.', 'error');
+          if (nameInput) nameInput.focus();
+          return;
+        }
+        grp.name = nextName;
+        grp.description = descInput ? descInput.value.trim() : '';
+        grp.updatedAt = 'Vừa xong';
+        persistAll();
+        renderMessages();
+        toast('Đã lưu thông tin nhóm.', 'success');
+        openGroupInfoModal(grp.id);
+      };
+    }
+
+    var addMember = function () {
+      var mName = addInput ? addInput.value.trim() : '';
+      if (!mName) {
+        toast('Vui lòng nhập tên thành viên.', 'error');
+        if (addInput) addInput.focus();
+        return;
+      }
+      var exists = grp.members.some(function (existing) {
+        return String(existing).trim().toLowerCase() === mName.toLowerCase();
+      });
+      if (exists) {
+        toast('Thành viên này đã có trong nhóm.', 'error');
+        if (addInput) addInput.select();
+        return;
+      }
+      grp.members.push(mName);
+      grp.updatedAt = 'Vừa xong';
+      persistAll();
+      renderMessages();
+      toast('Đã thêm "' + mName + '" vào nhóm.', 'success');
+      openGroupInfoModal(grp.id);
+      var refocused = document.getElementById('grp-add-member-input');
+      if (refocused) refocused.focus();
+    };
+
+    if (addBtn) addBtn.onclick = addMember;
+    if (addInput) {
+      addInput.onkeydown = function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); addMember(); }
+      };
+    }
+
+    document.querySelectorAll('#generic-modal-body [data-grp-remove-member]').forEach(function (btn) {
+      btn.onclick = function () {
+        var idx = Number(btn.getAttribute('data-grp-remove-member'));
+        if (isNaN(idx) || idx < 0 || idx >= grp.members.length) return;
+        var targetName = grp.members[idx];
+        openConfirmModal({
+          title: 'Xóa thành viên?',
+          message: 'Xóa "' + targetName + '" khỏi nhóm "' + grp.name + '"?',
+          confirmText: 'Xóa thành viên',
+          danger: true,
+          onConfirm: function () {
+            grp.members.splice(idx, 1);
+            grp.updatedAt = 'Vừa xong';
+            persistAll();
+            renderMessages();
+            toast('Đã xóa "' + targetName + '" khỏi nhóm.', 'success');
+            openGroupInfoModal(grp.id);
+          }
+        });
+      };
+    });
+
+    if (delBtn) {
+      delBtn.onclick = function () {
+        openConfirmModal({
+          title: 'Xóa nhóm chat?',
+          message: 'Xóa nhóm "' + grp.name + '" cùng toàn bộ tin nhắn?',
+          confirmText: 'Xóa nhóm',
+          danger: true,
+          onConfirm: function () {
+            state.groups = state.groups.filter(function (g) { return g.id !== grp.id; });
+            if (state.activeGroupId === grp.id) {
+              state.activeGroupId = state.groups[0] ? state.groups[0].id : null;
+              state.mobileThreadOpen = false;
+            }
+            persistAll();
+            closeModal('generic-modal');
+            toast('Đã xóa nhóm chat.', 'success');
+            renderMessages();
+          }
+        });
+      };
+    }
+  }
+
+  function renderLevelsTabPage() {
+    var u = state.currentUser;
+    var prog = getLevelProgress(u.xp || 0, u.level || 1);
+    var claimedSet = new Set(u.claimedLevelRewards || []);
+    var badges = u.badges || ['Thành viên mới'];
+    var claimableCount = 0;
+    for (var lv = 1; lv <= prog.level; lv++) {
+      if (!claimedSet.has(lv)) claimableCount++;
+    }
+    var allLevels = [];
+    for (var i = 1; i <= MAX_LEVEL; i++) allLevels.push(i);
+    var lvPage = paginateSlice(allLevels, 'levels', 20);
+    var fromLv = lvPage.items[0] || 1;
+    var toLv = lvPage.items[lvPage.items.length - 1] || 20;
+
+    var sumEl = document.getElementById('profile-levels-summary');
+    if (sumEl) {
+      sumEl.innerHTML =
+        '<div class="min-w-0">' +
+        '<strong>' + escapeHtml(getLevelTierName(prog.level)) + ' · Cấp ' + prog.level + ' / 100</strong>' +
+        '<div class="page-sub tabular no-margin">Mỗi cấp nhận Kim cương &amp; Xu riêng · Huy hiệu (' + badges.length + '): ' + escapeHtml(badges.join(' · ')) + '</div>' +
+        '</div>' +
+        '<div class="row shrink-0">' +
+        '<span class="tabular fw-700 text-accent">' + claimableCount + ' mốc chờ nhận</span>' +
+        '<button type="button" id="profile-levels-claim-all-btn" class="btn btn-primary btn-sm"' + (claimableCount <= 0 ? ' disabled' : '') + '>Nhận tất cả</button>' +
+        '</div>';
+    }
+    var gridEl = document.getElementById('profile-levels-grid');
+    if (gridEl) gridEl.innerHTML = buildLevelTilesHtml(prog.level, claimedSet, fromLv, toLv);
+    var pagEl = document.getElementById('profile-levels-pagination');
+    if (pagEl) {
+      var jumpPage = Math.max(1, Math.ceil(prog.level / 20));
+      var extra = jumpPage !== lvPage.page
+        ? '<button type="button" class="page-btn" data-page-key="levels" data-page-num="' + jumpPage + '">Cấp của tôi</button>'
+        : '';
+      var pagHtml = renderPaginationHtml('levels', lvPage, extra);
+      pagEl.innerHTML = pagHtml;
+      pagEl.classList.toggle('hidden', !pagHtml);
+    }
+  }
+
+  function openLevelsModal() {
+    var prog = getLevelProgress(state.currentUser.xp || 0, state.currentUser.level || 1);
+    state.pagination.levels = Math.max(1, Math.ceil(prog.level / 20));
+    navigate('levels', null, { scrollToProfileTabs: true });
+  }
+
+  async function claimLevelRewards(levelOrAll) {
+    var u = state.currentUser;
+    if (isHttpOrigin() && state.authToken && !u.isGuest) {
+      try {
+        var payload = levelOrAll === 'all' ? { claimAll: true } : { level: Number(levelOrAll) };
+        var res = await apiFetch('/api/levels/claim', { method: 'POST', body: JSON.stringify(payload) });
+        if (res && res.user) {
+          applyServerUser(res.user);
+          if (res.gemsAdded || res.coinsAdded) {
+            addTransaction('gems', 'reward', res.gemsAdded || 0, 'Nhận thưởng cấp độ');
+            addTransaction('coins', 'reward', res.coinsAdded || 0, 'Nhận thưởng cấp độ');
+          }
+          playUiSound('reward');
+          toast('Đã nhận +' + formatNumber(res.gemsAdded) + ' Kim cương và +' + formatNumber(res.coinsAdded) + ' Xu!', 'success');
+          renderAll();
+          return;
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+        return;
+      }
+    }
+
+    var prog = getLevelProgress(u.xp || 0, u.level || 1);
+    var claimed = new Set(u.claimedLevelRewards || []);
+    var targets = [];
+    if (levelOrAll === 'all') {
+      for (var lv = 1; lv <= prog.level; lv++) if (!claimed.has(lv)) targets.push(lv);
+    } else {
+      var targetLv = clampLevel(levelOrAll);
+      if (targetLv <= prog.level && !claimed.has(targetLv)) targets.push(targetLv);
+    }
+    if (!targets.length) {
+      toast('Không có mốc cấp độ nào sẵn sàng nhận.', 'error');
+      return;
+    }
+    var gAdd = 0;
+    var cAdd = 0;
+    targets.forEach(function (lv) {
+      var r = getLevelReward(lv);
+      gAdd += r.gems;
+      cAdd += r.coins;
+      claimed.add(lv);
+      if (r.badge && (u.badges || []).indexOf(r.badge) === -1) {
+        u.badges = (u.badges || []).concat([r.badge]);
+      }
+    });
+    u.gems = (u.gems || 0) + gAdd;
+    u.coins = (u.coins || 0) + cAdd;
+    u.claimedLevelRewards = Array.from(claimed).sort(function (a, b) { return a - b; });
+    addTransaction('gems', 'reward', gAdd, 'Nhận thưởng cấp độ (' + targets.length + ' mốc)');
+    addTransaction('coins', 'reward', cAdd, 'Nhận thưởng cấp độ (' + targets.length + ' mốc)');
+    persistAll();
+    playUiSound('reward');
+    toast('Đã nhận +' + formatNumber(gAdd) + ' Kim cương và +' + formatNumber(cAdd) + ' Xu!', 'success');
+    renderAll();
+  }
+
+  function openCharacterRoom(charId) {
+    var c = getChar(charId);
+    if (!c) return;
+    if (c.isVipOnly && !isVipUser()) {
+      toast('Nhân vật này dành riêng cho thành viên VIP.', 'error');
+      return;
+    }
+    if (c.tokenPrice > 0 && state.unlockedChars.indexOf(c.id) === -1 && c.authorId !== state.currentUser.uid) {
+      if ((state.currentUser.gems || 0) < c.tokenPrice) {
+        toast('Bạn cần ' + c.tokenPrice + ' Kim cương để mở khóa nhân vật này.', 'error');
+        return;
+      }
+      openGenericModal(
+        'Mở khóa nhân vật',
+        '<p class="no-margin">Mở khóa <strong>' + escapeHtml(c.name) + '</strong> với giá <strong>' + c.tokenPrice + ' Kim cương</strong>?</p>',
+        '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Hủy</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="confirm-unlock-char-btn">Mở khóa ngay</button>'
+      );
+      document.getElementById('confirm-unlock-char-btn').onclick = function () {
+        state.currentUser.gems -= c.tokenPrice;
+        state.unlockedChars.push(c.id);
+        addTransaction('gems', 'spend', -c.tokenPrice, 'Mở khóa ' + c.name);
+        persistAll();
+        closeModal('generic-modal');
+        navigate('chat', c.id);
+      };
+      return;
+    }
+    navigate('chat', c.id);
+  }
+
+  function getDefaultQuickReplies(c, lastMsg) {
+    var snippet = String((lastMsg && lastMsg.content) || '').toLowerCase();
+    if (snippet.indexOf('?') !== -1) {
+      return ['*Mỉm cười gật đầu* Đúng rồi đấy, kể tiếp đi!', 'Mình cũng đang nghĩ giống bạn vậy.', 'Thật ra mình có một ý tưởng thú vị hơn...'];
+    }
+    if (c && c.category === 'Kỳ ảo') {
+      return ['*Quan sát xung quanh* Có bí mật gì ở đây vậy?', 'Hãy dẫn mình đi sâu hơn vào nơi này.', 'Mình tin bạn hoàn toàn!'];
+    }
+    return ['Kể cho mình nghe thêm chi tiết nhé!', '*Mỉm cười lắng nghe* Ý hay đấy!', 'Hôm nay tâm trạng của bạn thế nào?'];
+  }
+
+  async function fetchAiQuickReplies() {
+    var c = getChar(state.activeCharId);
+    var msgs = c ? getChatMessages(c.id) : [];
+    var lastBot = msgs.slice().reverse().find(function (m) { return m.role === 'assistant'; });
+    if (!c || !lastBot) return;
+    var suggestions = [];
+    if (isHttpOrigin()) {
+      try {
+        var res = await apiFetch('/api/ai/suggest-replies', {
+          method: 'POST',
+          body: JSON.stringify({ characterName: c.name, lastAssistantMessage: lastBot.content })
+        });
+        suggestions = res.suggestions || [];
+      } catch (_e) {
+        suggestions = [];
+      }
+    }
+    if (!suggestions.length) {
+      suggestions = getDefaultQuickReplies(c, lastBot);
+    }
+    state.chatQuickReplies[lastBot.id] = suggestions;
+    renderChatRoom();
+    toast('Đã cập nhật gợi ý câu trả lời!', 'success');
+  }
+
+  async function requestAiReplyForCharacter(c, extraMessages) {
+    var activeMod = state.chatModules.find(function (m) { return m.id === state.activeModuleId; }) || state.chatModules[0];
+    var pendingCharge = null;
+    if (activeMod && !isVipUser() && (activeMod.gemsCost > 0 || activeMod.goldCost > 0)) {
+      if (activeMod.gemsCost > 0 && (state.currentUser.gems || 0) < activeMod.gemsCost) {
+        toast('Không đủ ' + activeMod.gemsCost + ' Kim cương cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
+        state.activeModuleId = 'mod-sublime-std';
+        activeMod = state.chatModules[0];
+      } else if (activeMod.goldCost > 0 && (state.currentUser.coins || 0) < activeMod.goldCost && !activeMod.gemsCost) {
+        toast('Không đủ ' + activeMod.goldCost + ' Xu cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
+        state.activeModuleId = 'mod-sublime-std';
+        activeMod = state.chatModules[0];
+      } else if (activeMod.gemsCost > 0) {
+        pendingCharge = { currency: 'gems', amount: activeMod.gemsCost, label: 'Chat mô-đun ' + activeMod.name };
+      } else if (activeMod.goldCost > 0) {
+        pendingCharge = { currency: 'coins', amount: activeMod.goldCost, label: 'Chat mô-đun ' + activeMod.name };
+      }
+    }
+
+    var sendBtn = document.getElementById('chat-send-btn');
+    state.isSendingChat = true;
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.classList.add('is-loading');
+      sendBtn.setAttribute('aria-label', 'Đang gửi');
+    }
+    renderChatRoom();
+
+    var activePersona = getActivePersona();
+    var personaPayload = activePersona
+      ? { name: activePersona.name, bio: activePersona.bio }
+      : { name: state.currentUser.displayName, bio: state.currentUser.bio };
+
+    if (!Array.isArray(state.chats[c.id])) state.chats[c.id] = getChatMessages(c.id);
+    var historyToSend = state.chats[c.id].slice(-18);
+    if (Array.isArray(extraMessages) && extraMessages.length) {
+      historyToSend = historyToSend.concat(extraMessages);
+    }
+
+    var replyText = '';
+    var apiFailed = false;
+    try {
+      if (isHttpOrigin()) {
+        var lenSel = document.getElementById('chat-length-select');
+        var res = await apiFetch('/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            character: {
+              name: c.name,
+              personality: c.personality,
+              worldLore: c.worldLore,
+              tone: c.tone,
+              language: c.language || 'vi'
+            },
+            messages: historyToSend,
+            persona: personaPayload,
+            memoryNote: state.chatMemories[c.id] || '',
+            responseLength: lenSel ? lenSel.value : 'medium',
+            moduleId: state.activeModuleId,
+            affection: getAffectionInfo(c.id)
+          })
+        });
+        replyText = res && res.reply ? res.reply : '';
+      }
+    } catch (err) {
+      apiFailed = true;
+      toast('Chưa nhận được phản hồi AI: ' + (err && err.message ? err.message : 'lỗi kết nối.'), 'error');
+    } finally {
+      state.isSendingChat = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('is-loading');
+        sendBtn.setAttribute('aria-label', 'Gửi');
+      }
+    }
+
+    if (apiFailed) {
+      renderChatRoom();
+      return;
+    }
+
+    if (pendingCharge) {
+      state.currentUser[pendingCharge.currency] = Math.max(0, Number(state.currentUser[pendingCharge.currency] || 0) - pendingCharge.amount);
+      addTransaction(pendingCharge.currency, 'spend', -pendingCharge.amount, pendingCharge.label);
+      renderTopAndSidebar();
+    }
+
+    if (!replyText) {
+      replyText = extraMessages && extraMessages.length
+        ? '*' + c.name + ' khẽ nghiêng đầu, tiếp tục câu chuyện* ...Và điều khiến mình nhớ mãi chính là khoảnh khắc bạn xuất hiện ở đây.'
+        : '*' + c.name + ' lắng nghe chăm chú* Mình hiểu điều bạn vừa chia sẻ. Hãy kể thêm cho mình nghe nhé!';
+    }
+
+    state.chats[c.id].push({
+      id: uid('a'),
+      role: 'assistant',
+      content: replyText,
+      createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    });
+    persistAll();
+    renderChatRoom();
+  }
+
+  async function continueAiStory() {
+    if (state.isSendingChat) return;
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    if (!Array.isArray(state.chats[c.id])) state.chats[c.id] = getChatMessages(c.id);
+    bumpAffection(c.id, 1);
+    playUiSound('send');
+    await requestAiReplyForCharacter(c, [
+      { role: 'user', content: '(Hãy viết tiếp mạch truyện tự nhiên ngay sau lời thoại vừa rồi của bạn, không lặp lại ý cũ.)' }
+    ]);
+    awardXp(8);
+  }
+
+  function openPersonasModal() {
+    var list = state.personas || [];
+    var rows = list.length
+      ? list.map(function (p) {
+          var isAct = p.id === state.activePersonaId;
+          return (
+            '<div class="card-soft row-between">' +
+            '<div class="min-w-0"><strong>' + escapeHtml(p.name) + (isAct ? ' (Đang dùng)' : '') + '</strong>' +
+            '<div class="meta-line truncate">' + escapeHtml(p.bio || 'Không có mô tả') + '</div></div>' +
+            '<div class="row shrink-0">' +
+            '<button type="button" class="btn btn-sm ' + (isAct ? 'btn-primary' : '') + '" data-select-persona="' + escapeHtml(p.id) + '">' + (isAct ? 'Đang chọn' : 'Chọn') + '</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-persona="' + escapeHtml(p.id) + '">Xóa</button>' +
+            '</div></div>'
+          );
+        }).join('')
+      : '<div class="empty-state">Chưa có hồ sơ nhập vai nào. Hãy tạo vai diễn riêng của bạn bên trên!</div>';
+
+    openGenericModal(
+      'Hồ sơ nhập vai (Persona)',
+      '<div class="stack-sm">' +
+      '<div class="card-soft stack-sm">' +
+      '<strong>Tạo hồ sơ mới</strong>' +
+      '<input id="persona-new-name" class="input" maxlength="60" placeholder="Tên nhân vật của bạn (VD: Thám tử Minh)..." />' +
+      '<textarea id="persona-new-bio" class="textarea" rows="2" maxlength="350" placeholder="Ngoại hình, tính cách, thân phận khi trò chuyện với AI..."></textarea>' +
+      '<div class="row-between">' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="persona-use-default-btn">Dùng mặc định</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="persona-add-btn">+ Thêm hồ sơ</button>' +
+      '</div></div>' +
+      rows +
+      '</div>'
+    );
+
+    var addBtn = document.getElementById('persona-add-btn');
+    var defBtn = document.getElementById('persona-use-default-btn');
+    if (addBtn) {
+      addBtn.onclick = function () {
+        var name = document.getElementById('persona-new-name').value.trim();
+        var bio = document.getElementById('persona-new-bio').value.trim();
+        if (!name) {
+          toast('Vui lòng nhập tên hồ sơ nhập vai.', 'error');
+          return;
+        }
+        var p = { id: uid('prs'), name: name, bio: bio };
+        state.personas.unshift(p);
+        state.activePersonaId = p.id;
+        persistAll();
+        toast('Đã tạo & kích hoạt hồ sơ "' + name + '"!', 'success');
+        renderChatRoom();
+        openPersonasModal();
+      };
+    }
+    if (defBtn) {
+      defBtn.onclick = function () {
+        state.activePersonaId = '';
+        persistAll();
+        toast('Đã chuyển về hồ sơ mặc định.', 'success');
+        renderChatRoom();
+        openPersonasModal();
+      };
+    }
+  }
+
+  async function sendChatMessage(textOverride) {
+    if (state.isSendingChat) return;
+    var input = document.getElementById('chat-message-input');
+    var rawText = textOverride != null ? String(textOverride) : input ? input.value : '';
+    var cleanText = rawText.trim();
+    if (!cleanText && state.pendingMedia.images.length === 0 && state.pendingMedia.videos.length === 0) return;
+
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    if (!Array.isArray(state.chats[c.id])) state.chats[c.id] = getChatMessages(c.id);
+
+    var userMsg = {
+      id: uid('u'),
+      role: 'user',
+      content: cleanText,
+      images: state.pendingMedia.images.slice(),
+      videos: state.pendingMedia.videos.slice(),
+      createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    };
+    state.chats[c.id].push(userMsg);
+    if (input && textOverride == null) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+    state.pendingMedia = { images: [], videos: [] };
+    document.getElementById('chat-suggest-row').classList.add('hidden');
+    c.chatCount = (c.chatCount || 0) + 1;
+    bumpAffection(c.id, 3);
+    trackMission('ms-d1', 1);
+    playUiSound('send');
+    persistAll();
+
+    await requestAiReplyForCharacter(c);
+    awardXp(15);
+  }
+
+  function openMemoryModal() {
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    var curMem = state.chatMemories[c.id] || '';
+    openGenericModal(
+      'Bộ nhớ cuộc trò chuyện · ' + c.name,
+      '<div class="stack-sm"><label for="chat-memory-input">Ghi chú để AI luôn nhớ xuyên suốt cuộc trò chuyện</label>' +
+      '<textarea id="chat-memory-input" class="textarea" maxlength="1200" placeholder="Ví dụ: Chúng ta đang cùng điều tra vụ mất tích tại thư viện tầng 4, mình tên là An...">' + escapeHtml(curMem) + '</textarea></div>',
+      '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="save-memory-btn">Lưu bộ nhớ</button>'
+    );
+    document.getElementById('save-memory-btn').onclick = function () {
+      var nextMem = document.getElementById('chat-memory-input').value.trim();
+      state.chatMemories[c.id] = nextMem;
+      persistAll();
+      closeModal('generic-modal');
+      renderChatRoom();
+      toast('Đã cập nhật bộ nhớ ngữ cảnh cho ' + c.name + '.', 'success');
+    };
+  }
+
+  async function openCharacterPhone() {
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    var aff = getAffectionInfo(c.id);
+    var box = document.getElementById('phone-modal-content');
+    box.innerHTML = '<div class="phone-topbar"><span>Điện thoại của ' + escapeHtml(c.name) + '</span><span>100%</span></div><div class="phone-screen"><div class="page-sub">Đang đồng bộ dữ liệu trên máy nhân vật...</div></div>';
+    openModal('phone-modal');
+
+    var data = null;
+    if (isHttpOrigin()) {
+      try {
+        var res = await apiFetch('/api/ai/character-phone', {
+          method: 'POST',
+          body: JSON.stringify({
+            character: c,
+            userName: (getActivePersona() ? getActivePersona().name : state.currentUser.displayName),
+            recentMessages: getChatMessages(c.id).slice(-6)
+          })
+        });
+        data = res && res.phoneData ? res.phoneData : null;
+      } catch (_e) {
+        data = null;
+      }
+    }
+    if (!data) {
+      data = {
+        userNickname: getActivePersona() ? getActivePersona().name : state.currentUser.displayName,
+        userNote: 'Người bạn luôn lắng nghe và trò chuyện thú vị.',
+        smsWithUser: [{ fromChar: true, text: 'Hôm nay bạn có rảnh ghé nói chuyện một lát không?' }],
+        notes: [{ title: 'Ghi chú riêng', body: 'Chuẩn bị thêm chủ đề mới cho cuộc trò chuyện tối nay.' }],
+        searches: ['Quán trà yên tĩnh', 'Sách hay cuối tuần'],
+        diaryEntry: { title: 'Nhật ký hôm nay', content: 'Một cuộc trò chuyện rất dễ chịu cùng ' + state.currentUser.displayName + '.' }
+      };
+    }
+
+    var secretHtml = aff.score >= 90
+      ? '<div class="card-soft"><strong>Tin nhắn nháp bí mật (Mở ở 90+ thiện cảm)</strong><div class="page-sub no-margin">"' + escapeHtml(c.name) + ' đã định nhắn: Hôm nay nhìn thấy bạn mỉm cười làm cả buổi tối của mình nhẹ nhõm hẳn..."</div></div>'
+      : '<div class="card-soft"><strong>Tin nhắn nháp bí mật</strong><div class="page-sub no-margin">Đạt 90/500 điểm thiện cảm để mở khóa (hiện tại: ' + aff.score + '/500).</div></div>';
+
+    box.innerHTML =
+      '<div class="phone-topbar"><span>' + escapeHtml(c.name) + '</span><span class="tabular">' + escapeHtml(aff.stage) + ' · ' + aff.score + '/500</span></div>' +
+      '<div class="phone-screen">' +
+      '<div class="card-soft"><strong>Danh bạ lưu bạn là:</strong> ' + escapeHtml(data.userNickname) + '<div class="page-sub">' + escapeHtml(data.userNote) + '</div></div>' +
+      '<div class="card-soft stack-sm"><strong>Tin nhắn gần đây</strong>' +
+      (data.smsWithUser || []).map(function (s) {
+        return '<div class="text-xs">' + (s.fromChar ? escapeHtml(c.name) : escapeHtml(state.currentUser.displayName)) + ': ' + escapeHtml(s.text) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="card-soft stack-sm"><strong>Ghi chú cá nhân</strong>' +
+      (data.notes || []).map(function (n) {
+        return '<div class="text-xs"><strong>' + escapeHtml(n.title) + ':</strong> ' + escapeHtml(n.body) + '</div>';
+      }).join('') + '</div>' +
+      secretHtml +
+      (data.diaryEntry
+        ? '<div class="card-soft"><strong>' + escapeHtml(data.diaryEntry.title) + '</strong><div class="page-sub">' + escapeHtml(data.diaryEntry.content) + '</div></div>'
+        : '') +
+      '</div>';
+  }
+
+  function openCharacterDiary() {
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    var aff = getAffectionInfo(c.id);
+    var entries = state.diaries[c.id] || [];
+    var milestoneHtml =
+      '<div class="card-soft stack-sm">' +
+      '<div class="row-between"><strong>Thiện cảm: ' + escapeHtml(aff.stage) + '</strong><span class="meta-line tabular">' + aff.score + ' / 500</span></div>' +
+      '<div class="progress-track"><div class="progress-fill" style="width:' + Math.min(100, Math.round((aff.score / 500) * 100)) + '%;"></div></div>' +
+      '<div class="text-xs text-muted">' +
+      (aff.score >= 200
+        ? '✓ Đã mở khóa Nhật ký tâm sự: "' + escapeHtml(c.name) + ' trân trọng từng khoảnh khắc trò chuyện riêng tư cùng bạn."'
+        : 'Đạt 200/500 thiện cảm để mở khóa trang Nhật ký tâm sự bí mật.') +
+      '</div></div>';
+
+    openGenericModal(
+      'Nhật ký kỷ niệm với ' + c.name,
+      '<div class="stack-sm">' +
+      milestoneHtml +
+      '<textarea id="diary-new-text" class="textarea" placeholder="Ghi lại khoảnh khắc đáng nhớ..."></textarea>' +
+      '<button type="button" id="diary-add-btn" class="btn btn-primary btn-sm self-end">Lưu kỷ niệm</button>' +
+      (entries.length
+        ? entries.map(function (e) {
+            return (
+              '<div class="card-soft stack-sm">' +
+              '<div class="row-between"><strong>' + escapeHtml(e.date) + '</strong>' +
+              '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-diary="' + escapeHtml(e.id) + '">Xóa</button></div>' +
+              '<div class="text-sm">' + escapeHtml(e.text) + '</div></div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có ghi chép nhật ký nào cho nhân vật này.</div>') +
+      '</div>'
+    );
+    document.getElementById('diary-add-btn').onclick = function () {
+      var val = document.getElementById('diary-new-text').value.trim();
+      if (!val) return;
+      if (!state.diaries[c.id]) state.diaries[c.id] = [];
+      state.diaries[c.id].unshift({ id: uid('dy'), date: new Date().toLocaleDateString('vi-VN'), text: val });
+      persistAll();
+      toast('Đã lưu vào nhật ký kỷ niệm!', 'success');
+      openCharacterDiary();
+    };
+  }
+
+  function openGiftModal() {
+    var c = getChar(state.activeCharId) || state.characters[0];
+    if (!c) return;
+    var gifts = [
+      { id: 'tea', name: 'Trà hoa nhài ấm', cost: 20, currency: 'coins', aff: 12 },
+      { id: 'flower', name: 'Bó hoa xanh', cost: 60, currency: 'coins', aff: 25 },
+      { id: 'star', name: 'Ngôi sao thủy tinh', cost: 15, currency: 'gems', aff: 50 }
+    ];
+    openGenericModal(
+      'Tặng quà cho ' + c.name,
+      '<div class="stack-sm">' +
+      gifts.map(function (g) {
+        return (
+          '<div class="card-soft row-between"><div><strong>' + escapeHtml(g.name) + '</strong>' +
+          '<div class="meta-line">+' + g.aff + ' thiện cảm · Giá ' + g.cost + ' ' + (g.currency === 'gems' ? 'Kim cương' : 'Xu') + '</div></div>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-send-gift="' + g.id + '">Tặng</button></div>'
+        );
+      }).join('') +
+      '</div>'
+    );
+    document.querySelectorAll('[data-send-gift]').forEach(function (btn) {
+      btn.onclick = function () {
+        var g = gifts.find(function (item) { return item.id === btn.getAttribute('data-send-gift'); });
+        if (!g) return;
+        if ((state.currentUser[g.currency] || 0) < g.cost) {
+          toast('Không đủ ' + (g.currency === 'gems' ? 'Kim cương' : 'Xu') + '.', 'error');
+          return;
+        }
+        state.currentUser[g.currency] -= g.cost;
+        bumpAffection(c.id, g.aff);
+        addTransaction(g.currency, 'spend', -g.cost, 'Tặng ' + g.name + ' cho ' + c.name);
+        persistAll();
+        closeModal('generic-modal');
+        playUiSound('reward');
+        sendChatMessage('*Gửi tặng ' + c.name + ' món quà: ' + g.name + '*');
+      };
+    });
+  }
+
+  // --- Auth Handlers ---
+  function switchAuthTab(tab) {
+    state.authTab = tab;
+    document.querySelectorAll('[data-auth-tab]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-auth-tab') === tab);
+    });
+    document.getElementById('auth-login-form').classList.toggle('hidden', tab !== 'login');
+    document.getElementById('auth-register-form').classList.toggle('hidden', tab !== 'register');
+    document.getElementById('auth-reset-form').classList.toggle('hidden', tab !== 'reset');
+  }
+
+  async function handleGoogleLogin() {
+    if (!isHttpOrigin()) {
+      toast('Đăng nhập Google cần máy chủ Backend hoặc tên miền đã cấp quyền Firebase. Trên GitHub Pages / web tĩnh, bạn hãy dùng tab Đăng ký OTP hoặc Đăng nhập Email bên dưới (hoạt động không cần server), hoặc kết nối URL máy chủ.', 'error');
+      return;
+    }
+    try {
+      var cfg = await apiFetch('/api/auth/firebase-config');
+      var fbAppMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js');
+      var fbAuthMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js');
+      var app = fbAppMod.getApps().length ? fbAppMod.getApps()[0] : fbAppMod.initializeApp(cfg);
+      var auth = fbAuthMod.getAuth(app);
+      var provider = new fbAuthMod.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      var cred = await fbAuthMod.signInWithPopup(auth, provider);
+      var idToken = await cred.user.getIdToken();
+      setAuthToken(idToken);
+      var synced = await apiFetch('/api/auth/sync-profile', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + idToken },
+        body: JSON.stringify({
+          displayName: cred.user.displayName || '',
+          avatarUrl: cred.user.photoURL || ''
+        })
+      });
+      if (synced && synced.user) {
+        applyServerUser(synced.user);
+      }
+      closeModal('auth-modal');
+      toast('Đăng nhập Google thành công!', 'success');
+      renderAll();
+    } catch (err) {
+      var code = (err && err.code) || '';
+      if (code === 'auth/popup-blocked') {
+        toast('Trình duyệt hoặc khung nhúng đang chặn cửa sổ bật lên của Google. Hãy cho phép popup, mở trang ở tab mới, hoặc dùng Đăng ký OTP / Email.', 'error');
+      } else if (code === 'auth/unauthorized-domain') {
+        toast('Tên miền hiện tại chưa được cấp quyền Google Firebase. Hãy dùng Đăng ký OTP / Email bên dưới.', 'error');
+      } else if (code === 'auth/popup-closed-by-user') {
+        toast('Bạn đã đóng cửa sổ đăng nhập Google.', 'error');
+      } else {
+        toast((err && err.message) || 'Không thể đăng nhập bằng Google lúc này. Hãy thử Đăng ký OTP hoặc Email.', 'error');
+      }
+    }
+  }
+
+  // --- Excel & CSV Export ---
+  function exportExcelReport() {
+    function escXml(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    }
+    function buildSheet(name, rows) {
+      var keys = rows.length ? Object.keys(rows[0]) : ['Thông báo'];
+      var dataRows = rows.length ? rows : [{ 'Thông báo': 'Chưa có dữ liệu' }];
+      var head = '<Row>' + keys.map(function (k) { return '<Cell><Data ss:Type="String">' + escXml(k) + '</Data></Cell>'; }).join('') + '</Row>';
+      var body = dataRows.map(function (row) {
+        return '<Row>' + keys.map(function (k) {
+          var v = row[k];
+          if (typeof v === 'number' && Number.isFinite(v)) return '<Cell><Data ss:Type="Number">' + v + '</Data></Cell>';
+          return '<Cell><Data ss:Type="String">' + escXml(escapeFormulaValue(v)) + '</Data></Cell>';
+        }).join('') + '</Row>';
+      }).join('');
+      return '<Worksheet ss:Name="' + escXml(name) + '"><Table>' + head + body + '</Table></Worksheet>';
+    }
+
+    var userRows = state.users.map(function (u) {
+      return {
+        UID: u.uid,
+        Ten: u.displayName,
+        Email: u.email,
+        VaiTro: STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên',
+        Hang: TIER_LABEL[u.tier || 'user'] || 'User',
+        CapDo: u.level || 1,
+        KimCuong: u.gems || 0,
+        Xu: u.coins || 0,
+        TrangThai: u.isBanned ? 'Bị khóa' : 'Hoạt động'
+      };
+    });
+    var charRows = state.characters.map(function (c) {
+      return {
+        ID: c.id,
+        Ten: c.name,
+        TacGia: c.authorName,
+        TheLoai: c.category,
+        Loai: c.type,
+        LuotChat: c.chatCount || 0,
+        LuotThich: c.likeCount || 0
+      };
+    });
+
+    var xml =
+      '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+      buildSheet('Nguoi dung', userRows) + buildSheet('Nhan vat', charRows) + '</Workbook>';
+    var blob = new Blob(['\uFEFF', xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    downloadBlobFile(blob, 'Sublime-Bao-Cao-' + new Date().toISOString().slice(0, 10) + '.xls');
+    toast('Đã xuất báo cáo Excel (.xls).', 'success');
+  }
+
+  function exportUsersCsv() {
+    var q = function (v) { return '"' + escapeFormulaValue(v).replace(/"/g, '""') + '"'; };
+    var lines = ['UID,Ten,Email,VaiTro,Hang,CapDo,KimCuong,Xu,TrangThai'].concat(
+      state.users.map(function (u) {
+        return [q(u.uid), q(u.displayName), q(u.email), q(u.staffRole), q(u.tier), q(u.level), q(u.gems), q(u.coins), q(u.isBanned ? 'banned' : 'active')].join(',');
+      })
+    );
+    var blob = new Blob(['\uFEFF', lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    downloadBlobFile(blob, 'sublime-users-' + new Date().toISOString().slice(0, 10) + '.csv');
+    toast('Đã xuất tệp CSV người dùng.', 'success');
+  }
+
+  // --- Server Hydration & Admin Sync ---
+  async function syncServerSession() {
+    if (!isHttpOrigin()) return;
+    try {
+      var modRes = await apiFetch('/api/chat-modules');
+      if (modRes && Array.isArray(modRes.modules) && modRes.modules.length) {
+        state.chatModules = modRes.modules;
+        var def = modRes.modules.find(function (m) { return m.isDefault; }) || modRes.modules[0];
+        if (def) state.activeModuleId = def.id;
+      }
+      state.serverOnline = true;
+    } catch (_e) {
+      state.serverOnline = false;
+    }
+
+    if (state.authToken) {
+      try {
+        var meRes = await apiFetch('/api/auth/me');
+        if (meRes && meRes.user) {
+          applyServerUser(meRes.user);
+        }
+      } catch (err) {
+        if (err && err.status === 401 && !state.currentUser.isGuest) {
+          setAuthToken('');
+          state.currentUser = Object.assign({}, guestAccount);
+          persistAll();
+          toast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'error');
+        }
+      }
+    }
+    renderAll();
+  }
+
+  async function syncAdminDataFromServer() {
+    if (!isHttpOrigin() || !state.authToken) {
+      toast('Cần đăng nhập tài khoản quản trị qua máy chủ để đồng bộ.', 'error');
+      return;
+    }
+    try {
+      var uRes = await apiFetch('/api/admin/users');
+      if (uRes && Array.isArray(uRes.users)) {
+        var byKey = new Map();
+        state.users.forEach(function (u) { byKey.set(u.email.toLowerCase(), u); });
+        uRes.users.forEach(function (u) { byKey.set(u.email.toLowerCase(), Object.assign({}, byKey.get(u.email.toLowerCase()) || {}, u)); });
+        state.users = Array.from(byKey.values());
+        persistAll();
+      }
+      var bRes = await apiFetch('/api/admin/bots');
+      if (bRes && Array.isArray(bRes.bots)) {
+        state.adminBots = bRes.bots;
+        state.adminOtpLogs = bRes.logs || [];
+      }
+      var kRes = await apiFetch('/api/admin/api-keys');
+      if (kRes && Array.isArray(kRes.keys)) state.adminApiKeys = kRes.keys;
+      var mRes = await apiFetch('/api/admin/chat-modules');
+      if (mRes && Array.isArray(mRes.modules)) {
+        state.adminChatModules = mRes.modules;
+        state.chatModules = mRes.modules;
+      }
+
+      toast('Đã đồng bộ dữ liệu quản trị từ máy chủ.', 'success');
+      renderAdmin();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  // --- Event Listeners ---
+  function bindStaticEvents() {
+    // Global image error graceful fallback (Zero-Broken-Image Policy)
+    document.addEventListener('error', function (e) {
+      var el = e.target;
+      if (el && el.tagName === 'IMG') {
+        var curSrc = el.getAttribute('src') || '';
+        if (!el.getAttribute('data-asset-retried')) {
+          var altMatch = curSrc.match(/^(?:\.\/|\/)?(public\/)?assets\/images\/([A-Za-z0-9._-]+)$/);
+          if (altMatch) {
+            el.setAttribute('data-asset-retried', '1');
+            el.src = (altMatch[1] ? './assets/images/' : './public/assets/images/') + altMatch[2];
+            return;
+          }
+        }
+        var parent = el.parentElement;
+        var fb = el.getAttribute('data-fallback');
+        el.classList.add('hidden');
+        if (parent && fb && !parent.querySelector('.img-fb-letter')) {
+          var span = document.createElement('span');
+          span.className = 'img-fb-letter';
+          span.textContent = fb;
+          parent.appendChild(span);
+        }
+      }
+    }, true);
+
+    // Close modal on backdrop click or Escape key
+    document.querySelectorAll('.modal-backdrop').forEach(function (backdrop) {
+      backdrop.addEventListener('click', function (e) {
+        if (e.target === backdrop) backdrop.classList.add('hidden');
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeAllPopovers();
+        closeChatToolsDrawer();
+        closeAllModals();
+      }
+    });
+
+    // Search
+    var searchForm = document.getElementById('global-search-form');
+    var searchInput = document.getElementById('global-search-input');
+    if (searchForm && searchInput) {
+      searchForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.searchQuery = searchInput.value;
+        state.exploreTab = 'characters';
+        state.pagination.exploreChars = 1;
+        navigate('explore');
+      });
+      searchInput.addEventListener('input', function () {
+        state.searchQuery = searchInput.value;
+        state.pagination.exploreChars = 1;
+        if (state.view === 'explore') renderExplore();
+      });
+    }
+
+    // Theme & Sound toggles
+    var themeBtn = document.getElementById('theme-toggle-btn');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        var nextDark = !document.documentElement.classList.contains('dark');
+        document.documentElement.classList.toggle('dark', nextDark);
+        document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
+        localStorage.setItem(STORAGE_KEYS.theme, nextDark ? 'dark' : 'light');
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', nextDark ? '#09090b' : '#ffffff');
+        if (state.view === 'create' && state.createTab === 'html') updateHtmlSandboxPreview();
+        if (state.view === 'character') renderCharacterDetail();
+      });
+    }
+
+    var soundBtn = document.getElementById('sound-toggle-btn');
+    if (soundBtn) {
+      soundBtn.addEventListener('click', function () {
+        state.soundMuted = !state.soundMuted;
+        persistAll();
+        renderTopAndSidebar();
+        toast(state.soundMuted ? 'Đã tắt âm thanh giao diện.' : 'Đã bật âm thanh giao diện.');
+      });
+    }
+
+    // Auth triggers
+    ['topbar-auth-trigger', 'sidebar-auth-btn'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', function () {
+          if (!state.currentUser.isGuest && id === 'sidebar-auth-btn') {
+            navigate('profile');
+          } else {
+            switchAuthTab('login');
+            openModal('auth-modal');
+          }
+        });
+      }
+    });
+
+    document.getElementById('topbar-wallet-btn').addEventListener('click', openLevelsModal);
+    document.getElementById('home-open-levels-btn').addEventListener('click', openLevelsModal);
+    document.getElementById('profile-open-levels-btn').addEventListener('click', openLevelsModal);
+    document.getElementById('profile-claim-all-btn').addEventListener('click', function () { claimLevelRewards('all'); });
+    document.getElementById('home-dismiss-ann-btn').addEventListener('click', function () {
+      state.annDismissed = true;
+      persistAll();
+      renderHome();
+    });
+    document.getElementById('home-see-creators-btn').addEventListener('click', function () {
+      state.exploreTab = 'creators';
+      navigate('explore');
+    });
+    document.getElementById('home-checkin-claim-btn').addEventListener('click', claimDailyCheckin);
+    document.getElementById('home-checkin-reset-btn').addEventListener('click', function () {
+      openConfirmModal({
+        title: 'Đặt lại chuỗi điểm danh?',
+        message: 'Chuỗi 7 ngày hiện tại sẽ trở về Ngày 1.',
+        confirmText: 'Đặt lại',
+        danger: true,
+        onConfirm: function () {
+          state.checkin = { streak: 0, lastDate: '' };
+          persistAll();
+          toast('Đã đặt lại chuỗi điểm danh 7 ngày.', 'success');
+          renderHome();
+        }
+      });
+    });
+    document.getElementById('home-restore-events-btn').addEventListener('click', function () {
+      state.hiddenEvents = [];
+      persistAll();
+      renderHome();
+    });
+    document.getElementById('home-manage-events-btn').addEventListener('click', function () {
+      state.adminTab = 'events';
+      navigate('admin');
+    });
+
+    document.getElementById('topbar-notif-btn').addEventListener('click', function () {
+      state.msgTab = 'notifications';
+      navigate('messages');
+    });
+
+    // Home & Explore controls
+    document.getElementById('home-nsfw-toggle').addEventListener('click', function () {
+      state.showNsfw = !state.showNsfw;
+      persistAll();
+      renderHome();
+    });
+    document.getElementById('explore-nsfw-btn').addEventListener('click', function () {
+      state.showNsfw = !state.showNsfw;
+      state.pagination.exploreChars = 1;
+      persistAll();
+      renderExplore();
+    });
+    document.getElementById('explore-clear-search-btn').addEventListener('click', function () {
+      state.searchQuery = '';
+      state.pagination.exploreChars = 1;
+      if (searchInput) searchInput.value = '';
+      renderExplore();
+    });
+    document.getElementById('explore-sort-select').addEventListener('change', function (e) {
+      state.exploreSort = e.target.value;
+      state.pagination.exploreChars = 1;
+      renderExplore();
+    });
+
+    // Forum post
+    document.getElementById('forum-post-btn').addEventListener('click', function () {
+      var title = document.getElementById('forum-new-title').value.trim();
+      var content = document.getElementById('forum-new-content').value.trim();
+      var cat = document.getElementById('forum-new-cat').value;
+      if (!title || !content) {
+        toast('Vui lòng nhập đủ tiêu đề và nội dung bài viết.', 'error');
+        return;
+      }
+      state.forumPosts.unshift({
+        id: uid('fp'),
+        authorName: state.currentUser.displayName,
+        category: cat,
+        title: title,
+        content: content,
+        likesCount: 1,
+        createdAt: 'Vừa xong'
+      });
+      state.pagination.exploreForum = 1;
+      document.getElementById('forum-new-title').value = '';
+      document.getElementById('forum-new-content').value = '';
+      persistAll();
+      awardXp(20);
+      toast('Đã đăng bài lên diễn đàn!', 'success');
+      renderExplore();
+    });
+
+    // 1-Line Quick Character Builder
+    async function runQuickCharacterBuild() {
+      var promptInput = document.getElementById('create-quick-prompt');
+      var btn = document.getElementById('create-quick-build-btn');
+      var raw = promptInput ? promptInput.value.trim() : '';
+      if (!raw) {
+        toast('Vui lòng nhập 1 dòng ý tưởng nhân vật.', 'error');
+        if (promptInput) promptInput.focus();
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang tạo...';
+      }
+      var data = null;
+      if (isHttpOrigin()) {
+        try {
+          var res = await apiFetch('/api/ai/quick-character', {
+            method: 'POST',
+            body: JSON.stringify({ prompt: raw })
+          });
+          data = res && res.character ? res.character : null;
+        } catch (_err) {
+          data = null;
+        }
+      }
+      if (!data) {
+        var shortTitle = raw.split(/[,.—-]/)[0].trim().slice(0, 48) || 'Nhân vật mới';
+        data = {
+          name: shortTitle.charAt(0).toUpperCase() + shortTitle.slice(1),
+          category: 'Đời thường',
+          shortDescription: raw,
+          greeting: '*Ánh mắt khẽ sáng lên khi thấy bạn bước tới* "Chào bạn, cuối cùng cũng có người ghé qua. Hôm nay bạn muốn bắt đầu câu chuyện thế nào?"',
+          personality: 'Tinh tế, sâu sắc, luôn lắng nghe và phản hồi tự nhiên theo bối cảnh: ' + raw,
+          worldLore: 'Bối cảnh được dựng từ ý tưởng: ' + raw,
+          tone: 'Ấm áp, cuốn hút',
+          tags: ['Sáng tạo', 'Nhập vai']
+        };
+      }
+      document.getElementById('create-name').value = data.name || '';
+      document.getElementById('create-category').value = data.category || 'Đời thường';
+      document.getElementById('create-short-desc').value = data.shortDescription || '';
+      document.getElementById('create-greeting').value = data.greeting || '';
+      document.getElementById('create-personality').value = data.personality || '';
+      document.getElementById('create-lore').value = data.worldLore || '';
+      document.getElementById('create-tone').value = data.tone || '';
+      document.getElementById('create-tags').value = Array.isArray(data.tags) ? data.tags.join(', ') : '';
+      document.getElementById('create-avatar-preview').textContent = firstLetter(data.name || 'S');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Tạo nhanh bằng AI';
+      }
+      toast('Đã điền tự động toàn bộ hồ sơ nhân vật! Kiểm tra lại rồi nhấn Lưu.', 'success');
+    }
+    var quickBuildBtn = document.getElementById('create-quick-build-btn');
+    var quickPromptEl = document.getElementById('create-quick-prompt');
+    if (quickBuildBtn) quickBuildBtn.addEventListener('click', runQuickCharacterBuild);
+    if (quickPromptEl) {
+      quickPromptEl.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); runQuickCharacterBuild(); }
+      });
+    }
+
+    // Create Standard & HTML Sandbox
+    document.getElementById('create-cover-file').addEventListener('change', async function (e) {
+      if (e.target.files && e.target.files[0]) {
+        var dataUrl = await compressImageFile(e.target.files[0], 1200, 600);
+        var img = document.getElementById('create-cover-img');
+        img.src = dataUrl;
+        img.classList.remove('hidden');
+        document.getElementById('create-cover-url').value = dataUrl;
+      }
+    });
+    document.getElementById('create-cover-url').addEventListener('change', function (e) {
+      var u = getSafeImageUrl(e.target.value);
+      var img = document.getElementById('create-cover-img');
+      img.src = u || '';
+      img.classList.toggle('hidden', !u);
+    });
+    document.getElementById('create-avatar-file').addEventListener('change', async function (e) {
+      if (e.target.files && e.target.files[0]) {
+        var dataUrl = await compressImageFile(e.target.files[0], 500, 500);
+        document.getElementById('create-avatar-preview').innerHTML = '<img src="' + escapeHtml(dataUrl) + '" alt="Avatar" />';
+        document.getElementById('create-avatar-url').value = dataUrl;
+      }
+    });
+    document.getElementById('create-avatar-url').addEventListener('change', function (e) {
+      var u = getSafeImageUrl(e.target.value);
+      document.getElementById('create-avatar-preview').innerHTML = u
+        ? '<img src="' + escapeHtml(u) + '" alt="Avatar" referrerpolicy="no-referrer" />'
+        : escapeHtml(firstLetter(document.getElementById('create-name').value || 'S'));
+    });
+
+    document.getElementById('create-reset-btn').addEventListener('click', function () {
+      state.editingCharId = null;
+      ['create-name', 'create-short-desc', 'create-greeting', 'create-personality', 'create-lore', 'create-tags', 'create-tone', 'create-cover-url', 'create-avatar-url'].forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('create-token-price').value = '0';
+      document.getElementById('create-nsfw').checked = false;
+      document.getElementById('create-vip').checked = false;
+      document.getElementById('create-cover-img').classList.add('hidden');
+      document.getElementById('create-avatar-preview').textContent = 'S';
+    });
+
+    document.getElementById('create-save-btn').addEventListener('click', function () {
+      var name = document.getElementById('create-name').value.trim();
+      var greeting = document.getElementById('create-greeting').value.trim();
+      if (!name || !greeting) {
+        toast('Vui lòng nhập Tên nhân vật và Lời chào đầu tiên.', 'error');
+        return;
+      }
+      var tags = document.getElementById('create-tags').value.split(',').map(function (t) { return t.replace(/^#+/, '').trim(); }).filter(Boolean);
+      var existingIdx = state.editingCharId ? state.characters.findIndex(function (c) { return c.id === state.editingCharId; }) : -1;
+      var existingChar = existingIdx !== -1 ? state.characters[existingIdx] : null;
+      var editableFields = {
+        name: name,
+        category: document.getElementById('create-category').value,
+        shortDescription: document.getElementById('create-short-desc').value.trim() || greeting.slice(0, 140),
+        greetings: [greeting],
+        personality: document.getElementById('create-personality').value.trim(),
+        worldLore: document.getElementById('create-lore').value.trim(),
+        tags: tags,
+        tone: document.getElementById('create-tone').value.trim(),
+        visibility: document.getElementById('create-visibility').value,
+        tokenPrice: Math.max(0, Math.min(5000, Number(document.getElementById('create-token-price').value) || 0)),
+        isNsfw18: document.getElementById('create-nsfw').checked,
+        isVipOnly: document.getElementById('create-vip').checked,
+        coverUrl: getSafeImageUrl(document.getElementById('create-cover-url').value),
+        avatarUrl: getSafeImageUrl(document.getElementById('create-avatar-url').value),
+        type: 'standard',
+        htmlTemplate: ''
+      };
+
+      var savedId;
+      if (existingChar) {
+        state.characters[existingIdx] = Object.assign({}, existingChar, editableFields);
+        savedId = existingChar.id;
+        state.editingCharId = null;
+      } else {
+        var newItem = Object.assign({
+          id: uid('char'),
+          authorId: state.currentUser.uid,
+          authorName: state.currentUser.displayName,
+          status: 'published',
+          chatCount: 0,
+          likeCount: 0,
+          nominationCount: 0,
+          comments: [],
+          createdAt: new Date().toISOString().slice(0, 10)
+        }, editableFields);
+        state.characters.unshift(newItem);
+        savedId = newItem.id;
+        trackMission('ms-w1', 1);
+        awardXp(45);
+      }
+      persistAll();
+      toast('Đã lưu nhân vật "' + name + '"!', 'success');
+      navigate('character', savedId);
+    });
+
+    // HTML Sandbox
+    document.getElementById('html-template-select').addEventListener('change', function (e) {
+      var tpl = getHtmlTemplate(e.target.value);
+      if (tpl) {
+        document.getElementById('html-code-editor').value = tpl;
+        updateHtmlSandboxPreview();
+      }
+    });
+    document.getElementById('html-code-editor').addEventListener('input', updateHtmlSandboxPreview);
+    document.getElementById('html-char-avatar-url').addEventListener('input', updateHtmlSandboxPreview);
+    document.getElementById('html-reset-btn').addEventListener('click', function () {
+      state.editingCharId = null;
+      document.getElementById('html-char-name').value = '';
+      document.getElementById('html-char-greeting').value = '';
+      document.getElementById('html-char-avatar-url').value = '';
+      document.getElementById('html-template-select').value = '';
+      document.getElementById('html-code-editor').value = getHtmlTemplate('status-card');
+      updateHtmlSandboxPreview();
+    });
+    document.getElementById('html-save-btn').addEventListener('click', function () {
+      var name = document.getElementById('html-char-name').value.trim();
+      var code = document.getElementById('html-code-editor').value;
+      if (!name || !code.trim()) {
+        toast('Vui lòng nhập tên và mã HTML nhân vật.', 'error');
+        return;
+      }
+      var customGreeting = document.getElementById('html-char-greeting').value.trim();
+      var customAvatar = getSafeImageUrl(document.getElementById('html-char-avatar-url').value) || ASSETS.elena;
+      var existingIdx = state.editingCharId ? state.characters.findIndex(function (c) { return c.id === state.editingCharId; }) : -1;
+      var existingChar = existingIdx !== -1 ? state.characters[existingIdx] : null;
+      var htmlEditable = {
+        name: name,
+        greetings: [customGreeting || (existingChar && existingChar.greetings && existingChar.greetings[0]) || ('Xin chào! Mình là ' + name + '. Rất vui được gặp bạn!')],
+        type: 'html',
+        htmlTemplate: code,
+        avatarUrl: customAvatar
+      };
+
+      var savedId;
+      if (existingChar) {
+        state.characters[existingIdx] = Object.assign({}, existingChar, htmlEditable);
+        savedId = existingChar.id;
+        state.editingCharId = null;
+      } else {
+        var newHtmlItem = Object.assign({
+          id: uid('char-html'),
+          authorId: state.currentUser.uid,
+          authorName: state.currentUser.displayName,
+          category: 'Nghệ thuật & Thiết kế',
+          shortDescription: 'Nhân vật HTML tương tác an toàn.',
+          personality: 'Linh hoạt, giàu chiều sâu.',
+          worldLore: 'Thiết kế bằng thẻ HTML trên Sublime.',
+          tags: ['HTML'],
+          coverUrl: ASSETS.heroEvent,
+          status: 'published',
+          tokenPrice: 0,
+          chatCount: 0,
+          likeCount: 0,
+          nominationCount: 0,
+          comments: [],
+          createdAt: new Date().toISOString().slice(0, 10)
+        }, htmlEditable);
+        state.characters.unshift(newHtmlItem);
+        savedId = newHtmlItem.id;
+        trackMission('ms-w1', 1);
+        awardXp(50);
+      }
+      persistAll();
+      toast('Đã lưu nhân vật HTML!', 'success');
+      navigate('character', savedId);
+    });
+
+    // Character Detail actions
+    document.getElementById('detail-back-btn').addEventListener('click', function () { navigate('explore'); });
+    document.getElementById('author-back-btn').addEventListener('click', function () { navigate('explore'); });
+    document.getElementById('detail-chat-btn').addEventListener('click', function () { openCharacterRoom(state.activeCharId); });
+    document.getElementById('detail-like-btn').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      var idx = state.likes.indexOf(c.id);
+      if (idx === -1) {
+        state.likes.push(c.id);
+        c.likeCount = (c.likeCount || 0) + 1;
+        trackMission('ms-d2', 1);
+      } else {
+        state.likes.splice(idx, 1);
+        c.likeCount = Math.max(0, (c.likeCount || 0) - 1);
+      }
+      persistAll();
+      renderCharacterDetail();
+    });
+    document.getElementById('detail-save-btn').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      var idx = state.saves.indexOf(c.id);
+      if (idx === -1) state.saves.push(c.id);
+      else state.saves.splice(idx, 1);
+      persistAll();
+      renderCharacterDetail();
+    });
+    document.getElementById('detail-nominate-btn').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      c.nominationCount = (c.nominationCount || 0) + 1;
+      awardXp(10);
+      persistAll();
+      toast('Đã đề cử nhân vật "' + c.name + '"!', 'success');
+    });
+    document.getElementById('detail-report-btn').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      openGenericModal(
+        'Báo cáo nội dung',
+        '<div class="stack-sm"><label>Lý do báo cáo <strong>' + escapeHtml(c.name) + '</strong></label>' +
+        '<input id="rep-reason" class="input" placeholder="Ví dụ: Nội dung không phù hợp / Spam" />' +
+        '<textarea id="rep-detail" class="textarea" placeholder="Mô tả chi tiết..."></textarea></div>',
+        '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Hủy</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" id="rep-submit-btn">Gửi báo cáo</button>'
+      );
+      document.getElementById('rep-submit-btn').onclick = function () {
+        var reason = document.getElementById('rep-reason').value.trim() || 'Vi phạm quy tắc';
+        var detail = document.getElementById('rep-detail').value.trim();
+        state.reports.unshift({
+          id: uid('rp'),
+          reporterName: state.currentUser.displayName,
+          targetTitle: c.name,
+          reason: reason,
+          detail: detail,
+          status: 'pending',
+          createdAt: new Date().toISOString().slice(0, 10)
+        });
+        persistAll();
+        closeModal('generic-modal');
+        toast('Đã gửi báo cáo tới Moderator.', 'success');
+      };
+    });
+    document.getElementById('detail-comment-submit').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      var text = document.getElementById('detail-comment-input').value.trim();
+      var rating = Number(document.getElementById('detail-rating-select').value) || 5;
+      if (!c || !text) return;
+      if (!c.comments) c.comments = [];
+      c.comments.unshift({
+        id: uid('cm'),
+        authorName: state.currentUser.displayName,
+        rating: rating,
+        content: text,
+        createdAt: 'Vừa xong'
+      });
+      document.getElementById('detail-comment-input').value = '';
+      awardXp(10);
+      persistAll();
+      renderCharacterDetail();
+    });
+
+    // Author follow
+    document.getElementById('author-follow-btn').addEventListener('click', function () {
+      var author = state.users.find(function (u) { return u.uid === state.activeAuthorId; });
+      if (!author) return;
+      var idx = state.follows.indexOf(author.uid);
+      if (idx === -1) {
+        state.follows.push(author.uid);
+        author.followersCount = (author.followersCount || 0) + 1;
+      } else {
+        state.follows.splice(idx, 1);
+        author.followersCount = Math.max(0, (author.followersCount || 0) - 1);
+      }
+      persistAll();
+      renderAuthor();
+    });
+
+    // Messages: User DMs & Groups
+    function openNewDmModal() {
+      openGenericModal(
+        'Nhắn tin trực tiếp với thành viên',
+        '<div class="field"><label for="new-dm-name">Tên thành viên</label><input id="new-dm-name" class="input" placeholder="Ví dụ: Phạm Thanh Ngân" autocomplete="off" /></div>',
+        '<button type="button" class="btn btn-primary btn-sm" id="create-dm-confirm">Tạo hội thoại</button>'
+      );
+      var dmNameInput = document.getElementById('new-dm-name');
+      var createDm = function () {
+        var name = dmNameInput.value.trim();
+        if (!name) {
+          toast('Vui lòng nhập tên thành viên.', 'error');
+          dmNameInput.focus();
+          return;
+        }
+        var dm = { id: uid('dm'), peerName: name, peerRole: 'none', unread: 0, updatedAt: 'Vừa xong', messages: [] };
+        state.dms.unshift(dm);
+        state.activeDmId = dm.id;
+        state.msgTab = 'dms';
+        state.mobileThreadOpen = true;
+        persistAll();
+        closeModal('generic-modal');
+        renderTopAndSidebar();
+        renderMessages();
+        if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+      };
+      document.getElementById('create-dm-confirm').onclick = createDm;
+      if (dmNameInput) {
+        dmNameInput.focus();
+        dmNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createDm(); } };
+      }
+    }
+    function openNewGroupModal() {
+      openGenericModal(
+        'Tạo nhóm chat cộng đồng',
+        '<div class="stack-sm"><div class="field"><label for="new-grp-name">Tên nhóm</label><input id="new-grp-name" class="input" placeholder="Ví dụ: Nhóm viết truyện Sci-Fi" autocomplete="off" /></div>' +
+        '<div class="field"><label for="new-grp-desc">Mô tả</label><input id="new-grp-desc" class="input" placeholder="Chủ đề thảo luận..." autocomplete="off" /></div></div>',
+        '<button type="button" class="btn btn-primary btn-sm" id="create-grp-confirm">Tạo nhóm</button>'
+      );
+      var grpNameInput = document.getElementById('new-grp-name');
+      var grpDescInput = document.getElementById('new-grp-desc');
+      var createGrp = function () {
+        var name = grpNameInput.value.trim();
+        if (!name) {
+          toast('Vui lòng nhập tên nhóm.', 'error');
+          grpNameInput.focus();
+          return;
+        }
+        var grp = {
+          id: uid('grp'),
+          name: name,
+          description: grpDescInput.value.trim() || 'Nhóm cộng đồng Sublime',
+          members: [state.currentUser.displayName],
+          updatedAt: 'Vừa xong',
+          messages: []
+        };
+        state.groups.unshift(grp);
+        state.activeGroupId = grp.id;
+        state.msgTab = 'groups';
+        state.mobileThreadOpen = true;
+        persistAll();
+        closeModal('generic-modal');
+        renderMessages();
+        if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+      };
+      document.getElementById('create-grp-confirm').onclick = createGrp;
+      if (grpNameInput) {
+        grpNameInput.focus();
+        grpNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
+      }
+      if (grpDescInput) {
+        grpDescInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
+      }
+    }
+    document.getElementById('new-dm-btn').addEventListener('click', openNewDmModal);
+    document.getElementById('new-group-btn').addEventListener('click', openNewGroupModal);
+    document.getElementById('dm-chat-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = document.getElementById('dm-chat-input');
+      var text = input.value.trim();
+      var dm = state.dms.find(function (d) { return d.id === state.activeDmId; });
+      if (!dm || !text) return;
+      if (!Array.isArray(dm.messages)) dm.messages = [];
+      dm.messages.push({ id: uid('m'), sender: 'me', text: text, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
+      dm.updatedAt = 'Vừa xong';
+      input.value = '';
+      playUiSound('send');
+      persistAll();
+      renderMessages();
+    });
+    document.getElementById('group-chat-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = document.getElementById('group-chat-input');
+      var text = input.value.trim();
+      var grp = state.groups.find(function (g) { return g.id === state.activeGroupId; });
+      if (!grp || !text) return;
+      if (!Array.isArray(grp.messages)) grp.messages = [];
+      grp.messages.push({ id: uid('gm'), sender: state.currentUser.displayName, text: text, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
+      grp.updatedAt = 'Vừa xong';
+      input.value = '';
+      playUiSound('send');
+      persistAll();
+      renderMessages();
+    });
+
+    // Chat Room controls
+    document.getElementById('chat-module-select').addEventListener('change', function (e) {
+      state.activeModuleId = e.target.value;
+      renderChatRoom();
+    });
+    var personaSelEl = document.getElementById('chat-persona-select');
+    if (personaSelEl) {
+      personaSelEl.addEventListener('change', function (e) {
+        state.activePersonaId = e.target.value || '';
+        persistAll();
+        renderChatRoom();
+      });
+    }
+    var personasBtn = document.getElementById('chat-personas-btn');
+    if (personasBtn) personasBtn.addEventListener('click', function () { closeChatToolsDrawer(); openPersonasModal(); });
+    var personaChipBtn = document.getElementById('chat-persona-chip');
+    if (personaChipBtn) personaChipBtn.addEventListener('click', openPersonasModal);
+    var continueBtnEl = document.getElementById('chat-continue-btn');
+    if (continueBtnEl) continueBtnEl.addEventListener('click', continueAiStory);
+    var aiSuggestChip = document.getElementById('chat-ai-suggest-chip');
+    if (aiSuggestChip) aiSuggestChip.addEventListener('click', fetchAiQuickReplies);
+
+    document.getElementById('chat-memory-btn').addEventListener('click', openMemoryModal);
+    document.getElementById('chat-phone-btn').addEventListener('click', openCharacterPhone);
+    document.getElementById('chat-diary-btn').addEventListener('click', openCharacterDiary);
+    document.getElementById('chat-gift-btn').addEventListener('click', openGiftModal);
+    document.getElementById('chat-regen-btn').addEventListener('click', async function () {
+      if (state.isSendingChat) return;
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      var msgs = getChatMessages(c.id);
+      if (msgs.length > 1 && msgs[msgs.length - 1].role === 'assistant') {
+        msgs.pop();
+        persistAll();
+        await requestAiReplyForCharacter(c);
+      } else {
+        toast('Hãy gửi ít nhất một tin nhắn trước khi tạo lại phản hồi.', 'error');
+      }
+    });
+    document.getElementById('chat-reset-btn').addEventListener('click', function () {
+      var c = getChar(state.activeCharId);
+      if (!c) return;
+      delete state.chats[c.id];
+      persistAll();
+      renderChatRoom();
+      toast('Đã bắt đầu cuộc trò chuyện mới.', 'success');
+    });
+    document.getElementById('chat-image-upload').addEventListener('change', async function (e) {
+      try {
+        var files = Array.from(e.target.files || []).slice(0, 4);
+        for (var i = 0; i < files.length; i++) {
+          var dataUrl = await compressImageFile(files[i], 1024, 1024);
+          state.pendingMedia.images.push({ dataUrl: dataUrl });
+        }
+        renderChatRoom();
+      } catch (_err) {
+        toast('Không thể đọc tệp ảnh này, vui lòng thử ảnh khác (JPG/PNG/WebP).', 'error');
+      } finally {
+        e.target.value = '';
+        closeAllPopovers();
+      }
+    });
+    document.getElementById('chat-media-link-btn').addEventListener('click', function () {
+      openGenericModal(
+        'Đính kèm liên kết YouTube / TikTok / Pinterest',
+        '<div class="field"><label for="media-link-input">Dán URL HTTPS hợp lệ</label><input id="media-link-input" class="input" placeholder="https://www.youtube.com/watch?v=... hoặc https://i.pinimg.com/..." /></div>',
+        '<button type="button" class="btn btn-primary btn-sm" id="media-link-resolve-btn">Tải &amp; Đính kèm</button>'
+      );
+      document.getElementById('media-link-resolve-btn').onclick = async function () {
+        var url = document.getElementById('media-link-input').value.trim();
+        if (!url) return;
+        try {
+          var res = await apiFetch('/api/media/resolve', { method: 'POST', body: JSON.stringify({ url: url }) });
+          if (res.kind === 'image' && res.image) state.pendingMedia.images.push(res.image);
+          else if (res.kind === 'video' && res.video) state.pendingMedia.videos.push(res.video);
+          closeModal('generic-modal');
+          renderChatRoom();
+          toast('Đã đính kèm media thành công!', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+    });
+    document.getElementById('chat-suggest-btn').addEventListener('click', fetchAiQuickReplies);
+    document.getElementById('chat-send-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      sendChatMessage();
+    });
+    document.getElementById('chat-message-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    // Gift Code Redeem
+    function submitGiftCode() {
+      var input = document.getElementById('gift-code-input');
+      if (!input) return;
+      var codeStr = input.value.trim().toUpperCase();
+      if (!codeStr) {
+        toast('Vui lòng nhập mã quà tặng.', 'error');
+        input.focus();
+        return;
+      }
+      var found = state.giftCodes.find(function (gc) { return gc.code.toUpperCase() === codeStr && gc.active; });
+      if (!found) {
+        toast('Mã quà tặng không hợp lệ hoặc đã hết hạn.', 'error');
+        return;
+      }
+      var uidKey = state.currentUser.uid;
+      if ((found.usedBy || []).indexOf(uidKey) !== -1) {
+        toast('Bạn đã sử dụng mã này rồi.', 'error');
+        return;
+      }
+      found.usedBy = (found.usedBy || []).concat([uidKey]);
+      found.usedCount = (found.usedCount || 0) + 1;
+      state.currentUser[found.rewardType] = (state.currentUser[found.rewardType] || 0) + found.amount;
+      addTransaction(found.rewardType, 'reward', found.amount, 'Đổi mã ' + found.code);
+      trackMission('ms-o1', 1);
+      awardXp(25);
+      input.value = '';
+      persistAll();
+      playUiSound('reward');
+      toast('Đổi mã thành công! Nhận +' + found.amount + ' ' + (found.rewardType === 'gems' ? 'Kim cương' : 'Xu') + '.', 'success');
+      renderAll();
+    }
+    document.getElementById('redeem-code-btn').addEventListener('click', submitGiftCode);
+    document.getElementById('gift-code-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitGiftCode();
+      }
+    });
+
+    // Profile Edit, Password, Logout
+    document.getElementById('profile-edit-btn').addEventListener('click', function () {
+      var u = state.currentUser;
+      openGenericModal(
+        'Chỉnh sửa hồ sơ cá nhân',
+        '<div class="stack-sm">' +
+        '<div class="field"><label for="edit-prof-name">Tên hiển thị</label><input id="edit-prof-name" class="input" maxlength="60" value="' + escapeHtml(u.displayName) + '" /></div>' +
+        '<div class="field"><label for="edit-prof-bio">Tiểu sử</label><textarea id="edit-prof-bio" class="textarea" maxlength="500">' + escapeHtml(u.bio || '') + '</textarea></div>' +
+        '<div class="field"><label>Đổi ảnh đại diện</label><input type="file" id="edit-prof-avatar-file" accept="image/*" /></div>' +
+        '</div>',
+        '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Hủy</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="save-prof-confirm">Lưu thay đổi</button>'
+      );
+      var uploadedAvatar = u.avatarUrl || '';
+      document.getElementById('edit-prof-avatar-file').onchange = async function (e) {
+        if (e.target.files && e.target.files[0]) {
+          uploadedAvatar = await compressImageFile(e.target.files[0], 400, 400);
+        }
+      };
+      document.getElementById('save-prof-confirm').onclick = async function () {
+        var nextName = document.getElementById('edit-prof-name').value.trim() || u.displayName;
+        var nextBio = document.getElementById('edit-prof-bio').value.trim();
+        state.currentUser.displayName = nextName;
+        state.currentUser.bio = nextBio;
+        state.currentUser.avatarUrl = uploadedAvatar;
+        if (isHttpOrigin() && state.authToken && !u.isGuest) {
+          try {
+            await apiFetch('/api/auth/sync-profile', {
+              method: 'POST',
+              body: JSON.stringify({ displayName: nextName, bio: nextBio, avatarUrl: uploadedAvatar.startsWith('data:') ? '' : uploadedAvatar })
+            });
+          } catch (_e) {
+            toast('Đã lưu cục bộ, nhưng chưa đồng bộ được lên máy chủ.', 'error');
+          }
+        }
+        persistAll();
+        closeModal('generic-modal');
+        toast('Đã cập nhật hồ sơ!', 'success');
+        renderAll();
+      };
+    });
+
+    document.getElementById('profile-password-btn').addEventListener('click', function () {
+      if (state.currentUser.isGuest) {
+        openModal('auth-modal');
+        return;
+      }
+      openGenericModal(
+        'Thiết lập / Đổi mật khẩu',
+        '<div class="stack-sm">' +
+        '<div class="field"><label for="pw-cur">Mật khẩu hiện tại (để trống nếu thêm lần đầu)</label><input id="pw-cur" type="password" class="input" /></div>' +
+        '<div class="field"><label for="pw-new">Mật khẩu mới (6+ ký tự)</label><input id="pw-new" type="password" class="input" minlength="6" /></div>' +
+        '<div class="field"><label for="pw-conf">Xác nhận mật khẩu mới</label><input id="pw-conf" type="password" class="input" minlength="6" /></div>' +
+        '</div>',
+        '<button type="button" class="btn btn-primary btn-sm" id="pw-save-btn">Cập nhật mật khẩu</button>'
+      );
+      document.getElementById('pw-save-btn').onclick = async function () {
+        try {
+          var res = await apiFetch('/api/auth/set-password', {
+            method: 'POST',
+            body: JSON.stringify({
+              currentPassword: document.getElementById('pw-cur').value,
+              newPassword: document.getElementById('pw-new').value,
+              confirmPassword: document.getElementById('pw-conf').value
+            })
+          });
+          closeModal('generic-modal');
+          toast(res.message || 'Đã cập nhật mật khẩu.', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+    });
+
+    document.getElementById('profile-logout-btn').addEventListener('click', async function () {
+      if (isHttpOrigin() && state.authToken) {
+        try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (_e) {}
+      }
+      setAuthToken('');
+      state.currentUser = Object.assign({}, guestAccount);
+      persistAll();
+      toast('Đã đăng xuất.', 'success');
+      renderAll();
+    });
+
+    // Auth Modal Forms
+    var apiInput = document.getElementById('auth-api-base-input');
+    var apiSaveBtn = document.getElementById('auth-api-save-btn');
+    var apiClearBtn = document.getElementById('auth-api-clear-btn');
+    if (apiInput) apiInput.value = getApiBaseUrl();
+    if (apiSaveBtn) {
+      apiSaveBtn.addEventListener('click', function () {
+        var raw = apiInput ? apiInput.value.trim() : '';
+        if (!raw) {
+          setApiBaseUrl('');
+          toast('Đã chuyển sang chế độ web tĩnh cục bộ.', 'success');
+          return;
+        }
+        var savedUrl = setApiBaseUrl(raw);
+        if (!savedUrl) {
+          toast('URL máy chủ không hợp lệ (cần bắt đầu bằng https:// hoặc http://).', 'error');
+          return;
+        }
+        if (apiInput) apiInput.value = savedUrl;
+        toast('Đã kết nối máy chủ API: ' + savedUrl, 'success');
+      });
+    }
+    if (apiClearBtn) {
+      apiClearBtn.addEventListener('click', function () {
+        setApiBaseUrl('');
+        if (apiInput) apiInput.value = '';
+        toast('Đã chuyển về chế độ chạy độc lập trên trình duyệt.', 'success');
+      });
+    }
+
+    document.getElementById('auth-google-btn').addEventListener('click', handleGoogleLogin);
+    document.getElementById('reg-send-otp-btn').addEventListener('click', async function () {
+      var btn = document.getElementById('reg-send-otp-btn');
+      var email = document.getElementById('reg-email').value.trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email hợp lệ.', 'error'); return; }
+
+      function issueLocalRegisterOtp() {
+        var map = getLocalAuthMap();
+        if (map[email]) {
+          toast('Email này đã được đăng ký trên trình duyệt. Hãy đăng nhập ngay!', 'error');
+          return;
+        }
+        var code = String(Math.floor(100000 + Math.random() * 900000));
+        localPendingOtp[email + ':register'] = { code: code, expiresAt: Date.now() + 300000 };
+        var box = document.getElementById('reg-bot-otp-box');
+        box.textContent = 'Chế độ Web tĩnh / GitHub: Mã xác thực cục bộ là ' + code;
+        box.classList.remove('hidden');
+        document.getElementById('reg-otp').value = code;
+        startOtpCooldown(btn, 30);
+        toast('Đã tạo mã xác thực cục bộ!', 'success');
+      }
+
+      if (!isHttpOrigin()) {
+        issueLocalRegisterOtp();
+        return;
+      }
+
+      try {
+        var res = await apiFetch('/api/auth/otp/send', {
+          method: 'POST',
+          body: JSON.stringify({ email: email, purpose: 'register' })
+        });
+        var box = document.getElementById('reg-bot-otp-box');
+        if (res.botOtpCode) {
+          box.textContent = 'Bot OTP 24/24 (' + res.botName + ') đã cấp mã xác thực: ' + res.botOtpCode;
+          box.classList.remove('hidden');
+          document.getElementById('reg-otp').value = res.botOtpCode;
+        } else {
+          box.textContent = 'Mã OTP đã được gửi tới email của bạn.';
+          box.classList.remove('hidden');
+        }
+        startOtpCooldown(btn, res.cooldownSec || 45);
+        toast('Đã gửi mã OTP!', 'success');
+      } catch (err) {
+        if (shouldFallbackStaticAuth(err)) {
+          issueLocalRegisterOtp();
+        } else {
+          toast(err.message, 'error');
+        }
+      }
+    });
+    document.getElementById('auth-register-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var name = document.getElementById('reg-name').value.trim();
+      var email = document.getElementById('reg-email').value.trim().toLowerCase();
+      var otp = document.getElementById('reg-otp').value.trim();
+      var password = document.getElementById('reg-password').value;
+      var confirmPassword = document.getElementById('reg-confirm').value;
+
+      async function completeLocalRegister() {
+        if (name.length < 2) { toast('Tên hiển thị phải có ít nhất 2 ký tự.', 'error'); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Email không hợp lệ.', 'error'); return; }
+        if (password.length < 6) { toast('Mật khẩu phải từ 6 ký tự trở lên.', 'error'); return; }
+        if (password !== confirmPassword) { toast('Mật khẩu xác nhận không khớp.', 'error'); return; }
+        var map = getLocalAuthMap();
+        if (map[email]) { toast('Email này đã tồn tại trên trình duyệt. Hãy chuyển sang tab Đăng nhập.', 'error'); return; }
+        var pending = localPendingOtp[email + ':register'];
+        if (pending && (Date.now() > pending.expiresAt || otp !== pending.code)) {
+          toast('Mã OTP không đúng hoặc đã hết hạn.', 'error');
+          return;
+        }
+        if (!pending && !/^\d{6}$/.test(otp)) {
+          toast('Vui lòng bấm Nhận mã OTP để lấy mã xác thực 6 số.', 'error');
+          return;
+        }
+        delete localPendingOtp[email + ':register'];
+        var salt = uid('salt');
+        var pwHash = await hashLocalPassword(email, password, salt);
+        var isOwner = email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+        var localUser = {
+          uid: uid('local-user'),
+          displayName: name,
+          email: email,
+          avatarUrl: '',
+          bio: 'Thành viên Sublime.',
+          staffRole: isOwner ? 'owner' : 'none',
+          tier: isOwner ? 'vip_creator' : 'user',
+          creatorLevel: isOwner ? 'vip_creator' : 'none',
+          gems: isOwner ? 500 : 50,
+          coins: isOwner ? 2000 : 200,
+          level: 1,
+          xp: 0,
+          claimedLevels: [],
+          badges: ['Thành viên mới'],
+          followersCount: 0,
+          authSource: 'local_web'
+        };
+        map[email] = { salt: salt, hash: pwHash, user: localUser };
+        saveLocalAuthMap(map);
+        setAuthToken('');
+        applyServerUser(localUser);
+        closeModal('auth-modal');
+        toast('Đăng ký và đăng nhập thành công!', 'success');
+        renderAll();
+      }
+
+      if (!isHttpOrigin()) {
+        await completeLocalRegister();
+        return;
+      }
+
+      try {
+        var res = await apiFetch('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: name,
+            email: email,
+            otp: otp,
+            password: password,
+            confirmPassword: confirmPassword
+          })
+        });
+        if (res.token && res.user) {
+          setAuthToken(res.token);
+          applyServerUser(res.user);
+          closeModal('auth-modal');
+          toast('Đăng ký thành công!', 'success');
+          renderAll();
+        }
+      } catch (err) {
+        if (shouldFallbackStaticAuth(err)) {
+          await completeLocalRegister();
+        } else {
+          toast(err.message, 'error');
+        }
+      }
+    });
+    document.getElementById('auth-login-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var email = document.getElementById('login-email').value.trim().toLowerCase();
+      var password = document.getElementById('login-password').value;
+
+      async function completeLocalLogin() {
+        var map = getLocalAuthMap();
+        var record = map[email];
+        if (!record || !record.salt || !record.hash) {
+          toast('Chế độ web tĩnh chưa có tài khoản này trên trình duyệt. Hãy sang tab Đăng ký OTP để tạo tài khoản ngay!', 'error');
+          return;
+        }
+        var candidate = await hashLocalPassword(email, password, record.salt);
+        if (candidate !== record.hash) {
+          toast('Email hoặc mật khẩu không đúng.', 'error');
+          return;
+        }
+        setAuthToken('');
+        applyServerUser(record.user);
+        closeModal('auth-modal');
+        toast('Đăng nhập thành công!', 'success');
+        renderAll();
+      }
+
+      if (!isHttpOrigin()) {
+        await completeLocalLogin();
+        return;
+      }
+
+      try {
+        var res = await apiFetch('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: password
+          })
+        });
+        if (res.token && res.user) {
+          setAuthToken(res.token);
+          applyServerUser(res.user);
+          closeModal('auth-modal');
+          toast('Đăng nhập thành công!', 'success');
+          renderAll();
+        }
+      } catch (err) {
+        if (shouldFallbackStaticAuth(err)) {
+          await completeLocalLogin();
+        } else {
+          toast(err.message, 'error');
+        }
+      }
+    });
+    document.getElementById('reset-send-otp-btn').addEventListener('click', async function () {
+      var btn = document.getElementById('reset-send-otp-btn');
+      var email = document.getElementById('reset-email').value.trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email đã đăng ký.', 'error'); return; }
+
+      function issueLocalResetOtp() {
+        var map = getLocalAuthMap();
+        if (!map[email]) {
+          toast('Không tìm thấy tài khoản cục bộ cho email này.', 'error');
+          return;
+        }
+        var code = String(Math.floor(100000 + Math.random() * 900000));
+        localPendingOtp[email + ':reset'] = { code: code, expiresAt: Date.now() + 300000 };
+        var stBox = document.getElementById('reset-otp-status');
+        if (stBox) {
+          stBox.textContent = 'Chế độ Web tĩnh: Mã đặt lại mật khẩu cục bộ là ' + code;
+          stBox.classList.remove('hidden');
+        }
+        document.getElementById('reset-otp').value = code;
+        startOtpCooldown(btn, 30);
+        toast('Đã tạo mã đặt lại mật khẩu cục bộ!', 'success');
+      }
+
+      if (!isHttpOrigin()) {
+        issueLocalResetOtp();
+        return;
+      }
+
+      try {
+        var res = await apiFetch('/api/auth/otp/send', { method: 'POST', body: JSON.stringify({ email: email, purpose: 'reset' }) });
+        var stBox = document.getElementById('reset-otp-status');
+        if (stBox) {
+          stBox.textContent = res.message || 'Mã OTP đặt lại mật khẩu đã được gửi tới hộp thư của bạn.';
+          stBox.classList.remove('hidden');
+        }
+        startOtpCooldown(btn, res.cooldownSec || 45);
+        toast('Đã gửi mã OTP đặt lại mật khẩu qua Email.', 'success');
+      } catch (err) {
+        if (shouldFallbackStaticAuth(err)) {
+          issueLocalResetOtp();
+        } else {
+          toast(err.message, 'error');
+        }
+      }
+    });
+    document.getElementById('auth-reset-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var email = document.getElementById('reset-email').value.trim().toLowerCase();
+      var otp = document.getElementById('reset-otp').value.trim();
+      var newPassword = document.getElementById('reset-new-password').value;
+      var confirmPassword = document.getElementById('reset-confirm-password').value;
+
+      async function completeLocalReset() {
+        var map = getLocalAuthMap();
+        var record = map[email];
+        var pending = localPendingOtp[email + ':reset'];
+        if (!record) { toast('Không tìm thấy tài khoản cục bộ.', 'error'); return; }
+        if (!pending || Date.now() > pending.expiresAt || otp !== pending.code) { toast('Mã OTP không đúng hoặc đã hết hạn.', 'error'); return; }
+        if (newPassword.length < 6 || newPassword !== confirmPassword) { toast('Mật khẩu mới không hợp lệ hoặc không khớp.', 'error'); return; }
+        delete localPendingOtp[email + ':reset'];
+        var salt = uid('salt');
+        record.salt = salt;
+        record.hash = await hashLocalPassword(email, newPassword, salt);
+        saveLocalAuthMap(map);
+        toast('Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.', 'success');
+        switchAuthTab('login');
+      }
+
+      if (!isHttpOrigin()) {
+        await completeLocalReset();
+        return;
+      }
+
+      try {
+        await apiFetch('/api/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            otp: otp,
+            newPassword: newPassword,
+            confirmPassword: confirmPassword
+          })
+        });
+        toast('Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.', 'success');
+        switchAuthTab('login');
+      } catch (err) {
+        if (shouldFallbackStaticAuth(err)) {
+          await completeLocalReset();
+        } else {
+          toast(err.message, 'error');
+        }
+      }
+    });
+
+    // Admin header buttons
+    document.getElementById('admin-sync-users-btn').addEventListener('click', syncAdminDataFromServer);
+    document.getElementById('admin-export-xls-btn').addEventListener('click', exportExcelReport);
+    document.getElementById('admin-export-csv-btn').addEventListener('click', exportUsersCsv);
+  }
+
+  // Global Delegated Click Handler for Dynamic Views
+  document.addEventListener('click', async function (e) {
+    var target = e.target;
+    if (!target || !target.closest) return;
+
+    var menuToggleBtn = target.closest('[data-menu-toggle]');
+    if (menuToggleBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      var anchor = menuToggleBtn.closest('.menu-anchor');
+      var menuId = menuToggleBtn.getAttribute('data-menu-toggle');
+      var panel = anchor ? anchor.querySelector('.popover-panel') : document.getElementById(menuId);
+      if (!panel) return;
+      var wasOpen = !panel.classList.contains('hidden');
+      closeAllPopovers();
+      if (!wasOpen) {
+        panel.classList.remove('hidden', 'popover-panel--up-right');
+        menuToggleBtn.setAttribute('aria-expanded', 'true');
+        if (anchor) anchor.classList.add('is-open');
+        var host = menuToggleBtn.closest('.char-card, .inbox-row, .mission-row, .shop-card, .card-soft, .forum-card, .couple-card, .recent-chat-card, .event-card');
+        if (host) host.classList.add('has-open-menu');
+        if (menuToggleBtn.closest('.inbox-row')) {
+          var rect = panel.getBoundingClientRect();
+          if (rect.bottom > window.innerHeight - 80) {
+            panel.classList.add('popover-panel--up-right');
+          }
+        }
+      }
+      return;
+    }
+
+    if (!target.closest('.popover-panel')) {
+      closeAllPopovers();
+    } else if (target.closest('.popover-item') && !target.closest('label.popover-item')) {
+      closeAllPopovers();
+    }
+
+    var closeBtn = target.closest('[data-close-modal]');
+    if (closeBtn) {
+      closeModal(closeBtn.getAttribute('data-close-modal'));
+      return;
+    }
+
+    var navBtn = target.closest('[data-nav]');
+    if (navBtn) {
+      navigate(navBtn.getAttribute('data-nav'));
+      return;
+    }
+
+    if (target.closest('[data-checkin-day]')) {
+      claimDailyCheckin();
+      return;
+    }
+
+    if (target.id === 'home-restore-events-inline') {
+      state.hiddenEvents = [];
+      persistAll();
+      renderHome();
+      return;
+    }
+
+    var hideEvBtn = target.closest('[data-hide-event]');
+    if (hideEvBtn) {
+      var hEvId = hideEvBtn.getAttribute('data-hide-event');
+      if ((state.hiddenEvents || []).indexOf(hEvId) === -1) {
+        state.hiddenEvents.push(hEvId);
+        persistAll();
+        renderHome();
+        toast('Đã ẩn sự kiện khỏi Trang chủ.', 'success');
+      }
+      return;
+    }
+
+    var claimEvBtn = target.closest('[data-claim-event]');
+    if (claimEvBtn) {
+      var cEvId = claimEvBtn.getAttribute('data-claim-event');
+      var cEv = (state.events || []).find(function (item) { return item.id === cEvId; });
+      if (cEv && (state.claimedEvents || []).indexOf(cEvId) === -1) {
+        var evProg = getEventProgress(cEv);
+        if (!evProg.ready) {
+          toast('Chưa đạt điều kiện nhận thưởng (' + evProg.current + '/' + evProg.target + ').', 'error');
+          return;
+        }
+        state.claimedEvents.push(cEvId);
+        if (cEv.rewardGems) {
+          state.currentUser.gems = (state.currentUser.gems || 0) + Number(cEv.rewardGems);
+          addTransaction('gems', 'reward', Number(cEv.rewardGems), 'Sự kiện: ' + cEv.title);
+        }
+        if (cEv.rewardCoins) {
+          state.currentUser.coins = (state.currentUser.coins || 0) + Number(cEv.rewardCoins);
+          addTransaction('coins', 'reward', Number(cEv.rewardCoins), 'Sự kiện: ' + cEv.title);
+        }
+        if (cEv.badge) {
+          if (!Array.isArray(state.currentUser.badges)) state.currentUser.badges = ['Thành viên mới'];
+          if (state.currentUser.badges.indexOf(cEv.badge) === -1) state.currentUser.badges.push(cEv.badge);
+        }
+        awardXp(cEv.rewardXp || 50);
+        playUiSound('reward');
+        persistAll();
+        closeModal('generic-modal');
+        toast('Đã nhận thưởng sự kiện "' + cEv.title + '"!', 'success');
+        renderAll();
+      }
+      return;
+    }
+
+    var joinEvBtn = target.closest('[data-join-event]');
+    if (joinEvBtn) {
+      var jEv = (state.events || []).find(function (item) { return item.id === joinEvBtn.getAttribute('data-join-event'); });
+      if (jEv) {
+        if (jEv.actionNav === 'create') state.createTab = 'html';
+        navigate(jEv.actionNav || 'explore');
+      }
+      return;
+    }
+
+    var evBtn = target.closest('[data-open-event]');
+    if (evBtn) {
+      var ev = (state.events || []).find(function (item) { return item.id === evBtn.getAttribute('data-open-event'); });
+      if (ev) {
+        var dProg = getEventProgress(ev);
+        var dClaimed = (state.claimedEvents || []).indexOf(ev.id) !== -1;
+        openGenericModal(
+          ev.title,
+          '<div class="stack-sm">' +
+          '<div class="event-banner"><img src="' + escapeHtml(ev.bannerUrl || ASSETS.heroEvent) + '" alt="' + escapeHtml(ev.title) + '" referrerpolicy="no-referrer" /></div>' +
+          '<div class="meta-line">' + escapeHtml(ev.rewardText) + ' · ' + escapeHtml(getDaysRemainingText(ev.endsAt)) + '</div>' +
+          '<div class="row-between"><span class="meta-line">Tiến độ: ' + dProg.current + '/' + dProg.target + '</span><span class="meta-line tabular">' + dProg.pct + '%</span></div>' +
+          '<div class="progress-track"><div class="progress-fill" style="width:' + dProg.pct + '%;"></div></div>' +
+          '<p class="no-margin prose-body">' + escapeHtml(ev.detail || ev.subtitle) + '</p>' +
+          '</div>',
+          '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>' +
+          (dClaimed
+            ? '<button type="button" class="btn btn-sm" disabled>✓ Đã nhận thưởng</button>'
+            : dProg.ready
+              ? '<button type="button" class="btn btn-primary btn-sm" data-claim-event="' + escapeHtml(ev.id) + '">Nhận thưởng ngay</button>'
+              : '<button type="button" class="btn btn-primary btn-sm" id="event-join-btn">Tham gia ngay</button>')
+        );
+        var jBtn = document.getElementById('event-join-btn');
+        if (jBtn) {
+          jBtn.onclick = function () {
+            closeModal('generic-modal');
+            if (ev.actionNav === 'create') state.createTab = 'html';
+            navigate(ev.actionNav || 'explore');
+          };
+        }
+      }
+      return;
+    }
+
+    var lbSubBtn = target.closest('[data-leaderboard-sub]');
+    if (lbSubBtn) {
+      state.leaderboardTab = lbSubBtn.getAttribute('data-leaderboard-sub') || 'characters';
+      renderExplore();
+      return;
+    }
+
+    var readArt = target.closest('[data-read-article]');
+    if (readArt) {
+      var art = SEED_ARTICLES.find(function (a) { return a.id === readArt.getAttribute('data-read-article'); });
+      if (art) {
+        openGenericModal(
+          art.title,
+          '<div class="stack-sm"><div class="meta-line">' + escapeHtml(art.kind) + ' · Tác giả: ' + escapeHtml(art.authorName) + '</div>' +
+          '<div class="prose-article">' + escapeHtml(art.content) + '</div></div>'
+        );
+      }
+      return;
+    }
+
+    var voteCp = target.closest('[data-vote-couple]');
+    if (voteCp) {
+      var cpId = voteCp.getAttribute('data-vote-couple');
+      var cpObj = state.couples.find(function (cp) { return cp.id === cpId; });
+      if (cpObj) {
+        var vIdx = state.votedCouples.indexOf(cpId);
+        if (vIdx === -1) {
+          state.votedCouples.push(cpId);
+          cpObj.votes = (cpObj.votes || 0) + 1;
+          awardXp(10);
+          toast('Đã bình chọn cho cặp đôi ' + cpObj.aName + ' × ' + cpObj.bName + '!', 'success');
+        } else {
+          state.votedCouples.splice(vIdx, 1);
+          cpObj.votes = Math.max(0, (cpObj.votes || 0) - 1);
+        }
+        persistAll();
+        renderExplore();
+      }
+      return;
+    }
+
+    var exTab = target.closest('[data-explore-tab]');
+    if (exTab) {
+      state.exploreTab = exTab.getAttribute('data-explore-tab');
+      renderExplore();
+      return;
+    }
+
+    if (target.id === 'confirm-ok-btn') {
+      var cb = state.pendingConfirm;
+      state.pendingConfirm = null;
+      closeModal('confirm-modal');
+      if (typeof cb === 'function') await cb();
+      return;
+    }
+
+    if (target.id === 'explore-reset-filters-btn') {
+      state.searchQuery = '';
+      state.exploreGenre = 'Tất cả';
+      state.exploreType = 'all';
+      state.exploreSort = 'popular';
+      state.pagination.exploreChars = 1;
+      var sEl = document.getElementById('global-search-input');
+      if (sEl) sEl.value = '';
+      var sortEl = document.getElementById('explore-sort-select');
+      if (sortEl) sortEl.value = 'popular';
+      renderExplore();
+      return;
+    }
+
+    var pageBtn = target.closest('[data-page-key]');
+    if (pageBtn && !pageBtn.disabled) {
+      var pKey = pageBtn.getAttribute('data-page-key');
+      var pNum = Math.max(1, Number(pageBtn.getAttribute('data-page-num')) || 1);
+      state.pagination[pKey] = pNum;
+      if (pKey === 'levels') {
+        renderProfile();
+        var lvAnchor = document.getElementById('profile-shop-panel');
+        if (lvAnchor) {
+          var lvTop = lvAnchor.getBoundingClientRect().top + window.scrollY - 72;
+          window.scrollTo({ top: Math.max(0, lvTop), behavior: 'smooth' });
+        }
+      } else if (pKey === 'exploreChars' || pKey === 'exploreForum') {
+        renderExplore();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (pKey === 'profileChars') {
+        renderProfile();
+      } else if (pKey === 'adminUsers') {
+        renderAdmin();
+      }
+      return;
+    }
+
+    var genreBtn = target.closest('[data-genre]');
+    if (genreBtn) {
+      state.exploreGenre = genreBtn.getAttribute('data-genre');
+      state.pagination.exploreChars = 1;
+      renderExplore();
+      return;
+    }
+
+    var typeBtn = target.closest('[data-explore-type]');
+    if (typeBtn) {
+      state.exploreType = typeBtn.getAttribute('data-explore-type');
+      state.pagination.exploreChars = 1;
+      renderExplore();
+      return;
+    }
+
+    var cTab = target.closest('[data-create-tab]');
+    if (cTab) {
+      state.createTab = cTab.getAttribute('data-create-tab');
+      renderCreate();
+      return;
+    }
+
+    var aiAssist = target.closest('[data-ai-assist]');
+    if (aiAssist) {
+      var field = aiAssist.getAttribute('data-ai-assist');
+      var nameVal = document.getElementById('create-name').value.trim();
+      var catVal = document.getElementById('create-category').value;
+      try {
+        var res = await apiFetch('/api/ai/assist', {
+          method: 'POST',
+          body: JSON.stringify({ field: field, name: nameVal || 'Nhân vật mới', category: catVal })
+        });
+        if (field === 'shortDescription') document.getElementById('create-short-desc').value = res.text || '';
+        if (field === 'greeting') document.getElementById('create-greeting').value = res.text || '';
+        if (field === 'personality') document.getElementById('create-personality').value = res.text || '';
+        toast('Đã gợi ý nội dung bằng AI!', 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    var openChat = target.closest('[data-open-chat]');
+    if (openChat) {
+      openCharacterRoom(openChat.getAttribute('data-open-chat'));
+      return;
+    }
+
+    var openChar = target.closest('[data-open-char]');
+    if (openChar) {
+      navigate('character', openChar.getAttribute('data-open-char'));
+      return;
+    }
+
+    var openAuthor = target.closest('[data-open-author]');
+    if (openAuthor) {
+      navigate('author', openAuthor.getAttribute('data-open-author'));
+      return;
+    }
+
+    var likeChar = target.closest('[data-like-char]');
+    if (likeChar) {
+      var cid = likeChar.getAttribute('data-like-char');
+      var c = getChar(cid);
+      if (c) {
+        var lidx = state.likes.indexOf(cid);
+        if (lidx === -1) {
+          state.likes.push(cid);
+          c.likeCount = (c.likeCount || 0) + 1;
+          trackMission('ms-d2', 1);
+        } else {
+          state.likes.splice(lidx, 1);
+          c.likeCount = Math.max(0, (c.likeCount || 0) - 1);
+        }
+        persistAll();
+        renderAll();
+      }
+      return;
+    }
+
+    var likeForum = target.closest('[data-like-forum]');
+    if (likeForum) {
+      var fp = state.forumPosts.find(function (p) { return p.id === likeForum.getAttribute('data-like-forum'); });
+      if (fp) {
+        fp.likesCount = (fp.likesCount || 0) + 1;
+        persistAll();
+        renderExplore();
+      }
+      return;
+    }
+
+    if (target.closest('#detail-edit-btn')) {
+      var ed = getChar(state.activeCharId);
+      if (!ed) return;
+      state.editingCharId = ed.id;
+      if (ed.type === 'html') {
+        state.createTab = 'html';
+        navigate('create');
+        document.getElementById('html-char-name').value = ed.name || '';
+        document.getElementById('html-char-greeting').value = (ed.greetings && ed.greetings[0]) || '';
+        document.getElementById('html-char-avatar-url').value = ed.avatarUrl || '';
+        document.getElementById('html-code-editor').value = ed.htmlTemplate || getHtmlTemplate('status-card');
+        updateHtmlSandboxPreview();
+        return;
+      }
+      state.createTab = 'standard';
+      navigate('create');
+      document.getElementById('create-name').value = ed.name;
+      document.getElementById('create-category').value = ed.category || 'Đời thường';
+      document.getElementById('create-short-desc').value = ed.shortDescription || '';
+      document.getElementById('create-greeting').value = (ed.greetings && ed.greetings[0]) || '';
+      document.getElementById('create-personality').value = ed.personality || '';
+      document.getElementById('create-lore').value = ed.worldLore || '';
+      document.getElementById('create-tags').value = (ed.tags || []).join(', ');
+      document.getElementById('create-tone').value = ed.tone || '';
+      document.getElementById('create-visibility').value = ed.visibility || 'public';
+      document.getElementById('create-token-price').value = String(ed.tokenPrice || 0);
+      document.getElementById('create-nsfw').checked = Boolean(ed.isNsfw18);
+      document.getElementById('create-vip').checked = Boolean(ed.isVipOnly);
+      document.getElementById('create-cover-url').value = ed.coverUrl || '';
+      document.getElementById('create-avatar-url').value = ed.avatarUrl || '';
+      var covImg = document.getElementById('create-cover-img');
+      var safeCov = getSafeImageUrl(ed.coverUrl);
+      covImg.src = safeCov || '';
+      covImg.classList.toggle('hidden', !safeCov);
+      var avPrev = document.getElementById('create-avatar-preview');
+      var safeAvEd = getSafeImageUrl(ed.avatarUrl);
+      avPrev.innerHTML = safeAvEd ? '<img src="' + escapeHtml(safeAvEd) + '" alt="Avatar" referrerpolicy="no-referrer" />' : escapeHtml(firstLetter(ed.name));
+      return;
+    }
+
+    if (target.closest('#detail-delete-btn')) {
+      var delChar = getChar(state.activeCharId);
+      if (!delChar) return;
+      openConfirmModal({
+        title: 'Xóa nhân vật?',
+        message: 'Bạn có chắc muốn xóa nhân vật "' + delChar.name + '"? Hành động này không thể hoàn tác.',
+        confirmText: 'Xóa vĩnh viễn',
+        danger: true,
+        onConfirm: function () {
+          deleteCharacterById(delChar.id);
+        }
+      });
+      return;
+    }
+
+    var msgTab = target.closest('[data-msg-tab]');
+    if (msgTab) {
+      state.msgTab = msgTab.getAttribute('data-msg-tab');
+      state.mobileThreadOpen = false;
+      renderMessages();
+      return;
+    }
+
+    if (target.closest('#dm-back-btn') || target.closest('#group-back-btn')) {
+      state.mobileThreadOpen = false;
+      renderMessages();
+      return;
+    }
+
+    if (target.closest('[data-trigger-new-dm]')) {
+      var newDmEl = document.getElementById('new-dm-btn');
+      if (newDmEl) newDmEl.click();
+      return;
+    }
+
+    if (target.closest('[data-trigger-new-group]')) {
+      var newGrpEl = document.getElementById('new-group-btn');
+      if (newGrpEl) newGrpEl.click();
+      return;
+    }
+
+    var openDm = target.closest('[data-open-dm]');
+    if (openDm) {
+      state.activeDmId = openDm.getAttribute('data-open-dm');
+      state.mobileThreadOpen = true;
+      var dmObj = state.dms.find(function (d) { return d.id === state.activeDmId; });
+      if (dmObj) dmObj.unread = 0;
+      persistAll();
+      renderTopAndSidebar();
+      renderMessages();
+      if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+
+    var openGrp = target.closest('[data-open-group]');
+    if (openGrp) {
+      state.activeGroupId = openGrp.getAttribute('data-open-group');
+      state.mobileThreadOpen = true;
+      renderMessages();
+      if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+
+    var grpInfoTrigger = target.closest('[data-group-info]');
+    if (grpInfoTrigger) {
+      openGroupInfoModal(grpInfoTrigger.getAttribute('data-group-info'));
+      return;
+    }
+
+    if (target.closest('#group-info-btn') || target.closest('#group-header-info-btn')) {
+      if (state.activeGroupId) openGroupInfoModal(state.activeGroupId);
+      return;
+    }
+
+    if (target.id === 'mark-all-notifs-btn') {
+      state.notifications.forEach(function (n) { n.read = true; });
+      persistAll();
+      renderAll();
+      return;
+    }
+
+    var copyMsgBtn = target.closest('[data-copy-msg]');
+    if (copyMsgBtn) {
+      var chatChar = getChar(state.activeCharId);
+      var idxCopy = Number(copyMsgBtn.getAttribute('data-copy-msg'));
+      var chatList = chatChar ? getChatMessages(chatChar.id) : [];
+      var msgObj = chatList[idxCopy];
+      if (msgObj && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msgObj.content || '').then(function () {
+          toast('Đã sao chép tin nhắn.', 'success');
+        }).catch(function () {});
+      }
+      return;
+    }
+
+    var rmPendingImg = target.closest('[data-remove-pending-img]');
+    if (rmPendingImg) {
+      state.pendingMedia.images.splice(Number(rmPendingImg.getAttribute('data-remove-pending-img')), 1);
+      renderChatRoom();
+      return;
+    }
+
+    var rmPendingVid = target.closest('[data-remove-pending-vid]');
+    if (rmPendingVid) {
+      state.pendingMedia.videos.splice(Number(rmPendingVid.getAttribute('data-remove-pending-vid')), 1);
+      renderChatRoom();
+      return;
+    }
+
+    var useSuggest = target.closest('[data-use-suggest]');
+    if (useSuggest) {
+      sendChatMessage(useSuggest.getAttribute('data-use-suggest'));
+      return;
+    }
+
+    var claimMission = target.closest('[data-claim-mission]');
+    if (claimMission) {
+      var ms = state.missions.find(function (m) { return m.id === claimMission.getAttribute('data-claim-mission'); });
+      if (ms && ms.progress >= ms.target && ms.status !== 'claimed') {
+        ms.status = 'claimed';
+        state.currentUser[ms.rewardType] = (state.currentUser[ms.rewardType] || 0) + ms.rewardAmount;
+        addTransaction(ms.rewardType, 'reward', ms.rewardAmount, 'Hoàn thành nhiệm vụ: ' + ms.title);
+        awardXp(ms.xp || 35);
+        playUiSound('reward');
+        persistAll();
+        toast('Đã nhận thưởng nhiệm vụ!', 'success');
+        renderAll();
+      }
+      return;
+    }
+
+    var pTab = target.closest('[data-profile-tab]');
+    if (pTab) {
+      state.profileTab = pTab.getAttribute('data-profile-tab');
+      if (state.profileTab === 'shop' && state.profileShopSubTab === 'levels') {
+        var curLvProg = getLevelProgress((state.currentUser && state.currentUser.xp) || 0, (state.currentUser && state.currentUser.level) || 1);
+        if (!state.pagination.levels) state.pagination.levels = Math.max(1, Math.ceil(curLvProg.level / 20));
+      }
+      renderTopAndSidebar();
+      renderProfile();
+      updateDocumentTitle();
+      renderBreadcrumb();
+      return;
+    }
+
+    var psTab = target.closest('[data-profile-shop-tab]');
+    if (psTab) {
+      state.profileTab = 'shop';
+      state.profileShopSubTab = psTab.getAttribute('data-profile-shop-tab') || 'shop';
+      if (state.profileShopSubTab === 'levels') {
+        var subLvProg = getLevelProgress((state.currentUser && state.currentUser.xp) || 0, (state.currentUser && state.currentUser.level) || 1);
+        state.pagination.levels = Math.max(1, Math.ceil(subLvProg.level / 20));
+      }
+      renderTopAndSidebar();
+      renderProfile();
+      updateDocumentTitle();
+      renderBreadcrumb();
+      return;
+    }
+
+    if (target.closest('#profile-levels-claim-all-btn')) {
+      claimLevelRewards('all');
+      return;
+    }
+
+    if (target.id === 'ticket-submit-btn') {
+      var subj = document.getElementById('ticket-subject-input').value.trim();
+      var msg = document.getElementById('ticket-msg-input').value.trim();
+      if (!subj || !msg) return;
+      state.tickets.unshift({
+        id: uid('tk'),
+        ownerName: state.currentUser.displayName,
+        subject: subj,
+        message: msg,
+        status: 'open',
+        createdAt: new Date().toISOString().slice(0, 10)
+      });
+      persistAll();
+      toast('Đã gửi yêu cầu hỗ trợ!', 'success');
+      renderProfile();
+      return;
+    }
+
+    var claimLv = target.closest('[data-claim-level]');
+    if (claimLv) {
+      claimLevelRewards(Number(claimLv.getAttribute('data-claim-level')));
+      return;
+    }
+
+    var authTab = target.closest('[data-auth-tab]');
+    if (authTab) {
+      switchAuthTab(authTab.getAttribute('data-auth-tab'));
+      return;
+    }
+
+    var aTab = target.closest('[data-admin-tab]');
+    if (aTab) {
+      state.adminTab = aTab.getAttribute('data-admin-tab');
+      if (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules') {
+        syncAdminDataFromServer();
+      }
+      renderAdmin();
+      return;
+    }
+
+    var saveUserBtn = target.closest('[data-admin-save-user]');
+    if (saveUserBtn) {
+      var uidTarget = saveUserBtn.getAttribute('data-admin-save-user');
+      var uObj = state.users.find(function (u) { return u.uid === uidTarget; });
+      if (!uObj) return;
+      var role = document.querySelector('[data-admin-user-role="' + uidTarget + '"]').value;
+      var tier = document.querySelector('[data-admin-user-tier="' + uidTarget + '"]').value;
+      var lv = clampLevel(document.querySelector('[data-admin-user-level="' + uidTarget + '"]').value);
+      var gems = Math.max(0, Math.floor(Number(document.querySelector('[data-admin-user-gems="' + uidTarget + '"]').value) || 0));
+      var coins = Math.max(0, Math.floor(Number(document.querySelector('[data-admin-user-coins="' + uidTarget + '"]').value) || 0));
+      uObj.staffRole = role;
+      uObj.tier = tier;
+      uObj.level = lv;
+      uObj.xp = getTotalXpForLevel(lv);
+      uObj.gems = gems;
+      uObj.coins = coins;
+      if (isHttpOrigin() && state.authToken) {
+        try {
+          await apiFetch('/api/admin/users/' + encodeURIComponent(uidTarget), {
+            method: 'PATCH',
+            body: JSON.stringify({
+              displayName: uObj.displayName,
+              email: uObj.email,
+              staffRole: role,
+              tier: tier,
+              level: lv,
+              gems: gems,
+              coins: coins
+            })
+          });
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+      if (uObj.uid === state.currentUser.uid) applyServerUser(uObj);
+      persistAll();
+      toast('Đã lưu cập nhật tài khoản ' + uObj.displayName + '.', 'success');
+      renderAll();
+      return;
+    }
+
+    var banBtn = target.closest('[data-admin-ban-user]');
+    if (banBtn) {
+      var bUid = banBtn.getAttribute('data-admin-ban-user');
+      var bu = state.users.find(function (u) { return u.uid === bUid; });
+      if (bu) {
+        var nextBan = !bu.isBanned;
+        var applyBan = async function () {
+          bu.isBanned = nextBan;
+          if (isHttpOrigin() && state.authToken) {
+            try { await apiFetch('/api/admin/users/' + encodeURIComponent(bUid), { method: 'PATCH', body: JSON.stringify({ isBanned: bu.isBanned }) }); } catch (_e) {}
+          }
+          persistAll();
+          toast(nextBan ? 'Đã khóa tài khoản ' + bu.displayName + '.' : 'Đã mở khóa tài khoản ' + bu.displayName + '.', 'success');
+          renderAdmin();
+        };
+        if (nextBan) {
+          openConfirmModal({
+            title: 'Khóa tài khoản?',
+            message: 'Tài khoản "' + bu.displayName + '" sẽ tạm thời bị khóa quyền truy cập.',
+            confirmText: 'Khóa tài khoản',
+            danger: true,
+            onConfirm: applyBan
+          });
+        } else {
+          await applyBan();
+        }
+      }
+      return;
+    }
+
+    var appChar = target.closest('[data-approve-char]');
+    if (appChar) {
+      var ac = getChar(appChar.getAttribute('data-approve-char'));
+      if (ac) { ac.status = 'published'; ac.visibility = 'public'; persistAll(); toast('Đã duyệt nhân vật.', 'success'); renderAdmin(); }
+      return;
+    }
+    var rejChar = target.closest('[data-reject-char]');
+    if (rejChar) {
+      var rc = getChar(rejChar.getAttribute('data-reject-char'));
+      if (rc) { rc.status = 'draft'; persistAll(); toast('Đã từ chối nhân vật.', 'success'); renderAdmin(); }
+      return;
+    }
+    var resRep = target.closest('[data-resolve-report]');
+    if (resRep) {
+      var rp = state.reports.find(function (r) { return r.id === resRep.getAttribute('data-resolve-report'); });
+      if (rp) { rp.status = 'resolved'; persistAll(); renderAdmin(); }
+      return;
+    }
+    var replyTk = target.closest('[data-reply-ticket]');
+    if (replyTk) {
+      var tkId = replyTk.getAttribute('data-reply-ticket');
+      var tkObj = state.tickets.find(function (t) { return t.id === tkId; });
+      var inp = document.querySelector('[data-ticket-reply-input="' + tkId + '"]');
+      if (tkObj && inp && inp.value.trim()) {
+        tkObj.reply = inp.value.trim();
+        tkObj.status = 'resolved';
+        persistAll();
+        toast('Đã phản hồi yêu cầu hỗ trợ.', 'success');
+        renderAdmin();
+      }
+      return;
+    }
+    if (target.id === 'admin-refresh-bots-btn' || target.id === 'admin-refresh-mods-btn') {
+      syncAdminDataFromServer();
+      return;
+    }
+    var togMod = target.closest('[data-toggle-chat-module]');
+    if (togMod) {
+      var modId = togMod.getAttribute('data-toggle-chat-module');
+      var modsList = state.adminChatModules.length ? state.adminChatModules : state.chatModules;
+      var modItem = modsList.find(function (m) { return m.id === modId; });
+      if (modItem && isHttpOrigin() && state.authToken) {
+        try {
+          await apiFetch('/api/admin/chat-modules/' + encodeURIComponent(modId), {
+            method: 'PATCH',
+            body: JSON.stringify({ enabled: !modItem.enabled })
+          });
+          syncAdminDataFromServer();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+      return;
+    }
+    var testBot = target.closest('[data-test-bot]');
+    if (testBot) {
+      try {
+        var bRes = await apiFetch('/api/admin/bots/' + encodeURIComponent(testBot.getAttribute('data-test-bot')) + '/test', { method: 'POST', body: '{}' });
+        toast(bRes.message || 'Kiểm tra Bot thành công!', 'success');
+        syncAdminDataFromServer();
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    var togBot = target.closest('[data-toggle-bot]');
+    if (togBot) {
+      var bot = state.adminBots.find(function (b) { return b.id === togBot.getAttribute('data-toggle-bot'); });
+      if (bot) {
+        try {
+          await apiFetch('/api/admin/bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body: JSON.stringify({ enabled: !bot.enabled }) });
+          syncAdminDataFromServer();
+        } catch (err) { toast(err.message, 'error'); }
+      }
+      return;
+    }
+    if (target.id === 'admin-create-apikey-btn') {
+      try {
+        var kRes = await apiFetch('/api/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Khóa Sublime ' + new Date().toLocaleTimeString('vi-VN'), scope: 'chat' }) });
+        if (kRes.apiKey) {
+          openGenericModal('Khóa API mới (chỉ hiện 1 lần)', '<code class="mono break-all">' + escapeHtml(kRes.apiKey) + '</code>');
+          syncAdminDataFromServer();
+        }
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    var delKey = target.closest('[data-del-apikey]');
+    if (delKey) {
+      try {
+        await apiFetch('/api/admin/api-keys/' + encodeURIComponent(delKey.getAttribute('data-del-apikey')), { method: 'DELETE' });
+        syncAdminDataFromServer();
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    if (target.id === 'admin-add-code-btn') {
+      var cStr = document.getElementById('admin-new-code-str').value.trim().toUpperCase();
+      var cType = document.getElementById('admin-new-code-type').value;
+      var cAmt = Math.max(1, Math.floor(Number(document.getElementById('admin-new-code-amt').value) || 50));
+      if (!cStr) return;
+      state.giftCodes.unshift({ id: uid('gc'), code: cStr, rewardType: cType, amount: cAmt, maxUses: 500, usedCount: 0, active: true, usedBy: [] });
+      persistAll();
+      renderAdmin();
+      return;
+    }
+    var togCode = target.closest('[data-toggle-code]');
+    if (togCode) {
+      var gc = state.giftCodes.find(function (item) { return item.id === togCode.getAttribute('data-toggle-code'); });
+      if (gc) { gc.active = !gc.active; persistAll(); renderAdmin(); }
+      return;
+    }
+    if (target.id === 'admin-add-event-btn') {
+      var evTitle = document.getElementById('admin-ev-title').value.trim();
+      var evSub = document.getElementById('admin-ev-sub').value.trim();
+      var evReward = document.getElementById('admin-ev-reward').value.trim();
+      var evMetric = document.getElementById('admin-ev-metric').value || 'chats';
+      var evTarget = Math.max(1, Math.floor(Number(document.getElementById('admin-ev-target').value) || 3));
+      var evGems = Math.max(0, Math.floor(Number(document.getElementById('admin-ev-gems').value) || 0));
+      var evCoins = Math.max(0, Math.floor(Number(document.getElementById('admin-ev-coins').value) || 0));
+      var evEnds = document.getElementById('admin-ev-ends').value || '2027-01-15';
+      if (!evTitle) { toast('Vui lòng nhập tên sự kiện.', 'error'); return; }
+      state.events.unshift({
+        id: uid('ev'),
+        title: evTitle,
+        subtitle: evSub || 'Sự kiện mới từ Ban Quản trị Sublime',
+        detail: evSub || evTitle,
+        bannerUrl: ASSETS.heroEvent,
+        rewardText: evReward || ('+' + evGems + ' KC · +' + evCoins + ' Xu'),
+        rewardGems: evGems,
+        rewardCoins: evCoins,
+        rewardXp: 50,
+        metricType: evMetric,
+        targetCount: evTarget,
+        endsAt: evEnds,
+        actionNav: evMetric === 'html_chars' ? 'create' : 'explore'
+      });
+      persistAll();
+      toast('Đã đăng sự kiện mới lên Trang chủ!', 'success');
+      renderAdmin();
+      return;
+    }
+    if (target.id === 'admin-reset-events-btn') {
+      state.events = SEED_EVENTS.map(function (ev) { return Object.assign({}, ev); });
+      state.hiddenEvents = [];
+      persistAll();
+      toast('Đã khôi phục sự kiện mặc định.', 'success');
+      renderAdmin();
+      return;
+    }
+    var delEvBtn = target.closest('[data-del-event]');
+    if (delEvBtn) {
+      var delEvId = delEvBtn.getAttribute('data-del-event');
+      openConfirmModal({
+        title: 'Xóa sự kiện?',
+        message: 'Sự kiện này sẽ bị xóa khỏi Trang chủ.',
+        confirmText: 'Xóa sự kiện',
+        danger: true,
+        onConfirm: function () {
+          state.events = (state.events || []).filter(function (ev) { return ev.id !== delEvId; });
+          persistAll();
+          toast('Đã xóa sự kiện.', 'success');
+          renderAll();
+        }
+      });
+      return;
+    }
+
+    // --- Universal Confirmed Delete Handlers ---
+    var delCharBtn = target.closest('[data-del-char]');
+    if (delCharBtn) {
+      var dCharId = delCharBtn.getAttribute('data-del-char');
+      var dChar = getChar(dCharId);
+      if (!dChar) return;
+      openConfirmModal({
+        title: 'Xóa nhân vật?',
+        message: 'Bạn có chắc muốn xóa nhân vật "' + dChar.name + '"? Hành động này không thể hoàn tác.',
+        confirmText: 'Xóa vĩnh viễn',
+        danger: true,
+        onConfirm: function () {
+          deleteCharacterById(dChar.id);
+        }
+      });
+      return;
+    }
+
+    var delSavedBtn = target.closest('[data-del-saved]');
+    if (delSavedBtn) {
+      var sId = delSavedBtn.getAttribute('data-del-saved');
+      state.saves = state.saves.filter(function (id) { return id !== sId; });
+      persistAll();
+      toast('Đã xóa khỏi danh sách đã lưu.', 'success');
+      renderProfile();
+      return;
+    }
+
+    var delForumBtn = target.closest('[data-del-forum]');
+    if (delForumBtn) {
+      var fId = delForumBtn.getAttribute('data-del-forum');
+      var fPost = state.forumPosts.find(function (p) { return p.id === fId; });
+      if (!fPost) return;
+      openConfirmModal({
+        title: 'Xóa bài viết?',
+        message: 'Xóa bài viết "' + fPost.title + '" khỏi diễn đàn?',
+        confirmText: 'Xóa bài viết',
+        danger: true,
+        onConfirm: function () {
+          state.forumPosts = state.forumPosts.filter(function (p) { return p.id !== fId; });
+          persistAll();
+          toast('Đã xóa bài viết.', 'success');
+          renderExplore();
+        }
+      });
+      return;
+    }
+
+    var delCoupleBtn = target.closest('[data-del-couple]');
+    if (delCoupleBtn) {
+      var cpId = delCoupleBtn.getAttribute('data-del-couple');
+      openConfirmModal({
+        title: 'Xóa cặp đôi?',
+        message: 'Bạn có chắc muốn xóa cặp đôi này?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.couples = state.couples.filter(function (cp) { return cp.id !== cpId; });
+          persistAll();
+          toast('Đã xóa cặp đôi.', 'success');
+          renderExplore();
+        }
+      });
+      return;
+    }
+
+    var delCommentBtn = target.closest('[data-del-comment]');
+    if (delCommentBtn) {
+      var cmChar = getChar(state.activeCharId);
+      var cmIdx = Number(delCommentBtn.getAttribute('data-del-comment'));
+      if (cmChar && Array.isArray(cmChar.comments) && cmIdx >= 0 && cmIdx < cmChar.comments.length) {
+        openConfirmModal({
+          title: 'Xóa bình luận?',
+          message: 'Bạn có chắc muốn xóa bình luận này?',
+          confirmText: 'Xóa',
+          danger: true,
+          onConfirm: function () {
+            cmChar.comments.splice(cmIdx, 1);
+            persistAll();
+            toast('Đã xóa bình luận.', 'success');
+            renderCharacterDetail();
+          }
+        });
+      }
+      return;
+    }
+
+    var delBotChatBtn = target.closest('[data-del-bot-chat]');
+    if (delBotChatBtn) {
+      var bcId = delBotChatBtn.getAttribute('data-del-bot-chat');
+      var bcChar = getChar(bcId);
+      openConfirmModal({
+        title: 'Xóa cuộc trò chuyện AI?',
+        message: 'Xóa toàn bộ lịch sử trò chuyện với "' + (bcChar ? bcChar.name : 'nhân vật này') + '"?',
+        confirmText: 'Xóa lịch sử',
+        danger: true,
+        onConfirm: function () {
+          delete state.chats[bcId];
+          persistAll();
+          toast('Đã xóa lịch sử trò chuyện AI.', 'success');
+          renderAll();
+        }
+      });
+      return;
+    }
+
+    var delChatMsgBtn = target.closest('[data-del-chat-msg]');
+    if (delChatMsgBtn) {
+      var chChar = getChar(state.activeCharId);
+      var chIdx = Number(delChatMsgBtn.getAttribute('data-del-chat-msg'));
+      if (chChar && Array.isArray(state.chats[chChar.id]) && chIdx >= 0 && chIdx < state.chats[chChar.id].length) {
+        state.chats[chChar.id].splice(chIdx, 1);
+        persistAll();
+        toast('Đã xóa tin nhắn.', 'success');
+        renderChatRoom();
+      }
+      return;
+    }
+
+    var delDmBtn = target.closest('[data-del-dm]') || (target.id === 'dm-delete-btn' ? target : null);
+    if (delDmBtn) {
+      var dmDelId = delDmBtn.getAttribute('data-del-dm') || state.activeDmId;
+      var dmDelObj = state.dms.find(function (d) { return d.id === dmDelId; });
+      if (!dmDelObj) return;
+      openConfirmModal({
+        title: 'Xóa cuộc trò chuyện?',
+        message: 'Xóa toàn bộ tin nhắn với "' + dmDelObj.peerName + '"?',
+        confirmText: 'Xóa hội thoại',
+        danger: true,
+        onConfirm: function () {
+          state.dms = state.dms.filter(function (d) { return d.id !== dmDelId; });
+          if (state.activeDmId === dmDelId) {
+            state.activeDmId = state.dms[0] ? state.dms[0].id : null;
+            state.mobileThreadOpen = false;
+          }
+          persistAll();
+          toast('Đã xóa cuộc trò chuyện.', 'success');
+          renderAll();
+        }
+      });
+      return;
+    }
+
+    var delDmMsgBtn = target.closest('[data-del-dm-msg]');
+    if (delDmMsgBtn) {
+      var curDm = state.dms.find(function (d) { return d.id === state.activeDmId; });
+      var dmMsgIdx = Number(delDmMsgBtn.getAttribute('data-del-dm-msg'));
+      if (curDm && Array.isArray(curDm.messages) && dmMsgIdx >= 0 && dmMsgIdx < curDm.messages.length) {
+        curDm.messages.splice(dmMsgIdx, 1);
+        persistAll();
+        toast('Đã xóa tin nhắn.', 'success');
+        renderMessages();
+      }
+      return;
+    }
+
+    var delGrpBtn = target.closest('[data-del-group]') || (target.id === 'group-delete-btn' ? target : null);
+    if (delGrpBtn) {
+      var grpDelId = delGrpBtn.getAttribute('data-del-group') || state.activeGroupId;
+      var grpDelObj = state.groups.find(function (g) { return g.id === grpDelId; });
+      if (!grpDelObj) return;
+      openConfirmModal({
+        title: 'Xóa nhóm chat?',
+        message: 'Xóa nhóm "' + grpDelObj.name + '" cùng toàn bộ tin nhắn?',
+        confirmText: 'Xóa nhóm',
+        danger: true,
+        onConfirm: function () {
+          state.groups = state.groups.filter(function (g) { return g.id !== grpDelId; });
+          if (state.activeGroupId === grpDelId) {
+            state.activeGroupId = state.groups[0] ? state.groups[0].id : null;
+            state.mobileThreadOpen = false;
+          }
+          persistAll();
+          toast('Đã xóa nhóm chat.', 'success');
+          renderMessages();
+        }
+      });
+      return;
+    }
+
+    var delGrpMsgBtn = target.closest('[data-del-group-msg]');
+    if (delGrpMsgBtn) {
+      var curGrp = state.groups.find(function (g) { return g.id === state.activeGroupId; });
+      var gMsgIdx = Number(delGrpMsgBtn.getAttribute('data-del-group-msg'));
+      if (curGrp && Array.isArray(curGrp.messages) && gMsgIdx >= 0 && gMsgIdx < curGrp.messages.length) {
+        curGrp.messages.splice(gMsgIdx, 1);
+        persistAll();
+        toast('Đã xóa tin nhắn.', 'success');
+        renderMessages();
+      }
+      return;
+    }
+
+    var delNotifBtn = target.closest('[data-del-notif]');
+    if (delNotifBtn) {
+      var nfId = delNotifBtn.getAttribute('data-del-notif');
+      state.notifications = state.notifications.filter(function (n) { return n.id !== nfId; });
+      persistAll();
+      toast('Đã xóa thông báo.', 'success');
+      renderAll();
+      return;
+    }
+
+    if (target.id === 'clear-all-notifs-btn') {
+      openConfirmModal({
+        title: 'Xóa tất cả thông báo?',
+        message: 'Toàn bộ thông báo hiện có sẽ bị xóa sạch.',
+        confirmText: 'Xóa tất cả',
+        danger: true,
+        onConfirm: function () {
+          state.notifications = [];
+          persistAll();
+          toast('Đã xóa tất cả thông báo.', 'success');
+          renderAll();
+        }
+      });
+      return;
+    }
+
+    var delTxBtn = target.closest('[data-del-tx]');
+    if (delTxBtn) {
+      var txIdxDel = Number(delTxBtn.getAttribute('data-del-tx'));
+      if (txIdxDel >= 0 && txIdxDel < state.transactions.length) {
+        state.transactions.splice(txIdxDel, 1);
+        persistAll();
+        toast('Đã xóa giao dịch.', 'success');
+        renderProfile();
+      }
+      return;
+    }
+
+    if (target.id === 'clear-all-tx-btn') {
+      openConfirmModal({
+        title: 'Xóa toàn bộ lịch sử giao dịch?',
+        message: 'Hành động này không thể hoàn tác.',
+        confirmText: 'Xóa tất cả',
+        danger: true,
+        onConfirm: function () {
+          state.transactions = [];
+          persistAll();
+          toast('Đã xóa lịch sử giao dịch.', 'success');
+          renderProfile();
+        }
+      });
+      return;
+    }
+
+    var delTicketBtn = target.closest('[data-del-ticket]');
+    if (delTicketBtn) {
+      var tDelId = delTicketBtn.getAttribute('data-del-ticket');
+      openConfirmModal({
+        title: 'Xóa yêu cầu hỗ trợ?',
+        message: 'Bạn có chắc muốn xóa yêu cầu hỗ trợ này?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.tickets = state.tickets.filter(function (t) { return t.id !== tDelId; });
+          persistAll();
+          toast('Đã xóa yêu cầu hỗ trợ.', 'success');
+          renderAll();
+        }
+      });
+      return;
+    }
+
+    var delReportBtn = target.closest('[data-del-report]');
+    if (delReportBtn) {
+      var rDelId = delReportBtn.getAttribute('data-del-report');
+      openConfirmModal({
+        title: 'Xóa báo cáo?',
+        message: 'Bạn có chắc muốn xóa báo cáo vi phạm này?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.reports = state.reports.filter(function (r) { return r.id !== rDelId; });
+          persistAll();
+          toast('Đã xóa báo cáo.', 'success');
+          renderAdmin();
+        }
+      });
+      return;
+    }
+
+    var delCodeBtn = target.closest('[data-del-code]');
+    if (delCodeBtn) {
+      var gcDelId = delCodeBtn.getAttribute('data-del-code');
+      openConfirmModal({
+        title: 'Xóa mã quà tặng?',
+        message: 'Mã quà tặng này sẽ bị xóa khỏi danh sách.',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.giftCodes = state.giftCodes.filter(function (g) { return g.id !== gcDelId; });
+          persistAll();
+          toast('Đã xóa mã quà tặng.', 'success');
+          renderAdmin();
+        }
+      });
+      return;
+    }
+
+    var adminDelUserBtn = target.closest('[data-admin-del-user]');
+    if (adminDelUserBtn) {
+      var duId = adminDelUserBtn.getAttribute('data-admin-del-user');
+      var du = state.users.find(function (u) { return u.uid === duId; });
+      if (!du || du.uid === state.currentUser.uid || du.staffRole === 'owner') return;
+      openConfirmModal({
+        title: 'Xóa tài khoản?',
+        message: 'Xóa tài khoản "' + du.displayName + '" khỏi danh sách quản trị?',
+        confirmText: 'Xóa tài khoản',
+        danger: true,
+        onConfirm: function () {
+          state.users = state.users.filter(function (u) { return u.uid !== duId; });
+          persistAll();
+          toast('Đã xóa tài khoản ' + du.displayName + '.', 'success');
+          renderAdmin();
+        }
+      });
+      return;
+    }
+
+    // --- Mobile Menu, Shop & Mission Delete Handlers ---
+    if (target.closest('#mobile-menu-btn')) {
+      openModal('mobile-menu-modal');
+      return;
+    }
+    var mNavBtn = target.closest('[data-mobile-nav]');
+    if (mNavBtn) {
+      closeModal('mobile-menu-modal');
+      navigate(mNavBtn.getAttribute('data-mobile-nav'));
+      return;
+    }
+    if (target.closest('#mobile-menu-levels-btn')) {
+      closeModal('mobile-menu-modal');
+      openLevelsModal();
+      return;
+    }
+    var sTabBtn = target.closest('[data-shop-tab]');
+    if (sTabBtn) {
+      state.shopTab = sTabBtn.getAttribute('data-shop-tab');
+      renderShop();
+      return;
+    }
+    var buyShopBtn = target.closest('[data-buy-shop]');
+    if (buyShopBtn) {
+      var shopItem = SHOP_CATALOG.find(function (it) { return it.id === buyShopBtn.getAttribute('data-buy-shop'); });
+      if (!shopItem) return;
+      var curBal = Number(state.currentUser[shopItem.priceCurrency] || 0);
+      var unitName = shopItem.priceCurrency === 'gems' ? 'Kim cương' : 'Xu';
+      if (curBal < shopItem.price) {
+        toast('Không đủ ' + unitName + ' (cần ' + formatNumber(shopItem.price) + ' ' + unitName + ').', 'error');
+        return;
+      }
+      state.currentUser[shopItem.priceCurrency] = curBal - shopItem.price;
+      addTransaction(shopItem.priceCurrency, 'spend', -shopItem.price, 'Cửa hàng: ' + shopItem.name);
+      if (shopItem.category === 'exchange' && shopItem.grantCurrency) {
+        state.currentUser[shopItem.grantCurrency] = Number(state.currentUser[shopItem.grantCurrency] || 0) + shopItem.grantAmount;
+        addTransaction(shopItem.grantCurrency, 'reward', shopItem.grantAmount, 'Quy đổi tại Cửa hàng: ' + shopItem.name);
+      } else {
+        if (shopItem.grantTier) state.currentUser.tier = shopItem.grantTier;
+        if (shopItem.badge) {
+          if (!Array.isArray(state.currentUser.badges)) state.currentUser.badges = ['Thành viên mới'];
+          if (state.currentUser.badges.indexOf(shopItem.badge) === -1) state.currentUser.badges.push(shopItem.badge);
+        }
+        var existingInv = state.inventory.find(function (x) { return x.itemId === shopItem.id; });
+        if (existingInv) {
+          existingInv.qty = (existingInv.qty || 1) + 1;
+        } else {
+          state.inventory.unshift({
+            id: uid('inv'),
+            itemId: shopItem.id,
+            name: shopItem.name,
+            desc: shopItem.desc,
+            qty: 1,
+            acquiredAt: new Date().toISOString().slice(0, 10)
+          });
+        }
+      }
+      awardXp(15);
+      playUiSound('reward');
+      persistAll();
+      toast('Đã hoàn tất: ' + shopItem.name + '!', 'success');
+      renderAll();
+      return;
+    }
+    var selPersonaBtn = target.closest('[data-select-persona]');
+    if (selPersonaBtn) {
+      state.activePersonaId = selPersonaBtn.getAttribute('data-select-persona') || '';
+      persistAll();
+      renderChatRoom();
+      openPersonasModal();
+      return;
+    }
+    var delPersonaBtn = target.closest('[data-del-persona]');
+    if (delPersonaBtn) {
+      var prsId = delPersonaBtn.getAttribute('data-del-persona');
+      openConfirmModal({
+        title: 'Xóa hồ sơ nhập vai?',
+        message: 'Bạn có chắc muốn xóa hồ sơ này?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.personas = (state.personas || []).filter(function (p) { return p.id !== prsId; });
+          if (state.activePersonaId === prsId) state.activePersonaId = '';
+          persistAll();
+          toast('Đã xóa hồ sơ nhập vai.', 'success');
+          renderChatRoom();
+          openPersonasModal();
+        }
+      });
+      return;
+    }
+    var delDiaryBtn = target.closest('[data-del-diary]');
+    if (delDiaryBtn) {
+      var dyId = delDiaryBtn.getAttribute('data-del-diary');
+      var dyChar = getChar(state.activeCharId) || state.characters[0];
+      if (dyChar && Array.isArray(state.diaries[dyChar.id])) {
+        state.diaries[dyChar.id] = state.diaries[dyChar.id].filter(function (d) { return d.id !== dyId; });
+        persistAll();
+        toast('Đã xóa ghi chú nhật ký.', 'success');
+        openCharacterDiary();
+      }
+      return;
+    }
+    var useInvBtn = target.closest('[data-use-inv]');
+    if (useInvBtn) {
+      var useInvId = useInvBtn.getAttribute('data-use-inv');
+      var invObj = (state.inventory || []).find(function (x) { return x.id === useInvId; });
+      if (!invObj) return;
+      var consumeOne = function () {
+        invObj.qty = (invObj.qty || 1) - 1;
+        if (invObj.qty <= 0) state.inventory = state.inventory.filter(function (x) { return x.id !== invObj.id; });
+      };
+      if (invObj.itemId === 'it-xp-boost') {
+        consumeOne();
+        state.xpBoostCharges = (state.xpBoostCharges || 0) + 10;
+        persistAll();
+        playUiSound('reward');
+        toast('Đã kích hoạt Vé tăng tốc ×2 XP cho 10 lượt nhận XP tiếp theo!', 'success');
+        renderAll();
+      } else if (invObj.itemId === 'it-gift-box') {
+        consumeOne();
+        var winGems = Math.random() < 0.45 ? (15 + Math.floor(Math.random() * 25)) : 0;
+        var winCoins = winGems ? 80 : (120 + Math.floor(Math.random() * 140));
+        if (winGems) {
+          state.currentUser.gems = (state.currentUser.gems || 0) + winGems;
+          addTransaction('gems', 'reward', winGems, 'Mở Hộp quà Bí ẩn');
+        }
+        state.currentUser.coins = (state.currentUser.coins || 0) + winCoins;
+        addTransaction('coins', 'reward', winCoins, 'Mở Hộp quà Bí ẩn');
+        awardXp(20);
+        persistAll();
+        playUiSound('reward');
+        toast('Mở Hộp quà Bí ẩn nhận ' + (winGems ? '+' + winGems + ' KC và ' : '') + '+' + winCoins + ' Xu!', 'success');
+        renderAll();
+      } else if (invObj.itemId === 'it-coffee' || invObj.itemId === 'it-rose') {
+        var affAdd = invObj.itemId === 'it-rose' ? 35 : 20;
+        var targetChars = state.characters.slice(0, 8);
+        openGenericModal(
+          'Chọn nhân vật để tặng ' + invObj.name,
+          '<div class="stack-sm">' +
+          targetChars.map(function (ch) {
+            return '<div class="card-soft row-between"><strong>' + escapeHtml(ch.name) + '</strong>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-apply-gift-inv="' + escapeHtml(invObj.id) + '" data-gift-char="' + escapeHtml(ch.id) + '">Tặng (+' + affAdd + ')</button></div>';
+          }).join('') +
+          '</div>'
+        );
+      } else {
+        if (!Array.isArray(state.currentUser.badges)) state.currentUser.badges = ['Thành viên mới'];
+        var badgeLabel = invObj.name.replace('Khung hồ sơ ', 'Khung ');
+        if (state.currentUser.badges.indexOf(badgeLabel) === -1) state.currentUser.badges.push(badgeLabel);
+        persistAll();
+        toast('Đã gắn "' + badgeLabel + '" lên hồ sơ cá nhân!', 'success');
+        renderProfile();
+      }
+      return;
+    }
+    var applyGiftBtn = target.closest('[data-apply-gift-inv]');
+    if (applyGiftBtn) {
+      var gInvId = applyGiftBtn.getAttribute('data-apply-gift-inv');
+      var gCharId = applyGiftBtn.getAttribute('data-gift-char');
+      var gInv = (state.inventory || []).find(function (x) { return x.id === gInvId; });
+      var gChar = getChar(gCharId);
+      if (gInv && gChar) {
+        var gDelta = gInv.itemId === 'it-rose' ? 35 : 20;
+        bumpAffection(gChar.id, gDelta);
+        gInv.qty = (gInv.qty || 1) - 1;
+        if (gInv.qty <= 0) state.inventory = state.inventory.filter(function (x) { return x.id !== gInv.id; });
+        persistAll();
+        closeModal('generic-modal');
+        playUiSound('reward');
+        toast('Đã tặng ' + gInv.name + ' cho ' + gChar.name + ' (+' + gDelta + ' thiện cảm)!', 'success');
+        renderShop();
+      }
+      return;
+    }
+    var delInvBtn = target.closest('[data-del-inv]');
+    if (delInvBtn) {
+      var invId = delInvBtn.getAttribute('data-del-inv');
+      openConfirmModal({
+        title: 'Xóa vật phẩm?',
+        message: 'Xóa vật phẩm này khỏi túi đồ của bạn?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.inventory = state.inventory.filter(function (x) { return x.id !== invId; });
+          persistAll();
+          toast('Đã xóa vật phẩm khỏi túi đồ.', 'success');
+          renderShop();
+        }
+      });
+      return;
+    }
+    var delMissionBtn = target.closest('[data-del-mission]');
+    if (delMissionBtn) {
+      var msId = delMissionBtn.getAttribute('data-del-mission');
+      openConfirmModal({
+        title: 'Xóa nhiệm vụ?',
+        message: 'Xóa nhiệm vụ này khỏi danh sách?',
+        confirmText: 'Xóa',
+        danger: true,
+        onConfirm: function () {
+          state.missions = state.missions.filter(function (m) { return m.id !== msId; });
+          persistAll();
+          toast('Đã xóa nhiệm vụ.', 'success');
+          renderMissions();
+        }
+      });
+      return;
+    }
+    if (target.closest('#reset-missions-btn')) {
+      state.missions = SEED_MISSIONS.map(function (m) { return Object.assign({}, m); });
+      persistAll();
+      toast('Đã khôi phục nhiệm vụ mặc định.', 'success');
+      renderMissions();
+      return;
+    }
+    if (target.closest('#mobile-sound-toggle-btn')) {
+      state.soundMuted = !state.soundMuted;
+      persistAll();
+      renderTopAndSidebar();
+      toast(state.soundMuted ? 'Đã tắt âm thanh giao diện.' : 'Đã bật âm thanh giao diện.', 'success');
+      return;
+    }
+    if (target.closest('#chat-tools-open-btn')) {
+      openChatToolsDrawer();
+      return;
+    }
+    if (target.closest('#chat-tools-close-btn') || target.id === 'chat-tools-drawer') {
+      closeChatToolsDrawer();
+      return;
+    }
+    if (target.closest('.drawer-action')) {
+      closeChatToolsDrawer();
+    }
+    var detailTabBtn = target.closest('[data-detail-tab]');
+    if (detailTabBtn) {
+      state.detailTab = detailTabBtn.getAttribute('data-detail-tab');
+      renderCharacterDetail();
+      return;
+    }
+  });
+
+  // --- Chat Auto-Resize ---
+  var chatAutoInput = document.getElementById('chat-message-input');
+  if (chatAutoInput) {
+    chatAutoInput.addEventListener('input', function () {
+      chatAutoInput.style.height = 'auto';
+      chatAutoInput.style.height = Math.min(132, chatAutoInput.scrollHeight) + 'px';
+    });
+  }
+
+  // --- Boot & Hash History Listener ---
+  window.addEventListener('hashchange', function () {
+    var route = parseRouteHash();
+    navigate(route.view, route.param, { skipHash: true });
+  });
+  document.querySelectorAll('img[data-asset]').forEach(function (img) {
+    var key = img.getAttribute('data-asset');
+    if (key && ASSETS[key]) img.src = ASSETS[key];
+  });
+  bindStaticEvents();
+  var initialRoute = parseRouteHash();
+  navigate(initialRoute.view, initialRoute.param, { replaceHash: true, preserveScroll: true });
+  syncServerSession();
+})();

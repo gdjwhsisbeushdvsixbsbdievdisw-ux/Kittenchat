@@ -1,0 +1,19 @@
+{
+  "host": "0.0.0.0",
+  "port": 5353,
+  "ttl": 60,
+  "upstream": [
+    { "host": "1.1.1.1", "port": 53 },
+    { "host": "8.8.8.8", "port": 53 }
+  ],
+  "records": {
+    "sublime.local": "127.0.0.1",
+    "test.local": "127.0.0.1"
+  },
+  "blocklist": [
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "ads.example.com"
+  ]
+}

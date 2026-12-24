@@ -1,0 +1,21 @@
+{
+  "name": "Sublime — Nền tảng Nhân vật AI & Cộng đồng Sáng tạo",
+  "short_name": "Sublime",
+  "description": "Nền tảng trò chuyện nhân vật AI, sáng tạo nhân vật HTML và cộng đồng hiện đại với giao diện xanh dương và trắng tối giản.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "categories": ["entertainment", "social", "productivity"],
+  "icons": [
+    {
+      "src": "./favicon.ico",
+      "sizes": "736x736",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

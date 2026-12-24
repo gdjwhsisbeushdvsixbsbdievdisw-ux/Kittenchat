@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Sublime — Nền tảng Nhân vật AI &amp; Cộng đồng Sáng tạo</title>
+    <meta
+      name="description"
+      content="Nền tảng trò chuyện nhân vật AI, sáng tạo nhân vật HTML và cộng đồng hiện đại với giao diện xanh dương và trắng tối giản."
+    />
+    <meta
+      name="keywords"
+      content="Sublime, nhân vật AI, trò chuyện AI, roleplay AI, sáng tạo HTML, cộng đồng sáng tạo"
+    />
+    <meta name="author" content="Sublime" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Sublime" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:site_name" content="Sublime" />
+    <meta property="og:title" content="Sublime — Nền tảng Nhân vật AI &amp; Cộng đồng Sáng tạo" />
+    <meta
+      property="og:description"
+      content="Nền tảng trò chuyện nhân vật AI, sáng tạo nhân vật HTML và cộng đồng hiện đại với giao diện xanh dương và trắng tối giản."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sublime — Nền tảng Nhân vật AI &amp; Cộng đồng Sáng tạo" />
+    <meta
+      name="twitter:description"
+      content="Nền tảng trò chuyện nhân vật AI, sáng tạo nhân vật HTML và cộng đồng hiện đại với giao diện xanh dương và trắng tối giản."
+    />
+
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='36' font-weight='800' fill='%23ffffff'%3ES%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="alternate icon" href="./favicon.ico" />
+    <link rel="apple-touch-icon" href="./favicon.ico" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    />
+
+    <link rel="stylesheet" href="./styles.css" />
+    <!--SUBLIME_RUNTIME-->
+
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sublime_theme');
+          var isDark = saved === 'dark';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app-shell" class="app-shell">
+      <!-- Thanh điều hướng bên (Desktop) -->
+      <aside class="sidebar" aria-label="Điều hướng chính">
+        <div>
+          <button type="button" class="brand" data-nav="home">
+            <span class="brand-mark">S</span>
+            <span>Sublime</span>
+          </button>
+
+          <nav class="sidebar-nav">
+            <button type="button" class="nav-item is-active" data-nav="home">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+                <span>Trang chủ</span>
+              </span>
+            </button>
+            <button type="button" class="nav-item" data-nav="explore">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="10 14 15.5 8.5 14 14 8.5 15.5 10 14"/></svg>
+                <span>Khám phá</span>
+              </span>
+            </button>
+            <button type="button" class="nav-item" data-nav="create">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Tạo nhân vật</span>
+              </span>
+            </button>
+            <button type="button" class="nav-item" data-nav="messages">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8l-4 4V6a1 1 0 0 1 1-1z"/></svg>
+                <span>Tin nhắn</span>
+              </span>
+              <span id="sidebar-unread-count" class="nav-count hidden">0</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="shop">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l1 12H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+                <span>Cửa hàng &amp; Quà</span>
+              </span>
+            </button>
+            <button type="button" class="nav-item" data-nav="profile">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+                <span>Hồ sơ</span>
+              </span>
+            </button>
+            <button type="button" id="sidebar-admin-btn" class="nav-item hidden" data-nav="admin">
+              <span class="nav-item-main">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/></svg>
+                <span>Quản trị</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-foot">
+          <button type="button" id="topbar-wallet-btn" class="sidebar-wallet tabular" title="Ví &amp; Lộ trình Cấp độ 1–100">
+            <span id="topbar-level-text">Lv.1</span>
+            <span class="wallet-sep" aria-hidden="true">·</span>
+            <span id="topbar-gems-text">0 Kim cương</span>
+            <span class="wallet-sep" aria-hidden="true">·</span>
+            <span id="topbar-coins-text">0 Xu</span>
+          </button>
+          <div id="sidebar-user-box" class="sidebar-user-card" data-nav="profile" role="button" tabindex="0">
+            <div id="sidebar-user-avatar" class="avatar-sm">K</div>
+            <div class="sidebar-user-meta">
+              <div id="sidebar-user-name" class="sidebar-user-name truncate">Khách Sublime</div>
+              <div id="sidebar-user-sub" class="sidebar-user-sub truncate">Cấp 1 · Khách</div>
+            </div>
+          </div>
+          <div class="sidebar-util-row">
+            <button type="button" id="sidebar-auth-btn" class="btn btn-primary btn-sm flex-fill">Đăng nhập</button>
+            <button type="button" id="sound-toggle-btn" class="icon-btn" title="Bật / tắt âm thanh" aria-label="Âm thanh giao diện">
+              <svg id="sound-icon-on" class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <svg id="sound-icon-off" class="ui-icon hidden" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M22 9l-6 6M16 9l6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Không gian làm việc chính -->
+      <div class="workspace">
+        <header class="topbar">
+          <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only-btn" title="Mở menu trang" aria-label="Mở menu trang">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <button type="button" class="brand brand--mobile" data-nav="home">
+            <span class="brand-mark">S</span>
+            <span class="brand-text">Sublime</span>
+          </button>
+
+          <form id="global-search-form" class="topbar-search" role="search">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input
+              id="global-search-input"
+              type="search"
+              placeholder="Tìm nhân vật, tác giả..."
+              aria-label="Tìm kiếm nhân vật"
+            />
+          </form>
+
+          <div class="topbar-actions">
+            <button type="button" id="topbar-notif-btn" class="icon-btn" title="Thông báo" aria-label="Thông báo">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+              <span id="topbar-notif-count" class="notif-badge tabular hidden">0</span>
+            </button>
+            <button type="button" id="theme-toggle-btn" class="icon-btn" title="Đổi sáng / tối" aria-label="Đổi sáng tối">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            </button>
+            <button type="button" id="topbar-auth-trigger" class="btn btn-primary btn-sm">Đăng nhập</button>
+            <button type="button" id="topbar-avatar-btn" class="avatar-btn hidden" data-nav="profile" title="Hồ sơ cá nhân" aria-label="Hồ sơ cá nhân">
+              <span id="topbar-avatar-initial">S</span>
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" class="main-content" tabindex="-1">
+          <nav id="page-breadcrumb" class="breadcrumb hidden" aria-label="Đường dẫn trang"></nav>
+          <!-- 1. VIEW: TRANG CHỦ -->
+          <section id="view-home" class="view-section">
+            <div class="hero-spotlight">
+              <div class="hero-spotlight-copy">
+                <h1 class="hero-title">Gặp gỡ &amp; trò chuyện với nhân vật AI</h1>
+                <p class="hero-desc">
+                  Khám phá nhân vật sống động, sáng tạo thẻ HTML riêng và lưu dấu từng cuộc trò chuyện.
+                </p>
+                <div class="row">
+                  <button type="button" class="btn btn-primary" data-nav="create">Tạo nhân vật</button>
+                  <button type="button" class="btn hero-secondary-btn" data-nav="explore">Khám phá</button>
+                </div>
+                <div class="hero-inline-meta tabular">
+                  <span id="home-metric-chars">0</span> nhân vật
+                  <span aria-hidden="true">·</span>
+                  <span id="home-metric-creators">0</span> tác giả
+                  <span aria-hidden="true">·</span>
+                  Cấp 1–100
+                  <span aria-hidden="true">·</span>
+                  <span id="home-metric-modules">1 mô-đun</span>
+                </div>
+              </div>
+              <div class="hero-spotlight-media">
+                <img id="hero-banner-img" data-asset="heroEvent" data-fallback="S" alt="Không gian sáng tạo Sublime" referrerpolicy="no-referrer" />
+              </div>
+            </div>
+
+            <div id="home-recent-section" class="home-strip-section hidden">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title-lg">Tiếp tục trò chuyện</h2>
+                  <p class="page-sub">Quay lại ngay các phòng chat AI gần nhất</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-nav="messages">Tất cả tin nhắn</button>
+              </div>
+              <div id="home-recent-chats" class="recent-chats-scroll"></div>
+            </div>
+
+            <div id="home-checkin-section" class="home-strip-section">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title-lg">Điểm danh 7 ngày</h2>
+                  <p id="home-checkin-sub" class="page-sub">Nhận Xu, Kim cương và XP mỗi ngày</p>
+                </div>
+                <div class="row">
+                  <button type="button" id="home-checkin-claim-btn" class="btn btn-primary btn-sm">Điểm danh hôm nay</button>
+                  <div class="menu-anchor">
+                    <button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="home-checkin-menu" aria-label="Tùy chọn điểm danh" aria-expanded="false" aria-controls="home-checkin-menu">⋯</button>
+                    <div id="home-checkin-menu" class="popover-panel hidden" role="menu">
+                      <button type="button" id="home-checkin-reset-btn" class="popover-item popover-item--danger" role="menuitem">Đặt lại chuỗi 7 ngày</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="home-checkin-strip" class="checkin-strip"></div>
+            </div>
+
+            <div id="home-events-section" class="home-strip-section">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title-lg">Sự kiện cộng đồng</h2>
+                  <p id="home-events-sub" class="page-sub">Hoạt động đang diễn ra &amp; quà giới hạn</p>
+                </div>
+                <div class="row">
+                  <button type="button" id="home-restore-events-btn" class="btn btn-ghost btn-sm hidden">Hiện lại tất cả</button>
+                  <button type="button" id="home-manage-events-btn" class="btn btn-ghost btn-sm hidden">Quản lý sự kiện</button>
+                </div>
+              </div>
+              <div id="home-events-grid" class="home-events-scroll"></div>
+            </div>
+
+            <div class="section-head">
+              <div>
+                <h2 class="page-title">Nhân vật nổi bật</h2>
+                <p id="home-chars-sub" class="page-sub">Đang tải danh sách nhân vật...</p>
+              </div>
+              <div class="row">
+                <button type="button" id="home-nsfw-toggle" class="btn btn-ghost btn-sm">18+: Ẩn</button>
+                <button type="button" class="btn btn-sm" data-nav="explore">Xem tất cả</button>
+              </div>
+            </div>
+            <div id="home-featured-grid" class="grid-chars"></div>
+
+            <div class="home-creators-section section-head--spaced">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title-lg">Tác giả tiêu biểu</h2>
+                  <p class="page-sub">Người sáng tạo nổi bật</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="home-see-creators-btn">Tất cả</button>
+              </div>
+              <div id="home-creators-grid" class="creator-list-card"></div>
+            </div>
+
+            <div id="home-announcement-bar" class="announcement-bar announcement-bar--quiet">
+              <div class="announcement-copy">
+                <strong>Lộ trình Cấp độ 1–100</strong>
+                <span class="page-sub">Trò chuyện &amp; hoàn thành nhiệm vụ để mở khóa thưởng Kim cương và Xu.</span>
+              </div>
+              <div class="row">
+                <button type="button" id="home-open-levels-btn" class="btn btn-sm">Xem thưởng</button>
+                <button type="button" id="home-dismiss-ann-btn" class="btn btn-ghost btn-sm" aria-label="Ẩn thông báo">Ẩn</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. VIEW: KHÁM PHÁ -->
+          <section id="view-explore" class="view-section hidden">
+            <div class="section-head">
+              <div>
+                <h1 class="page-title">Khám phá</h1>
+                <p class="page-sub">Nhân vật AI, cộng đồng và tác giả nổi bật</p>
+              </div>
+            </div>
+
+            <div class="genre-tabs explore-main-tabs" id="explore-main-tabs">
+              <button type="button" class="tab-btn is-active" data-explore-tab="characters">Nhân vật</button>
+              <button type="button" class="tab-btn" data-explore-tab="leaderboard">Bảng xếp hạng</button>
+              <button type="button" class="tab-btn" data-explore-tab="forum">Diễn đàn</button>
+              <button type="button" class="tab-btn" data-explore-tab="articles">Truyện &amp; Hướng dẫn</button>
+              <button type="button" class="tab-btn" data-explore-tab="couples">Cặp đôi</button>
+              <button type="button" class="tab-btn" data-explore-tab="creators">Tác giả</button>
+            </div>
+
+            <div id="explore-chars-panel">
+              <div class="explore-compact-bar">
+                <div id="explore-genre-tabs" class="chip-scroll" role="tablist" aria-label="Lọc theo thể loại"></div>
+                <div class="menu-anchor shrink-0">
+                  <button type="button" class="btn btn-sm" data-menu-toggle="explore-filter-menu" aria-expanded="false" aria-controls="explore-filter-menu">
+                    <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                    <span>Bộ lọc</span>
+                  </button>
+                  <div id="explore-filter-menu" class="popover-panel popover-panel--filter hidden" role="region" aria-label="Tùy chọn lọc">
+                    <div class="field">
+                      <label for="explore-sort-select">Sắp xếp theo</label>
+                      <select id="explore-sort-select" class="select">
+                        <option value="popular">Phổ biến nhất</option>
+                        <option value="newest">Mới cập nhật</option>
+                        <option value="likes">Nhiều lượt thích</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>Định dạng thẻ</label>
+                      <div class="row">
+                        <button type="button" class="btn btn-sm flex-fill" data-explore-type="all" id="filter-type-all">Tất cả</button>
+                        <button type="button" class="btn btn-sm flex-fill" data-explore-type="standard" id="filter-type-standard">Tiêu chuẩn</button>
+                        <button type="button" class="btn btn-sm flex-fill" data-explore-type="html" id="filter-type-html">HTML</button>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-full" id="explore-nsfw-btn">18+: Đang ẩn</button>
+                  </div>
+                </div>
+              </div>
+              <div id="explore-search-status" class="row-between mb-12 hidden">
+                <span id="explore-search-label" class="meta-line"></span>
+                <button type="button" class="btn btn-ghost btn-sm" id="explore-clear-search-btn">Xóa từ khóa</button>
+              </div>
+              <div id="explore-chars-grid" class="grid-chars"></div>
+              <div id="explore-chars-pagination" class="pagination hidden" aria-label="Phân trang nhân vật"></div>
+            </div>
+
+            <div id="explore-forum-panel" class="hidden">
+              <div class="forum-layout">
+                <div class="card stack-sm forum-composer-card">
+                  <strong>Đăng bài mới</strong>
+                  <input id="forum-new-title" class="input" maxlength="140" placeholder="Tiêu đề bài viết..." />
+                  <textarea id="forum-new-content" class="textarea" maxlength="2000" placeholder="Chia sẻ prompt, kinh nghiệm hoặc đề cử nhân vật..."></textarea>
+                  <div class="row-between">
+                    <select id="forum-new-cat" class="select select-auto" aria-label="Chuyên mục bài viết">
+                      <option value="Chia sẻ Prompt">Chia sẻ Prompt</option>
+                      <option value="Đề xuất nhân vật">Đề xuất nhân vật</option>
+                      <option value="Thảo luận">Thảo luận</option>
+                    </select>
+                    <button type="button" id="forum-post-btn" class="btn btn-primary btn-sm">Đăng bài</button>
+                  </div>
+                </div>
+                <div class="stack min-w-0">
+                  <div id="explore-forum-list" class="stack"></div>
+                  <div id="explore-forum-pagination" class="pagination hidden" aria-label="Phân trang diễn đàn"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="explore-leaderboard-panel" class="stack hidden"></div>
+            <div id="explore-articles-panel" class="hidden two-col"></div>
+            <div id="explore-couples-panel" class="hidden two-col"></div>
+            <div id="explore-creators-panel" class="hidden three-col"></div>
+          </section>
+
+          <!-- 3. VIEW: TẠO NHÂN VẬT & HTML SANDBOX -->
+          <section id="view-create" class="view-section hidden">
+            <div class="section-head">
+              <div>
+                <h1 class="page-title">Tạo nhân vật</h1>
+                <p class="page-sub">Nhân vật AI tiêu chuẩn hoặc thẻ HTML tương tác</p>
+              </div>
+            </div>
+
+            <div class="genre-tabs explore-main-tabs">
+              <button type="button" class="tab-btn is-active" data-create-tab="standard">Tiêu chuẩn</button>
+              <button type="button" class="tab-btn" data-create-tab="html">Thẻ HTML Sandbox</button>
+              <button type="button" class="tab-btn" data-create-tab="mine">Của tôi</button>
+            </div>
+
+            <!-- Form tạo tiêu chuẩn (Gọn, ưu tiên thị giác) -->
+            <div id="create-standard-panel" class="create-studio-grid">
+              <div class="card stack min-w-0">
+                <div class="quick-build-card">
+                  <div class="row-between">
+                    <strong>Tạo nhanh từ 1 dòng ý tưởng</strong>
+                    <span class="meta-line">AI tự điền hồ sơ</span>
+                  </div>
+                  <div class="quick-build-row">
+                    <input id="create-quick-prompt" class="input flex-fill" maxlength="300" placeholder="VD: Cô chủ tiệm bánh ngọt ban đêm là phù thủy giữ ký ức..." />
+                    <button type="button" id="create-quick-build-btn" class="btn btn-primary btn-sm shrink-0">Tạo nhanh bằng AI</button>
+                  </div>
+                </div>
+                <div class="media-picker-wrap">
+                  <label class="cover-preview cover-picker" for="create-cover-file" title="Nhấn để tải ảnh bìa">
+                    <img id="create-cover-img" class="hidden" alt="Ảnh bìa nhân vật" referrerpolicy="no-referrer" />
+                    <span class="cover-picker-hint">Đổi ảnh bìa</span>
+                    <input type="file" id="create-cover-file" accept="image/*" hidden />
+                  </label>
+                  <div class="avatar-overlap">
+                    <label class="avatar-lg avatar-picker" for="create-avatar-file" title="Nhấn để tải ảnh đại diện">
+                      <span id="create-avatar-preview" class="avatar-inner-fill">S</span>
+                      <input type="file" id="create-avatar-file" accept="image/*" hidden />
+                    </label>
+                    <span class="meta-line pb-6">Chạm vào ảnh để tải lên từ máy</span>
+                  </div>
+                </div>
+
+                <details class="clean-details">
+                  <summary>Hoặc dán đường dẫn ảnh (URL)</summary>
+                  <div class="two-col mt-10">
+                    <input id="create-cover-url" class="input" placeholder="URL ảnh bìa https://..." />
+                    <input id="create-avatar-url" class="input" placeholder="URL ảnh đại diện https://..." />
+                  </div>
+                </details>
+
+                <div class="two-col">
+                  <div class="field">
+                    <label for="create-name">Tên nhân vật *</label>
+                    <input id="create-name" class="input" maxlength="80" placeholder="Ví dụ: Elena — Thủ thư Lưu trữ" />
+                  </div>
+                  <div class="field">
+                    <label for="create-category">Thể loại</label>
+                    <select id="create-category" class="select">
+                      <option value="Đời thường">Đời thường</option>
+                      <option value="Khoa học viễn tưởng">Khoa học viễn tưởng</option>
+                      <option value="Kỳ ảo">Kỳ ảo</option>
+                      <option value="Lãng mạn">Lãng mạn</option>
+                      <option value="Trinh thám">Trinh thám</option>
+                      <option value="Cố vấn học tập">Cố vấn học tập</option>
+                      <option value="Nghệ thuật & Thiết kế">Nghệ thuật &amp; Thiết kế</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="create-short-desc">
+                    <span>Mô tả ngắn</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-ai-assist="shortDescription">Gợi ý AI</button>
+                  </label>
+                  <input id="create-short-desc" class="input" maxlength="240" placeholder="Một câu giới thiệu ngắn gọn..." />
+                </div>
+
+                <div class="field">
+                  <label for="create-greeting">
+                    <span>Lời chào mở đầu *</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-ai-assist="greeting">Gợi ý AI</button>
+                  </label>
+                  <textarea id="create-greeting" class="textarea" placeholder="Câu thoại đầu tiên nhân vật nói với người dùng..."></textarea>
+                </div>
+
+                <div class="field">
+                  <label for="create-personality">
+                    <span>Tính cách &amp; Vai trò</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-ai-assist="personality">Gợi ý AI</button>
+                  </label>
+                  <textarea id="create-personality" class="textarea" placeholder="Cách nói chuyện, tính cách, thói quen..."></textarea>
+                </div>
+
+                <details class="clean-details">
+                  <summary>Bối cảnh thế giới (tùy chọn)</summary>
+                  <div class="field mt-10">
+                    <textarea id="create-lore" class="textarea" placeholder="Địa điểm, thời đại, quy tắc thế giới..."></textarea>
+                  </div>
+                </details>
+              </div>
+
+              <aside class="create-side-col">
+                <div class="card stack">
+                  <strong class="section-title-sm">Xuất bản</strong>
+
+                  <div class="field">
+                    <label for="create-visibility">Quyền hiển thị</label>
+                    <select id="create-visibility" class="select">
+                      <option value="public">Công khai</option>
+                      <option value="private">Riêng tư</option>
+                    </select>
+                  </div>
+
+                  <details class="clean-details" open>
+                    <summary>Tùy chọn nâng cao</summary>
+                    <div class="stack-sm mt-10">
+                      <div class="field">
+                        <label for="create-tags">Thẻ (#tags)</label>
+                        <input id="create-tags" class="input" placeholder="Đời thường, Chữa lành" />
+                      </div>
+                      <div class="field">
+                        <label for="create-tone">Giọng điệu</label>
+                        <input id="create-tone" class="input" placeholder="Ấm áp, tinh tế" />
+                      </div>
+                      <div class="field">
+                        <label for="create-token-price">Giá mở khóa (Kim cương)</label>
+                        <input id="create-token-price" type="number" min="0" max="5000" value="0" class="input tabular" />
+                      </div>
+                      <label class="checkbox-label">
+                        <input type="checkbox" id="create-nsfw" />
+                        <span>Gắn nhãn nội dung 18+</span>
+                      </label>
+                      <label class="checkbox-label">
+                        <input type="checkbox" id="create-vip" />
+                        <span>Dành riêng cho VIP</span>
+                      </label>
+                    </div>
+                  </details>
+
+                  <div class="create-side-actions form-footer">
+                    <button type="button" id="create-save-btn" class="btn btn-primary btn-full">Lưu &amp; Đăng</button>
+                    <button type="button" id="create-reset-btn" class="btn btn-ghost btn-full">Làm mới biểu mẫu</button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            <!-- HTML Sandbox -->
+            <div id="create-html-panel" class="card stack hidden">
+              <div class="two-col">
+                <div class="field">
+                  <label for="html-char-name">Tên nhân vật HTML *</label>
+                  <input id="html-char-name" class="input" maxlength="80" placeholder="Ví dụ: Thẻ hồ sơ Elena" />
+                </div>
+                <div class="field">
+                  <label for="html-template-select">Nạp mẫu có sẵn</label>
+                  <select id="html-template-select" class="select">
+                    <option value="">-- Chọn mẫu thiết kế --</option>
+                    <option value="status-card">Thẻ trạng thái nhân vật</option>
+                    <option value="info-board">Bảng thông tin thế giới</option>
+                    <option value="dating-ui">Giao diện hẹn hò tối giản</option>
+                    <option value="advanced-profile">Hồ sơ nâng cao</option>
+                    <option value="example-card">Khung thẻ mẫu {{AVATAR}}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="two-col">
+                <div class="field">
+                  <label for="html-char-greeting">Lời chào mở đầu</label>
+                  <input id="html-char-greeting" class="input" maxlength="240" placeholder="Xin chào! Rất vui được gặp bạn..." />
+                </div>
+                <div class="field">
+                  <label for="html-char-avatar-url">Ảnh đại diện (URL)</label>
+                  <input id="html-char-avatar-url" class="input" placeholder="https://... hoặc để trống" />
+                </div>
+              </div>
+
+              <div id="html-validation-box" class="warn-box hidden"></div>
+
+              <div class="sandbox-split">
+                <div class="field">
+                  <label for="html-code-editor">Mã HTML &amp; CSS nội bộ</label>
+                  <textarea id="html-code-editor" class="textarea textarea-mono" spellcheck="false"></textarea>
+                </div>
+                <div class="field">
+                  <label>Xem trước an toàn</label>
+                  <iframe id="html-sandbox-preview" class="sandbox-frame" sandbox="" title="Xem trước thẻ HTML"></iframe>
+                </div>
+              </div>
+
+              <div class="row-between form-footer">
+                <span class="page-sub">Hỗ trợ {{AVATAR}}, tự động lọc script nguy hiểm.</span>
+                <div class="row">
+                  <button type="button" id="html-reset-btn" class="btn btn-ghost">Tạo mới</button>
+                  <button type="button" id="html-save-btn" class="btn btn-primary">Lưu thẻ HTML</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Danh sách nhân vật của tôi -->
+            <div id="create-mine-panel" class="hidden">
+              <div id="create-mine-grid" class="grid-chars"></div>
+            </div>
+          </section>
+
+          <!-- 4. VIEW: CHI TIẾT NHÂN VẬT -->
+          <section id="view-character" class="view-section hidden">
+            <div class="row-between detail-top-bar">
+              <button type="button" class="btn btn-ghost btn-sm" id="detail-back-btn">← Quay lại</button>
+            </div>
+
+            <div class="detail-open-layout">
+              <div class="detail-hero-cover">
+                <img id="detail-cover-img" class="hidden" alt="Ảnh bìa nhân vật" referrerpolicy="no-referrer" />
+              </div>
+
+              <div class="detail-hero-head">
+                <div id="detail-avatar-box" class="avatar-xl">S</div>
+                <div class="detail-headline-wrap">
+                  <h1 id="detail-name" class="page-title">Tên nhân vật</h1>
+                  <div id="detail-meta" class="meta-line">Thể loại · Tác giả · Lượt chat</div>
+                </div>
+                <div class="detail-primary-actions">
+                  <button type="button" id="detail-chat-btn" class="btn btn-primary">Bắt đầu trò chuyện</button>
+                  <button type="button" id="detail-like-btn" class="btn btn-sm tabular" aria-label="Thích nhân vật">♡ 0</button>
+                  <button type="button" id="detail-save-btn" class="btn btn-sm" aria-label="Lưu nhân vật">Lưu</button>
+                  <div class="menu-anchor">
+                    <button type="button" class="icon-btn" data-menu-toggle="detail-more-menu" aria-label="Thêm thao tác" aria-expanded="false" aria-controls="detail-more-menu">⋯</button>
+                    <div id="detail-more-menu" class="popover-panel hidden" role="menu">
+                      <div id="detail-owner-actions" class="popover-group"></div>
+                      <button type="button" id="detail-nominate-btn" class="popover-item" role="menuitem">Đề cử nổi bật</button>
+                      <button type="button" id="detail-report-btn" class="popover-item popover-item--danger" role="menuitem">Báo cáo vi phạm</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="genre-tabs detail-tabs" id="detail-tabs">
+                <button type="button" class="tab-btn is-active" data-detail-tab="about">Giới thiệu</button>
+                <button type="button" class="tab-btn hidden" id="detail-tab-html-btn" data-detail-tab="html">Thẻ HTML</button>
+                <button type="button" class="tab-btn" data-detail-tab="comments">Đánh giá &amp; Bình luận</button>
+              </div>
+
+              <div id="detail-panel-about" class="stack">
+                <p id="detail-description" class="detail-description no-margin"></p>
+                <div class="two-col">
+                  <div class="detail-info-block">
+                    <strong>Tính cách &amp; Giọng điệu</strong>
+                    <div id="detail-personality" class="page-sub no-margin"></div>
+                  </div>
+                  <div class="detail-info-block">
+                    <strong>Bối cảnh thế giới</strong>
+                    <div id="detail-lore" class="page-sub no-margin"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="detail-panel-html" class="hidden">
+                <div id="detail-html-wrap" class="hidden">
+                  <iframe id="detail-html-frame" class="sandbox-frame" sandbox="" title="Thẻ nhân vật HTML"></iframe>
+                </div>
+              </div>
+
+              <div id="detail-panel-comments" class="stack hidden">
+                <div class="row-between">
+                  <span id="detail-comment-count" class="meta-line tabular">0 bình luận</span>
+                </div>
+                <div class="row">
+                  <select id="detail-rating-select" class="select select-auto" aria-label="Số sao">
+                    <option value="5">5 sao</option>
+                    <option value="4">4 sao</option>
+                    <option value="3">3 sao</option>
+                    <option value="2">2 sao</option>
+                    <option value="1">1 sao</option>
+                  </select>
+                  <input id="detail-comment-input" class="input flex-input" placeholder="Viết nhận xét..." />
+                  <button type="button" id="detail-comment-submit" class="btn btn-primary btn-sm">Gửi</button>
+                </div>
+                <div id="detail-comments-list" class="stack-sm"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 5. VIEW: TIN NHẮN (MOBILE-FIRST INBOX & DRILL-IN) -->
+          <section id="view-messages" class="view-section hidden">
+            <div class="msg-inbox-chrome">
+              <div class="section-head">
+                <div>
+                  <h1 class="page-title">Tin nhắn</h1>
+                  <p class="page-sub">Trò chuyện AI, tin nhắn riêng, nhóm và thông báo</p>
+                </div>
+                <div class="menu-anchor shrink-0">
+                  <button type="button" class="btn btn-sm" data-menu-toggle="msg-new-menu" aria-expanded="false" aria-controls="msg-new-menu">+ Mới</button>
+                  <div id="msg-new-menu" class="popover-panel hidden" role="menu">
+                    <button type="button" id="new-dm-btn" class="popover-item" role="menuitem">Nhắn thành viên</button>
+                    <button type="button" id="new-group-btn" class="popover-item" role="menuitem">Tạo nhóm chat</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="genre-tabs msg-tabs-scroll" id="messages-tabs" role="tablist" aria-label="Loại tin nhắn">
+                <button type="button" class="tab-btn is-active" data-msg-tab="bots" role="tab">Nhân vật AI</button>
+                <button type="button" class="tab-btn" data-msg-tab="dms" role="tab">Riêng tư</button>
+                <button type="button" class="tab-btn" data-msg-tab="groups" role="tab">Nhóm chat</button>
+                <button type="button" class="tab-btn" data-msg-tab="notifications" role="tab">Thông báo</button>
+              </div>
+            </div>
+
+            <div id="messages-bots-panel" class="inbox-list"></div>
+
+            <div id="messages-dms-panel" class="messages-split messages-split--framed hidden">
+              <div id="dm-thread-list" class="thread-list inbox-list"></div>
+              <div id="dm-active-box" class="chat-box msg-thread-panel">
+                <div class="chat-header msg-thread-header">
+                  <div class="chat-room-peer">
+                    <button type="button" id="dm-back-btn" class="icon-btn icon-btn--plain mobile-only-btn" aria-label="Quay lại danh sách tin nhắn">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div id="dm-peer-avatar" class="avatar-sm">?</div>
+                    <div class="min-w-0">
+                      <strong id="dm-peer-name" class="truncate block">Chọn cuộc trò chuyện</strong>
+                      <div id="dm-peer-meta" class="meta-line truncate-meta">Tin nhắn trực tiếp</div>
+                    </div>
+                  </div>
+                  <button type="button" id="dm-delete-btn" class="btn btn-ghost btn-sm btn-del-subtle shrink-0">Xóa</button>
+                </div>
+                <div id="dm-chat-log" class="chat-log"></div>
+                <form id="dm-chat-form" class="chat-composer msg-composer">
+                  <div class="chat-input-pill">
+                    <input id="dm-chat-input" class="chat-bare-input" placeholder="Nhập tin nhắn..." autocomplete="off" />
+                    <button type="submit" class="btn-send-circle" aria-label="Gửi tin nhắn">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div id="messages-groups-panel" class="messages-split messages-split--framed hidden">
+              <div id="group-thread-list" class="thread-list inbox-list"></div>
+              <div id="group-active-box" class="chat-box msg-thread-panel">
+                <div class="chat-header msg-thread-header">
+                  <div class="chat-room-peer">
+                    <button type="button" id="group-back-btn" class="icon-btn icon-btn--plain mobile-only-btn" aria-label="Quay lại danh sách nhóm">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <button type="button" id="group-header-info-btn" class="msg-peer-btn" aria-label="Xem thông tin và thành viên nhóm">
+                      <div id="group-active-avatar" class="avatar-sm">#</div>
+                      <div class="min-w-0">
+                        <strong id="group-active-name" class="truncate block">Chọn nhóm chat</strong>
+                        <div id="group-active-meta" class="meta-line truncate-meta">Nhóm cộng đồng</div>
+                      </div>
+                    </button>
+                  </div>
+                  <div class="msg-header-actions shrink-0">
+                    <button type="button" id="group-info-btn" class="icon-btn icon-btn--plain" aria-label="Thông tin và thành viên nhóm" title="Thông tin &amp; thành viên">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+                    </button>
+                    <button type="button" id="group-delete-btn" class="btn btn-ghost btn-sm btn-del-subtle shrink-0">Xóa</button>
+                  </div>
+                </div>
+                <div id="group-chat-log" class="chat-log"></div>
+                <form id="group-chat-form" class="chat-composer msg-composer">
+                  <div class="chat-input-pill">
+                    <input id="group-chat-input" class="chat-bare-input" placeholder="Nhắn vào nhóm..." autocomplete="off" />
+                    <button type="submit" class="btn-send-circle" aria-label="Gửi tin nhắn">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div id="messages-notifications-panel" class="stack-sm hidden"></div>
+          </section>
+
+          <!-- 6. VIEW: PHÒNG CHAT AI (CHARACTER.AI CLEAN CANVAS) -->
+          <section id="view-chat" class="view-section hidden">
+            <div class="chat-room-shell">
+              <div class="chat-room-header">
+                <div class="chat-room-peer">
+                  <button type="button" class="icon-btn icon-btn--plain" data-nav="messages" aria-label="Quay lại tin nhắn">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <div id="chat-char-avatar" class="avatar-sm">S</div>
+                  <div class="min-w-0">
+                    <strong id="chat-char-name" class="truncate block">Nhân vật</strong>
+                    <div id="chat-char-sub" class="meta-line truncate-meta">Thiện cảm · Mô-đun chuẩn</div>
+                  </div>
+                </div>
+                <button type="button" id="chat-tools-open-btn" class="btn btn-sm" aria-label="Mở công cụ phòng chat">
+                  <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+                  <span class="hide-mobile-sm">Công cụ</span>
+                </button>
+              </div>
+
+              <div id="chat-messages-log" class="chat-room-log"></div>
+
+              <div id="chat-typing-indicator" class="chat-typing hidden">
+                <span id="chat-typing-name">Nhân vật</span> đang trả lời
+                <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              </div>
+
+              <div id="chat-quick-bar" class="chat-quick-bar">
+                <button type="button" id="chat-continue-btn" class="btn btn-sm">Viết tiếp</button>
+                <button type="button" id="chat-ai-suggest-chip" class="btn btn-sm">Gợi ý AI</button>
+                <button type="button" id="chat-persona-chip" class="btn btn-ghost btn-sm">Nhập vai: Mặc định</button>
+              </div>
+
+              <div id="chat-suggest-row" class="chat-suggest-row hidden"></div>
+
+              <form id="chat-send-form" class="chat-room-composer">
+                <div id="chat-pending-media" class="row hidden"></div>
+                <div class="chat-input-pill">
+                  <div class="menu-anchor menu-anchor--up">
+                    <button type="button" class="icon-btn icon-btn--circle" data-menu-toggle="chat-plus-menu" aria-label="Đính kèm và gợi ý" aria-expanded="false" aria-controls="chat-plus-menu">
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    </button>
+                    <div id="chat-plus-menu" class="popover-panel popover-panel--up hidden" role="menu">
+                      <label class="popover-item" role="menuitem">Gửi ảnh từ máy<input type="file" id="chat-image-upload" accept="image/*" multiple hidden /></label>
+                      <button type="button" id="chat-media-link-btn" class="popover-item" role="menuitem">Dán link YT / TikTok / Pin</button>
+                      <button type="button" id="chat-suggest-btn" class="popover-item" role="menuitem">Gợi ý câu trả lời</button>
+                    </div>
+                  </div>
+                  <textarea id="chat-message-input" class="chat-bare-input" rows="1" placeholder="Nhắn tin với nhân vật..."></textarea>
+                  <button type="submit" id="chat-send-btn" class="btn-send-circle" aria-label="Gửi">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+
+          <!-- 8. VIEW: HỒ SƠ CÁ NHÂN -->
+          <section id="view-profile" class="view-section hidden">
+            <div class="profile-hero-card">
+              <div class="profile-cover">
+                <img id="profile-cover-img" class="hidden" alt="Ảnh bìa hồ sơ" referrerpolicy="no-referrer" />
+              </div>
+              <div class="profile-hero-body">
+                <div class="avatar-overlap profile-avatar-row">
+                  <div id="profile-avatar-box" class="avatar-lg">S</div>
+                  <div class="detail-headline-wrap">
+                    <h1 id="profile-name" class="page-title">Người dùng Sublime</h1>
+                    <div id="profile-meta" class="meta-line">user@sublime.example · Thành viên</div>
+                  </div>
+                  <div class="row">
+                    <button type="button" id="profile-edit-btn" class="btn btn-primary btn-sm">Chỉnh sửa</button>
+                    <button type="button" id="profile-admin-btn" class="btn btn-sm hidden" data-nav="admin">Quản trị</button>
+                    <div class="menu-anchor">
+                      <button type="button" class="icon-btn" data-menu-toggle="profile-more-menu" aria-label="Thêm tùy chọn hồ sơ" aria-expanded="false" aria-controls="profile-more-menu">⋯</button>
+                      <div id="profile-more-menu" class="popover-panel hidden" role="menu">
+                        <button type="button" class="popover-item" data-nav="shop" role="menuitem">Cửa hàng</button>
+                        <button type="button" class="popover-item" data-nav="missions" role="menuitem">Nhiệm vụ &amp; Đổi mã</button>
+                        <button type="button" id="profile-open-levels-btn" class="popover-item" role="menuitem">Lộ trình 1–100</button>
+                        <button type="button" id="profile-password-btn" class="popover-item" role="menuitem">Đặt mật khẩu</button>
+                        <button type="button" id="profile-logout-btn" class="popover-item popover-item--danger hidden" role="menuitem">Đăng xuất</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <p id="profile-bio" class="profile-bio"></p>
+
+                <div class="profile-xp-strip">
+                  <div class="flex-fill stack-sm">
+                    <div class="row-between">
+                      <strong id="profile-rank-title" class="text-sm">Khởi hành · Cấp 1</strong>
+                      <span id="profile-xp-boost-pill" class="xp-boost-tag hidden">×2 XP</span>
+                      <span id="profile-xp-label" class="meta-line tabular">0 / 100 XP</span>
+                    </div>
+                    <div class="progress-track">
+                      <div id="profile-xp-fill" class="progress-fill"></div>
+                    </div>
+                  </div>
+                  <button type="button" id="profile-claim-all-btn" class="btn btn-sm">Nhận thưởng</button>
+                </div>
+              </div>
+
+              <div class="profile-stats-strip">
+                <div class="profile-stat-cell">
+                  <div class="stat-label">Cấp độ</div>
+                  <div id="profile-level-stat" class="stat-value">Lv.1</div>
+                </div>
+                <div class="profile-stat-cell">
+                  <div class="stat-label">Kim cương</div>
+                  <div id="profile-gems-stat" class="stat-value">0</div>
+                </div>
+                <div class="profile-stat-cell">
+                  <div class="stat-label">Xu</div>
+                  <div id="profile-coins-stat" class="stat-value">0</div>
+                </div>
+                <div class="profile-stat-cell">
+                  <div class="stat-label">Hạng</div>
+                  <div id="profile-tier-stat" class="stat-value">User</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="profile-content-section" class="profile-content-section">
+              <div id="profile-tabs" class="genre-tabs profile-tabs" role="tablist" aria-label="Mục hồ sơ cá nhân">
+                <button type="button" class="tab-btn is-active" data-profile-tab="chars" role="tab" aria-selected="true">Nhân vật</button>
+                <button type="button" class="tab-btn" data-profile-tab="saved" role="tab" aria-selected="false">Đã lưu</button>
+                <button type="button" class="tab-btn" data-profile-tab="shop" role="tab" aria-selected="false">Cửa hàng</button>
+                <button type="button" class="tab-btn" data-profile-tab="transactions" role="tab" aria-selected="false">Giao dịch</button>
+                <button type="button" class="tab-btn" data-profile-tab="tickets" role="tab" aria-selected="false">Hỗ trợ</button>
+              </div>
+
+              <div id="profile-chars-panel" class="grid-chars"></div>
+              <div id="profile-chars-pagination" class="pagination hidden" aria-label="Phân trang nhân vật đã tạo"></div>
+              <div id="profile-saved-panel" class="grid-chars hidden"></div>
+              <div id="profile-shop-panel" class="stack hidden">
+                <div id="profile-shop-subtabs" class="segmented-tabs profile-shop-subtabs" role="tablist" aria-label="Danh mục Cửa hàng">
+                  <button type="button" class="tab-btn is-active" data-profile-shop-tab="shop" role="tab" aria-selected="true">Cửa hàng</button>
+                  <button type="button" class="tab-btn" data-profile-shop-tab="missions" role="tab" aria-selected="false">Nhiệm vụ &amp; Đổi mã</button>
+                  <button type="button" class="tab-btn" data-profile-shop-tab="levels" role="tab" aria-selected="false">Lộ trình 1–100</button>
+                </div>
+
+                <div id="profile-shop-sub-shop" class="stack">
+                  <div class="chip-scroll" id="shop-tabs">
+                    <button type="button" class="chip-btn is-active" data-shop-tab="all">Tất cả</button>
+                    <button type="button" class="chip-btn" data-shop-tab="vip">Gói VIP</button>
+                    <button type="button" class="chip-btn" data-shop-tab="exchange">Đổi tiền tệ</button>
+                    <button type="button" class="chip-btn" data-shop-tab="item">Vật phẩm &amp; Quà</button>
+                    <button type="button" class="chip-btn" data-shop-tab="inventory">Túi đồ</button>
+                  </div>
+                  <div id="shop-grid" class="shop-grid"></div>
+                </div>
+
+                <div id="profile-shop-sub-missions" class="stack hidden">
+                  <div class="redeem-bar">
+                    <input id="gift-code-input" class="input" placeholder="Nhập mã quà tặng (VD: SUBLIME2026)..." autocomplete="off" />
+                    <button type="button" id="redeem-code-btn" class="btn btn-primary btn-sm">Đổi mã</button>
+                  </div>
+                  <div id="missions-list" class="stack-sm"></div>
+                </div>
+
+                <div id="profile-shop-sub-levels" class="stack hidden">
+                  <div id="profile-levels-summary" class="card-soft row-between"></div>
+                  <div id="profile-levels-grid" class="level-grid"></div>
+                  <div id="profile-levels-pagination" class="pagination hidden" aria-label="Phân trang lộ trình cấp độ"></div>
+                </div>
+              </div>
+              <div id="profile-transactions-panel" class="stack-sm hidden"></div>
+              <div id="profile-tickets-panel" class="stack hidden"></div>
+            </div>
+          </section>
+
+          <!-- 9. VIEW: HỒ SƠ TÁC GIẢ -->
+          <section id="view-author" class="view-section hidden">
+            <div class="row-between detail-top-bar">
+              <button type="button" class="btn btn-sm" id="author-back-btn">← Quay lại</button>
+            </div>
+            <div class="card stack">
+              <div class="row-between">
+                <div class="row">
+                  <div id="author-avatar" class="avatar-lg">A</div>
+                  <div>
+                    <h1 id="author-name" class="page-title">Tác giả</h1>
+                    <div id="author-meta" class="meta-line"></div>
+                  </div>
+                </div>
+                <button type="button" id="author-follow-btn" class="btn btn-primary btn-sm">Theo dõi</button>
+              </div>
+              <p id="author-bio" class="profile-bio"></p>
+              <div id="author-chars-grid" class="grid-chars"></div>
+            </div>
+          </section>
+
+          <!-- 10. VIEW: QUẢN TRỊ HỆ THỐNG (ADMIN) -->
+          <section id="view-admin" class="view-section hidden">
+            <div class="section-head">
+              <div>
+                <h1 class="page-title">Bảng điều hành Quản trị</h1>
+                <p class="page-sub">Quản lý người dùng, cấp độ 1–100, duyệt nội dung, Bot 24/24, API &amp; xuất Excel</p>
+              </div>
+              <div class="row">
+                <button type="button" id="admin-sync-users-btn" class="btn btn-sm">Đồng bộ Server</button>
+                <button type="button" id="admin-export-xls-btn" class="btn btn-primary btn-sm">Xuất Excel (.xls)</button>
+                <button type="button" id="admin-export-csv-btn" class="btn btn-sm">Xuất CSV</button>
+              </div>
+            </div>
+
+            <div class="segmented-tabs" id="admin-tabs">
+              <button type="button" class="tab-btn is-active" data-admin-tab="overview">Tổng quan</button>
+              <button type="button" class="tab-btn" data-admin-tab="users">Người dùng</button>
+              <button type="button" class="tab-btn" data-admin-tab="events">Sự kiện</button>
+              <button type="button" class="tab-btn" data-admin-tab="approvals">Duyệt nhân vật</button>
+              <button type="button" class="tab-btn" data-admin-tab="reports">Báo cáo</button>
+              <button type="button" class="tab-btn" data-admin-tab="tickets">Hỗ trợ</button>
+              <button type="button" class="tab-btn" data-admin-tab="bots">Bot 24/24 &amp; API</button>
+              <button type="button" class="tab-btn" data-admin-tab="chat_modules">Mô-đun Chat</button>
+              <button type="button" class="tab-btn" data-admin-tab="codes">Mã quà tặng</button>
+            </div>
+
+            <div id="admin-panel-body" class="stack"></div>
+          </section>
+        </main>
+
+        <footer class="site-footer">
+          <div class="footer-inner">
+            <div class="footer-brand">
+              <strong>Sublime</strong>
+              <span>· Nền tảng Nhân vật AI &amp; Sáng tạo HTML</span>
+            </div>
+            <span class="footer-copy">© 2026 Sublime</span>
+          </div>
+        </footer>
+      </div>
+
+      <!-- Thanh điều hướng di động dưới cùng (<= 15% viewport height) -->
+      <nav class="bottom-nav" aria-label="Điều hướng di động">
+        <button type="button" class="bottom-nav-item is-active" data-nav="home">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Trang chủ</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="explore">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="10 14 15.5 8.5 14 14 8.5 15.5 10 14"/></svg>
+          <span>Khám phá</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="create">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Tạo</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="messages">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8l-4 4V6a1 1 0 0 1 1-1z"/></svg>
+          <span>Tin nhắn</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="profile">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+          <span>Hồ sơ</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- MODAL 1: ĐĂNG NHẬP / ĐĂNG KÝ OTP 24/24 / QUÊN MẬT KHẨU / GOOGLE -->
+    <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <h2 id="auth-modal-title" class="modal-title">Tài khoản Sublime</h2>
+          <button type="button" class="btn btn-sm" data-close-modal="auth-modal">Đóng</button>
+        </div>
+        <div class="modal-body">
+          <div class="segmented-tabs tabs-tight">
+            <button type="button" class="tab-btn is-active" data-auth-tab="login">Đăng nhập</button>
+            <button type="button" class="tab-btn" data-auth-tab="register">Đăng ký OTP</button>
+            <button type="button" class="tab-btn" data-auth-tab="reset">Quên mật khẩu</button>
+          </div>
+
+          <button type="button" id="auth-google-btn" class="btn btn-google">Tiếp tục với Google</button>
+          <div class="auth-divider">hoặc sử dụng Email &amp; Mật khẩu</div>
+
+          <!-- Form Đăng nhập -->
+          <form id="auth-login-form" class="stack-sm">
+            <div class="field">
+              <label for="login-email">Email</label>
+              <input id="login-email" type="email" class="input" required placeholder="email@example.com" />
+            </div>
+            <div class="field">
+              <label for="login-password">Mật khẩu</label>
+              <input id="login-password" type="password" class="input" required placeholder="Nhập mật khẩu..." />
+            </div>
+            <button type="submit" class="btn btn-primary">Đăng nhập</button>
+          </form>
+
+          <!-- Form Đăng ký OTP 24/24 -->
+          <form id="auth-register-form" class="stack-sm hidden">
+            <div class="field">
+              <label for="reg-name">Tên hiển thị</label>
+              <input id="reg-name" type="text" class="input" required minlength="2" maxlength="80" placeholder="Tên của bạn..." />
+            </div>
+            <div class="field">
+              <label for="reg-email">Email</label>
+              <div class="row">
+                <input id="reg-email" type="email" class="input flex-input" required placeholder="email@example.com" />
+                <button type="button" id="reg-send-otp-btn" class="btn btn-sm">Nhận mã OTP</button>
+              </div>
+            </div>
+            <div id="reg-bot-otp-box" class="warn-box hidden"></div>
+            <div class="field">
+              <label for="reg-otp">Mã OTP (6 số)</label>
+              <input id="reg-otp" type="text" class="input mono" required maxlength="6" placeholder="000000" />
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="reg-password">Mật khẩu</label>
+                <input id="reg-password" type="password" class="input" required minlength="6" placeholder="Tối thiểu 6 ký tự" />
+              </div>
+              <div class="field">
+                <label for="reg-confirm">Xác nhận mật khẩu</label>
+                <input id="reg-confirm" type="password" class="input" required minlength="6" placeholder="Nhập lại mật khẩu" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Hoàn tất đăng ký</button>
+          </form>
+
+          <!-- Form Đặt lại mật khẩu -->
+          <form id="auth-reset-form" class="stack-sm hidden">
+            <div class="field">
+              <label for="reset-email">Email đã đăng ký</label>
+              <div class="row">
+                <input id="reset-email" type="email" class="input flex-input" required placeholder="email@example.com" />
+                <button type="button" id="reset-send-otp-btn" class="btn btn-sm">Gửi OTP Email</button>
+              </div>
+            </div>
+            <div id="reset-otp-status" class="warn-box hidden"></div>
+            <div class="field">
+              <label for="reset-otp">Mã OTP (6 số)</label>
+              <input id="reset-otp" type="text" class="input mono" required maxlength="6" placeholder="000000" />
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="reset-new-password">Mật khẩu mới</label>
+                <input id="reset-new-password" type="password" class="input" required minlength="6" />
+              </div>
+              <div class="field">
+                <label for="reset-confirm-password">Xác nhận</label>
+                <input id="reset-confirm-password" type="password" class="input" required minlength="6" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Đặt lại mật khẩu</button>
+          </form>
+
+          <details id="auth-backend-config" class="mt-12">
+            <summary class="meta-line pointer">Chạy trên GitHub / web ngoài? Kết nối URL máy chủ (tùy chọn)</summary>
+            <div class="stack-sm mt-8">
+              <input id="auth-api-base-input" type="url" class="input" placeholder="https://sublime-...run.app (để trống nếu dùng cục bộ)" />
+              <div class="row">
+                <button type="button" id="auth-api-save-btn" class="btn btn-sm">Lưu máy chủ</button>
+                <button type="button" id="auth-api-clear-btn" class="btn btn-sm">Dùng chế độ web tĩnh</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- MODAL 3: ĐIỆN THOẠI NHÂN VẬT -->
+    <div id="phone-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <h2 id="phone-modal-title" class="modal-title">Điện thoại nhân vật</h2>
+          <button type="button" class="btn btn-sm" data-close-modal="phone-modal">Đóng</button>
+        </div>
+        <div class="modal-body">
+          <div id="phone-modal-content" class="phone-frame"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 4: CHI TIẾT / CHỈNH SỬA / BÁO CÁO / ĐỌC BÀI / BỘ NHỚ CHAT -->
+    <div id="generic-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="generic-modal-title">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <h2 id="generic-modal-title" class="modal-title">Chi tiết</h2>
+          <button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>
+        </div>
+        <div id="generic-modal-body" class="modal-body"></div>
+        <div id="generic-modal-foot" class="modal-foot hidden"></div>
+      </div>
+    </div>
+
+    <!-- MODAL 5: XÁC NHẬN HÀNH ĐỘNG NHẠY CẢM -->
+    <div id="confirm-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+      <div class="modal-dialog modal-dialog--sm">
+        <div class="modal-head">
+          <h2 id="confirm-modal-title" class="modal-title">Xác nhận thao tác</h2>
+          <button type="button" class="btn btn-sm" data-close-modal="confirm-modal">Đóng</button>
+        </div>
+        <div class="modal-body">
+          <p id="confirm-modal-message" class="confirm-message"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="confirm-cancel-btn" class="btn btn-sm" data-close-modal="confirm-modal">Hủy</button>
+          <button type="button" id="confirm-ok-btn" class="btn btn-danger btn-sm">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 6: MENU ĐIỀU HƯỚNG ĐIỆN THOẠI (ĐẦY ĐỦ TRANG) -->
+    <div id="mobile-menu-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-menu-title">
+      <div class="modal-dialog modal-dialog--sm">
+        <div class="modal-head">
+          <h2 id="mobile-menu-title" class="modal-title">Menu Sublime</h2>
+          <button type="button" class="btn btn-sm" data-close-modal="mobile-menu-modal">Đóng</button>
+        </div>
+        <div class="modal-body stack-sm">
+          <div id="mobile-menu-wallet" class="meta-line tabular">Lv.1 · 0 Kim cương · 0 Xu</div>
+          <div class="mobile-menu-grid">
+            <button type="button" class="mobile-menu-tile" data-mobile-nav="home">Trang chủ</button>
+            <button type="button" class="mobile-menu-tile" data-mobile-nav="explore">Khám phá</button>
+            <button type="button" class="mobile-menu-tile" data-mobile-nav="create">Tạo nhân vật</button>
+            <button type="button" class="mobile-menu-tile" data-mobile-nav="messages">Tin nhắn</button>
+            <button type="button" class="mobile-menu-tile mobile-menu-tile--accent" data-mobile-nav="shop">Cửa hàng</button>
+            <button type="button" class="mobile-menu-tile mobile-menu-tile--accent" data-mobile-nav="missions">Nhiệm vụ</button>
+            <button type="button" class="mobile-menu-tile" data-mobile-nav="profile">Hồ sơ</button>
+            <button type="button" class="mobile-menu-tile" id="mobile-menu-levels-btn">Lộ trình 1–100</button>
+            <button type="button" class="mobile-menu-tile mobile-menu-tile--admin hidden" id="mobile-menu-admin-btn" data-mobile-nav="admin">Quản trị (Admin)</button>
+          </div>
+          <button type="button" id="mobile-sound-toggle-btn" class="btn btn-sm btn-full">Âm thanh giao diện: Bật</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DRAWER: CÔNG CỤ PHÒNG CHAT AI -->
+    <div id="chat-tools-drawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="chat-tools-title">
+      <div class="drawer-panel">
+        <div class="modal-head">
+          <h2 id="chat-tools-title" class="modal-title">Công cụ trò chuyện</h2>
+          <button type="button" class="btn btn-sm" id="chat-tools-close-btn">Đóng</button>
+        </div>
+        <div class="drawer-body stack">
+          <div class="field">
+            <label for="chat-persona-select">Hồ sơ nhập vai (Persona)</label>
+            <div class="row">
+              <select id="chat-persona-select" class="select flex-fill" aria-label="Hồ sơ nhập vai"></select>
+              <button type="button" id="chat-personas-btn" class="btn btn-sm shrink-0">Quản lý</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="chat-module-select">Mô-đun AI</label>
+            <select id="chat-module-select" class="select" aria-label="Mô-đun AI"></select>
+          </div>
+          <div class="field">
+            <label for="chat-length-select">Độ dài phản hồi</label>
+            <select id="chat-length-select" class="select" aria-label="Độ dài phản hồi">
+              <option value="medium">Vừa phải</option>
+              <option value="short">Ngắn gọn</option>
+              <option value="long">Chi tiết</option>
+            </select>
+          </div>
+          <div class="drawer-divider"></div>
+          <div class="stack-sm">
+            <button type="button" id="chat-memory-btn" class="popover-item drawer-action">Bộ nhớ ngữ cảnh</button>
+            <button type="button" id="chat-phone-btn" class="popover-item drawer-action">Điện thoại nhân vật</button>
+            <button type="button" id="chat-diary-btn" class="popover-item drawer-action">Nhật ký</button>
+            <button type="button" id="chat-gift-btn" class="popover-item drawer-action">Tặng quà</button>
+          </div>
+          <div class="drawer-divider"></div>
+          <div class="stack-sm">
+            <button type="button" id="chat-regen-btn" class="popover-item drawer-action">Tạo lại câu trả lời cuối</button>
+            <button type="button" id="chat-reset-btn" class="popover-item popover-item--danger drawer-action">Làm mới cuộc trò chuyện</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+    <!-- MẪU HTML SANDBOX TÍCH HỢP SẴN -->
+    <template id="tpl-html-status-card">
+      <style>
+        .card { border: 1px solid #bfdbfe; border-radius: 14px; padding: 16px; background: linear-gradient(135deg, #eff6ff, #ffffff); }
+        .title { font-size: 15px; font-weight: 700; color: #09090b; margin-bottom: 4px; }
+        .sub { font-size: 12px; color: #1d4ed8; margin-bottom: 12px; font-weight: 500; }
+        .row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; color: #18181b; }
+        .bar { height: 6px; background: #dbeafe; border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
+        .fill { height: 100%; background: #2563eb; border-radius: 99px; }
+      </style>
+      <div class="card">
+        <div class="title">Elena · Nhật ký Thư viện</div>
+        <div class="sub">Tâm trạng: Bình tĩnh · Địa điểm: Tầng 4, Phòng Lưu trữ</div>
+        <div class="row"><span>Mức độ tin tưởng</span><strong>72%</strong></div>
+        <div class="bar"><div class="fill" style="width:72%"></div></div>
+        <div class="row"><span>Năng lượng hội thoại</span><strong>88%</strong></div>
+        <div class="bar"><div class="fill" style="width:88%"></div></div>
+      </div>
+    </template>
+
+    <template id="tpl-html-info-board">
+      <style>
+        .board { border: 1px solid #bfdbfe; border-radius: 12px; overflow: hidden; background: #fff; }
+        .head { background: #09090b; color: #fff; padding: 10px 14px; font-weight: 700; font-size: 13px; border-bottom: 2px solid #2563eb; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        td { padding: 8px 14px; border-bottom: 1px solid #eff6ff; color: #09090b; }
+        td.k { color: #52525b; width: 38%; }
+        td.v { color: #1d4ed8; font-weight: 600; }
+      </style>
+      <div class="board">
+        <div class="head">Hồ sơ Đài quan sát Celeste</div>
+        <table>
+          <tr><td class="k">Thời gian</td><td class="v">06:30 AM · Ngày 14</td></tr>
+          <tr><td class="k">Thời tiết</td><td class="v">Trời quang, mây mỏng</td></tr>
+          <tr><td class="k">Nhiệm vụ hiện tại</td><td class="v">Giải mã bản đồ sao cổ</td></tr>
+        </table>
+      </div>
+    </template>
+
+    <template id="tpl-html-dating-ui">
+      <style>
+        .wrap { border: 1px solid #dbeafe; border-radius: 14px; padding: 14px; background: #eff6ff; }
+        .quote { font-style: italic; font-size: 13px; color: #09090b; margin: 0 0 10px; }
+        .meta { display: flex; justify-content: space-between; font-size: 12px; color: #52525b; border-top: 1px solid #dbeafe; padding-top: 8px; }
+        .meta strong { color: #2563eb; }
+      </style>
+      <div class="wrap">
+        <p class="quote">"Nếu hôm nay bạn thấy mỏi, mình ngồi lại quán thêm mười phút nữa nhé."</p>
+        <div class="meta"><span>Độ thân thiết: Chương 2</span><strong>148 điểm</strong></div>
+      </div>
+    </template>
+
+    <template id="tpl-html-example-card">
+      <style>
+        .card { max-width: 440px; margin: 0 auto; padding: 18px; border: 1px solid #dbeafe; border-radius: 16px; background: linear-gradient(145deg, #eff6ff, #ffffff 42%); color: #09090b; }
+        .header { display: flex; align-items: center; gap: 14px; }
+        .avatar { width: 68px; height: 68px; border-radius: 12px; object-fit: cover; border: 2px solid #ffffff; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; font-size: 13px; }
+      </style>
+      <section class="card">
+        <div class="header">
+          <img class="avatar" src="{{AVATAR}}" alt="Avatar nhân vật" />
+          <div><h2 style="margin:0;font-size:17px;">Linh An · Kiến trúc sư ánh sáng</h2><p style="margin:4px 0 0;font-size:12.5px;color:#52525b;">Yêu sự tĩnh lặng và bản vẽ bên cửa sổ.</p></div>
+        </div>
+        <div class="grid"><div><strong>Tuổi:</strong> 23</div><div><strong>MBTI:</strong> INFJ</div></div>
+        <details open><summary style="font-weight:700;cursor:pointer;">Ghi chú tính cách</summary><p style="margin:6px 0 0;font-size:13px;">Nói chuyện nhẹ nhàng, sâu sắc và nhớ chi tiết nhỏ.</p></details>
+      </section>
+    </template>
+
+    <template id="tpl-html-advanced-profile">
+      <style>
+        .pcard{max-width:440px;margin:0 auto;padding:18px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;color:#09090b;font-family:sans-serif;}
+        .phead{display:flex;align-items:center;gap:14px;}
+        .pimg{width:84px;height:108px;object-fit:cover;border-radius:10px;border:3px solid #f1f5f9;}
+        .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;}
+        .pbox{padding:10px;border:1px solid #e2e8f0;border-radius:10px;font-size:12px;}
+      </style>
+      <div class="pcard">
+        <div class="phead">
+          <img class="pimg" src="{{AVATAR}}" alt="Avatar" />
+          <div><div style="font-size:11px;font-weight:700;color:#2563eb;text-transform:uppercase;">Hồ sơ Nâng cao</div><h2 style="margin:2px 0 4px;font-size:20px;">Tên nhân vật</h2><div style="font-size:12px;color:#52525b;">Một câu giới thiệu ngắn gọn...</div></div>
+        </div>
+        <div class="pgrid"><div class="pbox"><strong>Tuổi</strong><div>22</div></div><div class="pbox"><strong>Nghề nghiệp</strong><div>Nhà thiết kế</div></div></div>
+        <details open style="margin-top:12px;padding:10px;border:1px solid #e2e8f0;border-radius:10px;"><summary style="font-weight:700;cursor:pointer;font-size:13px;">Tiểu sử &amp; Cốt truyện</summary><p style="margin:6px 0 0;font-size:12.5px;color:#52525b;">Nhập tiểu sử chi tiết của nhân vật tại đây.</p></details>
+      </div>
+    </template>
+
+    <script defer src="./app.js"></script>
+  </body>
+</html>

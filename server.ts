@@ -1,0 +1,3854 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import { GoogleGenAI } from '@google/genai';
+const MIN_LEVEL = 1;
+const MAX_LEVEL = 100;
+
+const MAJOR_LEVEL_BADGES: Record<number, string> = {
+  10: 'Tân tinh L10',
+  20: 'Nhà khám phá L20',
+  25: 'Người tiên phong L25',
+  30: 'Chinh phục L30',
+  40: 'Sáng tạo L40',
+  50: 'Bậc thầy Sublime L50',
+  60: 'Kỳ cựu L60',
+  70: 'Ánh sao L70',
+  75: 'Tinh anh Sublime L75',
+  80: 'Siêu việt L80',
+  90: 'Đỉnh phong L90',
+  100: 'Huyền thoại Sublime L100',
+};
+
+function clampLevel(level: number): number {
+  if (!Number.isFinite(level)) return MIN_LEVEL;
+  return Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.floor(level)));
+}
+
+function getTotalXpForLevel(level: number): number {
+  const safeLevel = clampLevel(level);
+  if (safeLevel <= MIN_LEVEL) return 0;
+  const n = safeLevel - 1;
+  return 100 * n + (35 * n * (n - 1)) / 2;
+}
+
+const MAX_LEVEL_XP = getTotalXpForLevel(MAX_LEVEL);
+
+function clampXp(xp: number): number {
+  if (!Number.isFinite(xp) || xp < 0) return 0;
+  return Math.min(MAX_LEVEL_XP, Math.floor(xp));
+}
+
+function getLevelFromXp(xp: number): number {
+  const safeXp = clampXp(xp);
+  let low = MIN_LEVEL;
+  let high = MAX_LEVEL;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (getTotalXpForLevel(mid) <= safeXp) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low;
+}
+
+function reconcileLevelAndXp(level?: number, xp?: number): { level: number; xp: number } {
+  const safeXp = typeof xp === 'number' && Number.isFinite(xp) ? clampXp(xp) : 0;
+  const xpLevel = getLevelFromXp(safeXp);
+  const requestedLevel = typeof level === 'number' && Number.isFinite(level) ? clampLevel(level) : MIN_LEVEL;
+  if (requestedLevel > xpLevel) {
+    return { level: requestedLevel, xp: getTotalXpForLevel(requestedLevel) };
+  }
+  return { level: xpLevel, xp: safeXp };
+}
+
+function getLevelReward(level: number): { level: number; gems: number; coins: number; badge?: string } {
+  const lv = clampLevel(level);
+  const badge = MAJOR_LEVEL_BADGES[lv];
+  if (lv === 100) return { level: lv, gems: 1500, coins: 15000, badge };
+  if (lv === 75) return { level: lv, gems: 800, coins: 8000, badge };
+  if (lv === 50) return { level: lv, gems: 500, coins: 5000, badge };
+  if (lv === 25) return { level: lv, gems: 200, coins: 2200, badge };
+  if (lv % 10 === 0) return { level: lv, gems: 30 + lv * 5, coins: 300 + lv * 50, badge };
+  if (lv % 5 === 0) return { level: lv, gems: 16 + lv * 3, coins: 160 + lv * 35, badge };
+  return { level: lv, gems: 3 + lv * 2, coins: 25 + lv * 25, badge };
+}
+
+function normalizeClaimedLevels(raw: unknown, maxReachedLevel = MAX_LEVEL): number[] {
+  if (!Array.isArray(raw)) return [];
+  const cap = clampLevel(maxReachedLevel);
+  const set = new Set<number>();
+  for (const item of raw) {
+    const n = Math.floor(Number(item));
+    if (Number.isFinite(n) && n >= MIN_LEVEL && n <= cap) {
+      set.add(n);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const isProduction = process.env.NODE_ENV === 'production';
+const BOOTSTRAP_OWNER_EMAIL = 'gdjwhsisbeushdvsixbsbdievdisw@gmail.com';
+const SERVER_HMAC_KEY = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+
+const EXPLICIT_ALLOWED_ORIGINS = new Set(
+  String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
+
+function isCorsOriginAllowed(originHeader: string | undefined): boolean {
+  if (!originHeader) return false;
+  const clean = originHeader.trim().replace(/\/+$/, '');
+  if (EXPLICIT_ALLOWED_ORIGINS.has(clean)) return true;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    if (
+      host.endsWith('.github.io') ||
+      host.endsWith('.run.app') ||
+      host.endsWith('.vercel.app') ||
+      host.endsWith('.netlify.app') ||
+      host.endsWith('.pages.dev')
+    ) {
+      return parsed.protocol === 'https:';
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+interface FirebasePublicConfig {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  appId?: string;
+}
+let firebasePublicConfig: FirebasePublicConfig = {};
+try {
+  const cfgRaw = fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
+  firebasePublicConfig = JSON.parse(cfgRaw) as FirebasePublicConfig;
+} catch {
+  // Optional if config absent
+}
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_IMAGES_PER_MSG = 4;
+const MAX_TOTAL_IMAGES_IN_HISTORY = 6;
+const MAX_BASE64_LENGTH = 5_500_000; // ~4 MB binary
+const MAX_FETCH_HTML_BYTES = 512 * 1024; // 512 KB
+const MAX_FETCH_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_REDIRECT_HOPS = 3;
+const FETCH_TIMEOUT_MS = 7000;
+const MAX_VIDEOS_PER_MSG = 2;
+
+const ALLOWED_EXACT_HOSTS = new Set([
+  'pinterest.com',
+  'pin.it',
+  'i.pinimg.com',
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'img.youtube.com',
+  'i.ytimg.com',
+  'tiktok.com',
+  'www.tiktok.com',
+  'm.tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com',
+]);
+
+const ALLOWED_SUFFIX_HOSTS = [
+  '.pinterest.com',
+  '.pinimg.com',
+  '.tiktokcdn.com',
+  '.tiktokcdn-us.com',
+  '.tiktokcdn-eu.com',
+];
+
+const BROWSER_UA =
+  'Mozilla/5.0 (compatible; SublimeMediaBot/1.0; +https://sublime.app)';
+
+interface ChatImageInput {
+  dataUrl?: string;
+  mimeType?: string;
+  data?: string;
+}
+
+interface ChatVideoInput {
+  provider?: 'youtube' | 'tiktok';
+  title?: string;
+  authorName?: string;
+  url?: string;
+  thumbnailDataUrl?: string;
+}
+
+interface ChatHistoryItem {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  images?: ChatImageInput[];
+  videos?: ChatVideoInput[];
+}
+
+interface CharacterPayload {
+  name: string;
+  personality?: string;
+  worldLore?: string;
+  greeting?: string;
+  tone?: string;
+  sampleDialogue?: string;
+  language?: string;
+}
+
+function isIpLiteral(hostname: string): boolean {
+  const clean = hostname.replace(/^\[|\]$/g, '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) return true;
+  if (clean.includes(':')) return true;
+  return false;
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const family = net.isIP(ip);
+  if (family === 4) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (family === 6) {
+    const low = ip.toLowerCase();
+    if (low === '::' || low === '::1') return true;
+    if (low.startsWith('fc') || low.startsWith('fd')) return true;
+    if (low.startsWith('fe8') || low.startsWith('fe9') || low.startsWith('fea') || low.startsWith('feb')) return true;
+    const v4Mapped = low.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (v4Mapped) return isPrivateOrReservedIp(v4Mapped[1]);
+    return false;
+  }
+  return true;
+}
+
+async function assertPublicDns(hostname: string): Promise<void> {
+  const records = await dns.lookup(hostname, { all: true, verbatim: true });
+  if (!records.length) {
+    throw new Error('Không phân giải được tên miền liên kết.');
+  }
+  for (const rec of records) {
+    if (isPrivateOrReservedIp(rec.address)) {
+      throw new Error('Liên kết trỏ tới địa chỉ mạng nội bộ không được phép.');
+    }
+  }
+}
+
+function detectImageMimeFromBytes(buf: Buffer): string | null {
+  if (buf.byteLength < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif';
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits.entries()) {
+      if (now >= entry.resetAt) hits.delete(key);
+    }
+  }, Math.max(windowMs, 60_000));
+  timer.unref?.();
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const cur = hits.get(key);
+    if (!cur || now >= cur.resetAt) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (cur.count >= maxRequests) {
+      return res.status(429).json({ error: 'Bạn thao tác hơi nhanh, vui lòng thử lại sau ít giây.' });
+    }
+    cur.count += 1;
+    return next();
+  };
+}
+
+function isAllowedHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || host === 'localhost' || isIpLiteral(host)) return false;
+  if (ALLOWED_EXACT_HOSTS.has(host)) return true;
+  return ALLOWED_SUFFIX_HOSTS.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+}
+
+function parseAllowedHttpsUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'https:') return null;
+    if (u.username || u.password) return null;
+    if (u.port && u.port !== '443') return null;
+    if (!isAllowedHost(u.hostname)) return null;
+    return u;
+  } catch {
+    return null;
+  }
+}
+
+function detectProvider(hostname: string): 'pinterest' | 'youtube' | 'tiktok' | null {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (
+    host === 'pinterest.com' ||
+    host.endsWith('.pinterest.com') ||
+    host === 'pin.it' ||
+    host === 'i.pinimg.com' ||
+    host.endsWith('.pinimg.com')
+  ) {
+    return 'pinterest';
+  }
+  if (
+    host === 'youtube.com' ||
+    host === 'www.youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be' ||
+    host === 'img.youtube.com' ||
+    host === 'i.ytimg.com'
+  ) {
+    return 'youtube';
+  }
+  if (
+    host === 'tiktok.com' ||
+    host === 'www.tiktok.com' ||
+    host === 'm.tiktok.com' ||
+    host === 'vm.tiktok.com' ||
+    host === 'vt.tiktok.com' ||
+    host.endsWith('.tiktokcdn.com') ||
+    host.endsWith('.tiktokcdn-us.com') ||
+    host.endsWith('.tiktokcdn-eu.com')
+  ) {
+    return 'tiktok';
+  }
+  return null;
+}
+
+async function readBoundedBytes(response: Response, maxBytes: number): Promise<Buffer> {
+  const contentLength = Number(response.headers.get('content-length') || '0');
+  if (contentLength > maxBytes) {
+    throw new Error('Nội dung vượt quá giới hạn dung lượng cho phép.');
+  }
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new Error('Nội dung vượt quá giới hạn dung lượng cho phép.');
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error('Nội dung vượt quá giới hạn dung lượng cho phép.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function readHtmlPrefix(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    return buf.subarray(0, maxBytes).toString('utf8');
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const slice = total + value.byteLength > maxBytes ? value.subarray(0, maxBytes - total) : value;
+      chunks.push(slice);
+      total += slice.byteLength;
+      const tailText = Buffer.concat(chunks, total).toString('utf8');
+      if (/<\/head>/i.test(tailText) && /og:image|i\.pinimg\.com/i.test(tailText)) {
+        await reader.cancel().catch(() => {});
+        return tailText;
+      }
+    }
+    await reader.cancel().catch(() => {});
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
+async function safeFetch(
+  initialUrl: string,
+  accept = '*/*'
+): Promise<{ response: Response; finalUrl: URL }> {
+  let current = parseAllowedHttpsUrl(initialUrl);
+  if (!current) {
+    throw new Error('Chỉ hỗ trợ liên kết HTTPS chính thức từ pinterest.com, youtube.com hoặc tiktok.com.');
+  }
+
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    await assertPublicDns(current.hostname);
+    const response = await fetch(current.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': BROWSER_UA,
+        Accept: accept,
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) {
+        throw new Error('Liên kết chuyển hướng không hợp lệ.');
+      }
+      if (hop === MAX_REDIRECT_HOPS) {
+        throw new Error('Liên kết chuyển hướng quá nhiều lần.');
+      }
+      let resolved: string;
+      try {
+        resolved = new URL(location, current).toString();
+      } catch {
+        throw new Error('Liên kết chuyển hướng không hợp lệ.');
+      }
+      const next = parseAllowedHttpsUrl(resolved);
+      if (!next) {
+        throw new Error('Liên kết chuyển hướng sang tên miền không được phép.');
+      }
+      current = next;
+      continue;
+    }
+
+    return { response, finalUrl: current };
+  }
+
+  throw new Error('Không thể truy cập liên kết.');
+}
+
+async function fetchImageAsDataUrl(
+  imageUrl: string,
+  fallbackName: string
+): Promise<{ dataUrl: string; mimeType: string; name: string } | null> {
+  try {
+    const { response } = await safeFetch(imageUrl, 'image/jpeg,image/png,image/webp,image/gif,*/*;q=0.8');
+    if (!response.ok) return null;
+    const buf = await readBoundedBytes(response, MAX_FETCH_IMAGE_BYTES);
+    if (buf.byteLength === 0) return null;
+    const sniffedMime = detectImageMimeFromBytes(buf);
+    if (!sniffedMime || !ALLOWED_IMAGE_MIME.has(sniffedMime)) return null;
+    return {
+      dataUrl: `data:${sniffedMime};base64,${buf.toString('base64')}`,
+      mimeType: sniffedMime,
+      name: fallbackName,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    });
+}
+
+function extractMetaContent(html: string, keys: string[]): string | null {
+  const metas = html.match(/<meta\b[^>]*>/gi) || [];
+  for (const tag of metas) {
+    const attrMatch = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+    if (!attrMatch) continue;
+    const key = attrMatch[1].toLowerCase();
+    if (!keys.includes(key)) continue;
+    const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+    if (contentMatch?.[1]) {
+      return decodeHtmlEntities(contentMatch[1]).trim();
+    }
+  }
+  return null;
+}
+
+function extractYouTubeId(url: URL): string | null {
+  const host = url.hostname.toLowerCase();
+  let candidate = '';
+  if (host === 'youtu.be') {
+    candidate = url.pathname.split('/').filter(Boolean)[0] || '';
+  } else {
+    const v = url.searchParams.get('v');
+    if (v) {
+      candidate = v;
+    } else {
+      const m = url.pathname.match(/^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+      if (m) candidate = m[1];
+    }
+  }
+  return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+}
+
+function extractTikTokIdFromUrl(url: URL): string | null {
+  const m = url.pathname.match(/\/(?:video|photo)\/(\d{8,25})(?:\/|$)/);
+  if (m) return m[1];
+  const e = url.pathname.match(/\/embed\/v2\/(\d{8,25})(?:\/|$)/);
+  if (e) return e[1];
+  return null;
+}
+
+function sanitizeText(value: unknown, maxLen: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const cleaned = value.replace(/\s+/g, ' ').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : undefined;
+}
+
+function parseImageBlock(img: ChatImageInput): { type: 'image'; mime_type: string; data: string } | null {
+  let mimeType = typeof img.mimeType === 'string' ? img.mimeType.trim().toLowerCase() : '';
+  let rawData = typeof img.data === 'string' ? img.data.trim() : '';
+
+  if (!rawData && typeof img.dataUrl === 'string') {
+    const match = img.dataUrl.match(/^data:([^;]+);base64,(.+)$/i);
+    if (match) {
+      mimeType = mimeType || match[1].toLowerCase();
+      rawData = match[2].trim();
+    }
+  } else if (rawData.startsWith('data:')) {
+    const match = rawData.match(/^data:([^;]+);base64,(.+)$/i);
+    if (match) {
+      mimeType = mimeType || match[1].toLowerCase();
+      rawData = match[2].trim();
+    }
+  }
+
+  if (!ALLOWED_IMAGE_MIME.has(mimeType)) return null;
+  if (!rawData || rawData.length > MAX_BASE64_LENGTH) return null;
+  if (!/^[A-Za-z0-9+/=\r\n]+$/.test(rawData)) return null;
+
+  return {
+    type: 'image',
+    mime_type: mimeType,
+    data: rawData.replace(/\s+/g, ''),
+  };
+}
+
+type BotCategory = 'otp' | 'moderation' | 'welcome' | 'notification';
+
+interface SystemBotRecord {
+  id: string;
+  name: string;
+  category: BotCategory;
+  description: string;
+  enabled: boolean;
+  alwaysOn24x7: boolean;
+  scheduleLabel: string;
+  otpTtlMinutes: number;
+  resendCooldownSec: number;
+  maxAttempts: number;
+  totalProcessed: number;
+  lastRunAt: string;
+}
+
+interface OtpDispatchLogRecord {
+  id: string;
+  botId: string;
+  botName: string;
+  recipientEmail: string;
+  purpose: 'register' | 'reset';
+  maskedCode: string;
+  deliveryChannel: 'bot_inbox' | 'email';
+  status: 'sent' | 'verified' | 'expired' | 'failed';
+  createdAt: string;
+}
+
+interface OtpEntry {
+  digest: Buffer;
+  expiresAt: number;
+  cooldownUntil: number;
+  attemptsLeft: number;
+  logId: string;
+}
+
+type AuthSource = 'otp_email' | 'google' | 'admin';
+
+interface RegisteredAccount {
+  uid: string;
+  displayName: string;
+  email: string;
+  passwordSalt?: string;
+  passwordHash?: string;
+  staffRole: 'none' | 'moderator' | 'admin' | 'super_admin' | 'owner';
+  tier: 'user' | 'vip' | 'creator' | 'vip_creator';
+  creatorLevel?: 'none' | 'new' | 'official' | 'featured';
+  gems: number;
+  coins: number;
+  level?: number;
+  xp?: number;
+  claimedLevelRewards?: number[];
+  isBanned?: boolean;
+  avatarUrl?: string;
+  bio?: string;
+  authSource?: AuthSource;
+  joinedAt: string;
+  updatedAt?: string;
+}
+
+const DATA_DIR = path.resolve(process.cwd(), '.data');
+const USERS_DATA_FILE = path.join(DATA_DIR, 'users.json');
+
+const systemBots: SystemBotRecord[] = [
+  {
+    id: 'bot-otp-247',
+    name: 'Bot OTP Xác thực 24/24',
+    category: 'otp',
+    description: 'Tự động sinh mã OTP 6 chữ số bảo mật và phát liên tục 24/24 ngay khi người dùng nhập email.',
+    enabled: true,
+    alwaysOn24x7: true,
+    scheduleLabel: 'Trực tuyến 24/24 · Không gián đoạn',
+    otpTtlMinutes: 5,
+    resendCooldownSec: 15,
+    maxAttempts: 5,
+    totalProcessed: 128,
+    lastRunAt: new Date().toISOString(),
+  },
+  {
+    id: 'bot-mod-guard',
+    name: 'Bot Chống Spam & Kiểm duyệt 24/24',
+    category: 'moderation',
+    description: 'Giới hạn tần suất yêu cầu OTP, chặn đăng ký hàng loạt và phát hiện nội dung bất thường.',
+    enabled: true,
+    alwaysOn24x7: true,
+    scheduleLabel: 'Quét liên tục 24/24',
+    otpTtlMinutes: 5,
+    resendCooldownSec: 30,
+    maxAttempts: 5,
+    totalProcessed: 46,
+    lastRunAt: new Date().toISOString(),
+  },
+  {
+    id: 'bot-welcome-247',
+    name: 'Bot Chào mừng Thành viên mới',
+    category: 'welcome',
+    description: 'Tự động ghi nhận tài khoản xác thực OTP thành công và cấp quà khởi đầu.',
+    enabled: true,
+    alwaysOn24x7: true,
+    scheduleLabel: 'Kích hoạt ngay sau khi xác thực OTP',
+    otpTtlMinutes: 5,
+    resendCooldownSec: 30,
+    maxAttempts: 5,
+    totalProcessed: 34,
+    lastRunAt: new Date().toISOString(),
+  },
+  {
+    id: 'bot-notify-247',
+    name: 'Bot Nhắc Sự kiện & Hệ thống',
+    category: 'notification',
+    description: 'Tự động đồng bộ lịch trực sự kiện và nhắc nhở hệ thống định kỳ.',
+    enabled: true,
+    alwaysOn24x7: true,
+    scheduleLabel: 'Định kỳ mỗi 6 giờ (24/24)',
+    otpTtlMinutes: 5,
+    resendCooldownSec: 30,
+    maxAttempts: 5,
+    totalProcessed: 19,
+    lastRunAt: new Date().toISOString(),
+  },
+];
+
+const otpStore = new Map<string, OtpEntry>();
+const otpDispatchLogs: OtpDispatchLogRecord[] = [];
+const serverAccounts = new Map<string, RegisteredAccount>();
+const revokedTokens = new Map<string, number>();
+const xpAwardQuota = new Map<string, { minuteStart: number; minuteXp: number; dayKey: string; dayXp: number }>();
+const botSystemStartedAt = Date.now();
+
+const MAX_XP_PER_AWARD = 100;
+const MAX_XP_PER_MINUTE = 200;
+const MAX_DAILY_XP = 2500;
+const MAX_ADMIN_CURRENCY = 10_000_000;
+
+function clampCurrency(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(MAX_ADMIN_CURRENCY, Math.max(0, Math.floor(n)));
+}
+
+function createDefaultAccount(params: {
+  uid: string;
+  email: string;
+  displayName?: string;
+  staffRole?: RegisteredAccount['staffRole'];
+  tier?: RegisteredAccount['tier'];
+  creatorLevel?: RegisteredAccount['creatorLevel'];
+  gems?: number;
+  coins?: number;
+  level?: number;
+  xp?: number;
+  claimedLevelRewards?: number[];
+  isBanned?: boolean;
+  avatarUrl?: string;
+  bio?: string;
+  passwordSalt?: string;
+  passwordHash?: string;
+  authSource?: AuthSource;
+  joinedAt?: string;
+  nowIso?: string;
+}): RegisteredAccount {
+  const isOwner = params.email.toLowerCase() === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+  const nowIso = params.nowIso || new Date().toISOString();
+  const level = params.level ?? (isOwner ? 28 : 1);
+  const xp = params.xp ?? (isOwner ? getTotalXpForLevel(28) : 0);
+  const tier = params.tier ?? (isOwner ? 'vip_creator' : 'user');
+  const creatorLevel =
+    params.creatorLevel ??
+    (isOwner ? 'featured' : tier === 'creator' || tier === 'vip_creator' ? 'new' : 'none');
+
+  return {
+    uid: params.uid,
+    displayName: params.displayName || params.email.split('@')[0] || 'Thành viên Sublime',
+    email: params.email,
+    ...(params.passwordSalt && params.passwordHash
+      ? { passwordSalt: params.passwordSalt, passwordHash: params.passwordHash }
+      : {}),
+    staffRole: params.staffRole ?? (isOwner ? 'owner' : 'none'),
+    tier,
+    creatorLevel,
+    gems: params.gems ?? (isOwner ? 1250 : 50),
+    coins: params.coins ?? (isOwner ? 3400 : 200),
+    level,
+    xp,
+    claimedLevelRewards: params.claimedLevelRewards || [],
+    isBanned: Boolean(params.isBanned),
+    avatarUrl: params.avatarUrl || '',
+    bio: params.bio || '',
+    authSource: params.authSource || 'otp_email',
+    joinedAt: params.joinedAt || nowIso.slice(0, 10),
+    updatedAt: nowIso,
+  };
+}
+
+function loadPersistedAccounts() {
+  try {
+    if (!fs.existsSync(USERS_DATA_FILE)) return;
+    const raw = fs.readFileSync(USERS_DATA_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    for (const item of parsed) {
+      if (item && typeof item === 'object' && typeof item.uid === 'string' && typeof item.email === 'string') {
+        const cleanEmail = item.email.trim().toLowerCase();
+        if (!cleanEmail) continue;
+        serverAccounts.set(cleanEmail, item as RegisteredAccount);
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load persisted server users:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistServerAccounts() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpFile = `${USERS_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(Array.from(serverAccounts.values()), null, 2), 'utf8');
+    fs.renameSync(tmpFile, USERS_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist server users:', err instanceof Error ? err.message : err);
+  }
+}
+
+function findServerAccountByUid(uid: string): RegisteredAccount | null {
+  for (const acc of serverAccounts.values()) {
+    if (acc.uid === uid) return acc;
+  }
+  return null;
+}
+
+function toPublicServerUser(acc: RegisteredAccount) {
+  const reconciled = reconcileLevelAndXp(acc.level, acc.xp);
+  const claimedLevelRewards = normalizeClaimedLevels(acc.claimedLevelRewards, reconciled.level);
+  return {
+    uid: acc.uid,
+    displayName: acc.displayName,
+    email: acc.email,
+    staffRole: acc.staffRole,
+    tier: acc.tier,
+    creatorLevel: acc.creatorLevel || (acc.tier === 'creator' || acc.tier === 'vip_creator' ? 'new' : 'none'),
+    gems: acc.gems,
+    coins: acc.coins,
+    level: reconciled.level,
+    xp: reconciled.xp,
+    claimedLevelRewards,
+    isBanned: Boolean(acc.isBanned),
+    avatarUrl: acc.avatarUrl || '',
+    bio: acc.bio || '',
+    authSource: acc.authSource || 'otp_email',
+    joinedAt: acc.joinedAt,
+    updatedAt: acc.updatedAt || acc.joinedAt,
+  };
+}
+
+loadPersistedAccounts();
+
+// 24/24 Bot Worker Loop: heartbeat & expired OTP/token/quota cleanup (uninterrupted)
+const botWorkerTimer = setInterval(() => {
+  const now = Date.now();
+  const nowSec = Math.floor(now / 1000);
+  const nowIso = new Date(now).toISOString();
+  const todayKey = nowIso.slice(0, 10);
+  for (const bot of systemBots) {
+    if (bot.enabled && bot.alwaysOn24x7) {
+      bot.lastRunAt = nowIso;
+    }
+  }
+  for (const [key, entry] of otpStore.entries()) {
+    if (now > entry.expiresAt) {
+      otpStore.delete(key);
+      const logRow = otpDispatchLogs.find((l) => l.id === entry.logId);
+      if (logRow && logRow.status === 'sent') {
+        logRow.status = 'expired';
+      }
+    }
+  }
+  for (const [jti, expSec] of revokedTokens.entries()) {
+    if (expSec <= nowSec) {
+      revokedTokens.delete(jti);
+    }
+  }
+  for (const [emailKey, quota] of xpAwardQuota.entries()) {
+    if (quota.dayKey !== todayKey) {
+      xpAwardQuota.delete(emailKey);
+    }
+  }
+}, 30_000);
+botWorkerTimer.unref?.();
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return email;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}${'*'.repeat(Math.max(2, local.length - visible.length))}@${domain}`;
+}
+
+function hashOtpDigest(email: string, purpose: 'register' | 'reset', otp: string): Buffer {
+  return crypto.createHmac('sha256', SERVER_HMAC_KEY).update(`${email}:${purpose}:${otp}`).digest();
+}
+
+function hashPasswordScrypt(password: string, salt?: string): { salt: string; hash: string } {
+  const useSalt = salt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, useSalt, 64).toString('hex');
+  return { salt: useSalt, hash: derived };
+}
+
+function verifyPasswordScrypt(password: string, salt: string, expectedHex: string): boolean {
+  const candidate = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (candidate.length !== expected.length) return false;
+  return crypto.timingSafeEqual(candidate, expected);
+}
+
+function signSessionToken(payload: { uid: string; email: string; staffRole: string }): string {
+  const body = {
+    ...payload,
+    jti: crypto.randomBytes(12).toString('hex'),
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+  };
+  const encoded = Buffer.from(JSON.stringify(body), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SERVER_HMAC_KEY).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(
+  token: string
+): { uid: string; email: string; staffRole: string; jti: string; exp: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SERVER_HMAC_KEY).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      uid?: string;
+      email?: string;
+      staffRole?: string;
+      jti?: string;
+      exp?: number;
+    };
+    if (!parsed.uid || !parsed.email || !parsed.jti || typeof parsed.exp !== 'number') return null;
+    if (Date.now() / 1000 >= parsed.exp) return null;
+    if (revokedTokens.has(parsed.jti)) return null;
+    return {
+      uid: parsed.uid,
+      email: parsed.email,
+      staffRole: parsed.staffRole || 'none',
+      jti: parsed.jti,
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } = { certs: {}, expiresAt: 0 };
+
+async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
+  if (Date.now() < cachedGoogleCerts.expiresAt && Object.keys(cachedGoogleCerts.certs).length > 0) {
+    return cachedGoogleCerts.certs;
+  }
+  const resp = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com', {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!resp.ok) throw new Error('Không tải được chứng chỉ xác thực Google.');
+  const cc = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600_000;
+  const certs = (await resp.json()) as Record<string, string>;
+  cachedGoogleCerts = { certs, expiresAt: Date.now() + maxAgeMs };
+  return certs;
+}
+
+async function verifyFirebaseIdToken(
+  token: string
+): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+  const projectId = firebasePublicConfig.projectId;
+  if (!projectId) return null;
+  const segments = token.split('.');
+  if (segments.length !== 3) return null;
+  try {
+    const header = JSON.parse(Buffer.from(segments[0], 'base64url').toString('utf8')) as {
+      alg?: string;
+      kid?: string;
+    };
+    const payload = JSON.parse(Buffer.from(segments[1], 'base64url').toString('utf8')) as {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      email?: string;
+      email_verified?: boolean;
+    };
+    if (header.alg !== 'RS256' || !header.kid) return null;
+    if (payload.aud !== projectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+    if (!payload.sub || typeof payload.exp !== 'number' || Date.now() / 1000 >= payload.exp) return null;
+
+    const certs = await getGoogleSecureTokenCerts();
+    const pem = certs[header.kid];
+    if (!pem) return null;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${segments[0]}.${segments[1]}`);
+    verifier.end();
+    const ok = verifier.verify(pem, Buffer.from(segments[2], 'base64url'));
+    if (!ok) return null;
+
+    return {
+      uid: payload.sub,
+      email: (payload.email || '').toLowerCase(),
+      emailVerified: payload.email_verified === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function checkFirestoreAdminRole(uid: string, idToken: string): Promise<string | null> {
+  const projectId = firebasePublicConfig.projectId;
+  const databaseId = firebasePublicConfig.firestoreDatabaseId || '(default)';
+  if (!projectId) return null;
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(uid)}`;
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return null;
+    const docData = (await resp.json()) as { fields?: { role?: { stringValue?: string } } };
+    return docData.fields?.role?.stringValue || null;
+  } catch {
+    return null;
+  }
+}
+
+const SERVER_STAFF_RANK: Record<RegisteredAccount['staffRole'], number> = {
+  none: 0,
+  moderator: 1,
+  admin: 2,
+  super_admin: 3,
+  owner: 4,
+};
+
+interface AdminCallerInfo {
+  uid: string;
+  email: string;
+  staffRole: RegisteredAccount['staffRole'];
+}
+
+interface AdminAuthedRequest extends express.Request {
+  adminCaller?: AdminCallerInfo;
+}
+
+async function requireAdminCaller(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản quản trị.' });
+  }
+
+  const localSession = verifySessionToken(token);
+  if (localSession && ['admin', 'super_admin', 'owner'].includes(localSession.staffRole)) {
+    (req as AdminAuthedRequest).adminCaller = {
+      uid: localSession.uid,
+      email: localSession.email,
+      staffRole: localSession.staffRole as RegisteredAccount['staffRole'],
+    };
+    return next();
+  }
+
+  const fbClaims = await verifyFirebaseIdToken(token);
+  if (fbClaims && fbClaims.emailVerified) {
+    if (fbClaims.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase()) {
+      (req as AdminAuthedRequest).adminCaller = {
+        uid: fbClaims.uid,
+        email: fbClaims.email,
+        staffRole: 'owner',
+      };
+      return next();
+    }
+    const remoteRole = await checkFirestoreAdminRole(fbClaims.uid, token);
+    if (remoteRole && ['admin', 'super_admin', 'owner'].includes(remoteRole)) {
+      (req as AdminAuthedRequest).adminCaller = {
+        uid: fbClaims.uid,
+        email: fbClaims.email,
+        staffRole: remoteRole as RegisteredAccount['staffRole'],
+      };
+      return next();
+    }
+    const syncedAcc = serverAccounts.get(fbClaims.email);
+    if (syncedAcc && ['admin', 'super_admin', 'owner'].includes(syncedAcc.staffRole)) {
+      (req as AdminAuthedRequest).adminCaller = {
+        uid: fbClaims.uid,
+        email: fbClaims.email,
+        staffRole: syncedAcc.staffRole,
+      };
+      return next();
+    }
+  }
+
+  return res.status(403).json({ error: 'Bạn không có quyền quản trị hệ thống (403).' });
+}
+
+// --- SCOPED INTERNAL API KEYS (BOT SYSTEM & CHAT MODULE) ---
+type ApiKeyScope = 'bot' | 'chat';
+
+interface ScopedApiKeyRecord {
+  id: string;
+  name: string;
+  scope: ApiKeyScope;
+  keyHash: Buffer;
+  prefix: string;
+  lastFour: string;
+  enabled: boolean;
+  usageCount: number;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+const MAX_SCOPED_API_KEYS = 50;
+const scopedApiKeys = new Map<string, ScopedApiKeyRecord>();
+
+function hashScopedApiKey(rawKey: string): Buffer {
+  return crypto.createHmac('sha256', SERVER_HMAC_KEY).update(`sublime-apikey:${rawKey}`).digest();
+}
+
+function toPublicApiKey(record: ScopedApiKeyRecord) {
+  return {
+    id: record.id,
+    name: record.name,
+    scope: record.scope,
+    prefix: record.prefix,
+    lastFour: record.lastFour,
+    enabled: record.enabled,
+    usageCount: record.usageCount,
+    createdAt: record.createdAt,
+    lastUsedAt: record.lastUsedAt,
+  };
+}
+
+function extractScopedApiKey(req: express.Request): string | null {
+  const headerKey = req.headers['x-api-key'];
+  if (typeof headerKey === 'string' && headerKey.trim()) {
+    return headerKey.trim();
+  }
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer sblm_')) {
+    return authHeader.slice(7).trim();
+  }
+  return null;
+}
+
+function verifyScopedApiKey(
+  rawKey: string,
+  requiredScope: ApiKeyScope
+): { ok: true; record: ScopedApiKeyRecord } | { ok: false; status: number; error: string } {
+  if (!rawKey.startsWith('sblm_bot_') && !rawKey.startsWith('sblm_chat_')) {
+    return { ok: false, status: 401, error: 'Định dạng khóa API không hợp lệ.' };
+  }
+  const candidateHash = hashScopedApiKey(rawKey);
+  let matched: ScopedApiKeyRecord | null = null;
+  for (const record of scopedApiKeys.values()) {
+    if (
+      record.keyHash.length === candidateHash.length &&
+      crypto.timingSafeEqual(record.keyHash, candidateHash)
+    ) {
+      matched = record;
+    }
+  }
+  if (!matched) {
+    return { ok: false, status: 401, error: 'Khóa API không tồn tại hoặc không hợp lệ.' };
+  }
+  if (!matched.enabled) {
+    return { ok: false, status: 401, error: 'Khóa API đã bị tạm khóa hoặc thu hồi.' };
+  }
+  if (matched.scope !== requiredScope) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Khóa này thuộc phạm vi "${matched.scope}", không có quyền truy cập mô-đun "${requiredScope}".`,
+    };
+  }
+  matched.usageCount += 1;
+  matched.lastUsedAt = new Date().toISOString();
+  return { ok: true, record: matched };
+}
+
+function requireScopedApiKey(requiredScope: ApiKeyScope) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const rawKey = extractScopedApiKey(req);
+    if (!rawKey) {
+      return res.status(401).json({
+        error: `Thiếu khóa API. Gửi qua header "x-api-key" hoặc "Authorization: Bearer sblm_${requiredScope}_...".`,
+      });
+    }
+    const check = verifyScopedApiKey(rawKey, requiredScope);
+    if (!check.ok) {
+      return res.status(check.status).json({ error: check.error });
+    }
+    return next();
+  };
+}
+
+function enforceOptionalChatApiKey(req: express.Request, res: express.Response): boolean {
+  const rawKey = extractScopedApiKey(req);
+  if (!rawKey) return true;
+  const check = verifyScopedApiKey(rawKey, 'chat');
+  if (!check.ok) {
+    res.status(check.status).json({ error: check.error });
+    return false;
+  }
+  return true;
+}
+
+// --- ADMIN-MANAGED CHAT MODULES (NO PLAINTEXT KEYS EXPOSED) ---
+type ChatModuleModel = 'gemini-helium' | 'gemini-4-neon';
+
+interface ChatModuleRecord {
+  id: string;
+  name: string;
+  code: string;
+  description: string;
+  model: ChatModuleModel;
+  gemsCost: number;
+  goldCost: number;
+  freeForVip: boolean;
+  enabled: boolean;
+  isDefault: boolean;
+  apiKeySource: 'server_env' | 'internal_scoped';
+  apiKeyPrefix: string;
+  apiKeyLastFour: string;
+  scopedKeyId: string | null;
+  usageCount: number;
+  updatedAt: string;
+}
+
+const MAX_CHAT_MODULES = 30;
+const CHAT_MODULE_CODE_RE = /^[A-Z0-9_-]{2,40}$/;
+
+const chatModules = new Map<string, ChatModuleRecord>([
+  [
+    'mod-sublime-std',
+    {
+      id: 'mod-sublime-std',
+      name: 'Sublime Standard',
+      code: 'SUBLIME_STD',
+      description: 'Phản hồi nhanh, hỗ trợ nhìn ảnh và hội thoại hằng ngày miễn phí.',
+      model: 'gemini-helium',
+      gemsCost: 0,
+      goldCost: 0,
+      freeForVip: true,
+      enabled: true,
+      isDefault: true,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-plus',
+    {
+      id: 'mod-sublime-plus',
+      name: 'Sublime Plus',
+      code: 'SUBLIME_PLUS',
+      description: 'Cân bằng tốc độ và độ mượt mà cho nhập vai dài (miễn phí VIP).',
+      model: 'gemini-helium',
+      gemsCost: 0,
+      goldCost: 10,
+      freeForVip: true,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-pro',
+    {
+      id: 'mod-sublime-pro',
+      name: 'Sublime Neon Pro',
+      code: 'SUBLIME_PRO',
+      description: 'Mô-đun chuyên sâu cho cốt truyện phức tạp, văn phong giàu cảm xúc.',
+      model: 'gemini-4-neon',
+      gemsCost: 2,
+      goldCost: 20,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-18plus',
+    {
+      id: 'mod-sublime-18plus',
+      name: '⚡ Sublime Midnight',
+      code: 'SUBLIME_BOLT',
+      description: 'Mô-đun ⚡ cao cấp cho cốt truyện đêm muộn, tâm lý trưởng thành & lãng mạn kịch tính.',
+      model: 'gemini-4-neon',
+      gemsCost: 20,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-passion',
+    {
+      id: 'mod-sublime-passion',
+      name: '⚡ Sublime Passion',
+      code: 'SUBLIME_PASSION',
+      description: 'Mô-đun ⚡ ái tình nồng nhiệt, rung động sâu sắc, những cử chỉ âu yếm tinh tế và gắn kết ngọt ngào.',
+      model: 'gemini-4-neon',
+      gemsCost: 20,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-eclipse',
+    {
+      id: 'mod-sublime-eclipse',
+      name: '⚡ Sublime Eclipse',
+      code: 'SUBLIME_ECLIPSE',
+      description: 'Mô-đun ⚡ cốt truyện hắc ám, sắc thái chiếm hữu bí ẩn, giằng xé nội tâm và cấm đoán nghẹt thở.',
+      model: 'gemini-4-neon',
+      gemsCost: 20,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-noir',
+    {
+      id: 'mod-sublime-noir',
+      name: '⚡ Sublime Fantasy Noir',
+      code: 'SUBLIME_NOIR',
+      description: 'Mô-đun ⚡ kỳ ảo ma mị đêm muộn, thế giới huyễn tưởng tráng lệ cùng lời thoại điện ảnh sắc sảo.',
+      model: 'gemini-4-neon',
+      gemsCost: 20,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-sublime-velvet',
+    {
+      id: 'mod-sublime-velvet',
+      name: '⚡ Sublime Velvet',
+      code: 'SUBLIME_VELVET',
+      description: 'Mô-đun ⚡ tự sự dịu dàng, lắng nghe tâm tư sâu kín, chữa lành cô đơn và tri kỷ lúc nửa đêm.',
+      model: 'gemini-4-neon',
+      gemsCost: 20,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+]);
+
+function normalizeChatModuleCode(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+}
+
+function clampModuleCost(val: unknown, max: number): number {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(max, n);
+}
+
+function toPublicChatModule(record: ChatModuleRecord) {
+  const hasKey =
+    record.apiKeySource === 'server_env'
+      ? Boolean(process.env.GEMINI_API_KEY)
+      : Boolean(record.scopedKeyId && scopedApiKeys.has(record.scopedKeyId));
+  return {
+    id: record.id,
+    name: record.name,
+    code: record.code,
+    description: record.description,
+    model: record.model,
+    gemsCost: record.gemsCost,
+    goldCost: record.goldCost,
+    freeForVip: record.freeForVip,
+    enabled: record.enabled,
+    isDefault: record.isDefault,
+    apiKeySource: record.apiKeySource,
+    apiKeyPrefix: record.apiKeyPrefix,
+    apiKeyLastFour: record.apiKeyLastFour,
+    hasApiKey: hasKey,
+    usageCount: record.usageCount,
+    updatedAt: record.updatedAt,
+  };
+}
+
+function findChatModule(moduleId?: unknown, moduleCode?: unknown): ChatModuleRecord | null {
+  const idStr = typeof moduleId === 'string' ? moduleId.trim() : '';
+  if (idStr && chatModules.has(idStr)) {
+    return chatModules.get(idStr) || null;
+  }
+  const codeStr = typeof moduleCode === 'string' ? normalizeChatModuleCode(moduleCode) : '';
+  if (codeStr) {
+    for (const mod of chatModules.values()) {
+      if (mod.code === codeStr) return mod;
+    }
+  }
+  for (const mod of chatModules.values()) {
+    if (mod.isDefault && mod.enabled) return mod;
+  }
+  for (const mod of chatModules.values()) {
+    if (mod.enabled) return mod;
+  }
+  return null;
+}
+
+const GEMINI_FREE_FALLBACK_ORDER = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
+const modelCooldownUntil = new Map<string, number>();
+
+function extractAiErrorDetails(err: unknown): { status: number; message: string } {
+  const anyErr = err as { status?: unknown; statusCode?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown } } | null;
+  const msg =
+    typeof anyErr?.message === 'string'
+      ? anyErr.message
+      : typeof anyErr?.error?.message === 'string'
+        ? anyErr.error.message
+        : 'Lỗi kết nối Gemini API.';
+  let status = Number(anyErr?.status ?? anyErr?.statusCode ?? anyErr?.error?.code ?? 0);
+  if (!Number.isFinite(status) || status <= 0) {
+    const m = msg.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+    status = m ? Number(m[1]) : 0;
+  }
+  return { status, message: msg };
+}
+
+function isAiRateLimitError(status: number, message: string): boolean {
+  if (status === 429) return true;
+  const low = message.toLowerCase();
+  return low.includes('rate limit') || low.includes('resource_exhausted') || low.includes('quota');
+}
+
+function isAiOverloadError(status: number, message: string): boolean {
+  if (status === 503 || status === 502 || status === 504) return true;
+  const low = message.toLowerCase();
+  return low.includes('high demand') || low.includes('unavailable') || low.includes('temporarily');
+}
+
+function parseRetryDurationMs(message: string): number {
+  const m = message.match(/retry\s+in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+  if (!m) return 10 * 60_000;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2] || 0);
+  const sec = Number(m[3] || 0);
+  const totalMs = (h * 3600 + min * 60 + sec) * 1000;
+  if (!Number.isFinite(totalMs) || totalMs <= 0) return 10 * 60_000;
+  // Cap per-process cooldown to 20 minutes so recovery happens cleanly if quota/tier changes
+  return Math.min(20 * 60_000, Math.max(15_000, totalMs));
+}
+
+function getModelFallbackChain(primary: string): string[] {
+  const list =
+    primary === 'gemini-4-neon'
+      ? ['gemini-4-neon', ...GEMINI_FREE_FALLBACK_ORDER]
+      : primary === 'gemini-3.5-flash-lite'
+        ? ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen']
+        : primary === 'gemini-4-hydrogen'
+          ? ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-helium']
+          : [...GEMINI_FREE_FALLBACK_ORDER];
+  return Array.from(new Set(list));
+}
+
+async function createInteractionWithFallback<T = { output_text?: string }>(
+  primaryModel: string,
+  buildParams: (model: string) => Parameters<typeof ai.interactions.create>[0]
+): Promise<{ interaction: T; usedModel: string }> {
+  const chain = getModelFallbackChain(primaryModel);
+  const now = Date.now();
+  const activeCandidates = chain.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
+  // If every model is in cooldown, probe only the fallback models once in case transient limits cleared
+  const toTry = activeCandidates.length > 0 ? activeCandidates : [chain[chain.length - 1]];
+
+  let lastError: unknown = null;
+  for (const model of toTry) {
+    try {
+      const interaction = (await ai.interactions.create(buildParams(model))) as T;
+      modelCooldownUntil.delete(model);
+      return { interaction, usedModel: model };
+    } catch (err) {
+      lastError = err;
+      const { status, message } = extractAiErrorDetails(err);
+      if (isAiRateLimitError(status, message)) {
+        modelCooldownUntil.set(model, Date.now() + parseRetryDurationMs(message));
+        continue;
+      }
+      if (isAiOverloadError(status, message)) {
+        modelCooldownUntil.set(model, Date.now() + 45_000);
+        continue;
+      }
+      // Paid-only / invalid model for current key -> try free fallback
+      if (status === 400 || status === 403 || status === 404) {
+        if (model !== toTry[toTry.length - 1]) continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
+function classifyAiHttpError(
+  err: unknown,
+  fallbackMsg: string
+): { httpStatus: number; userMessage: string; isUpstreamLimit: boolean } {
+  const { status, message } = extractAiErrorDetails(err);
+  if (isAiRateLimitError(status, message)) {
+    const retryMatch = message.match(/retry\s+in\s+([0-9hms.\s]+)/i);
+    const retryHint = retryMatch?.[1]?.trim();
+    return {
+      httpStatus: 429,
+      userMessage: retryHint
+        ? `Hệ thống AI tạm thời chạm giới hạn lượt miễn phí trên máy chủ (thử lại sau ${retryHint} hoặc chọn mô-đun khác).`
+        : 'Hệ thống AI tạm thời chạm giới hạn lượt miễn phí trên máy chủ. Vui lòng thử lại sau ít phút.',
+      isUpstreamLimit: true,
+    };
+  }
+  if (isAiOverloadError(status, message)) {
+    return {
+      httpStatus: 503,
+      userMessage: 'Máy chủ AI đang quá tải tạm thời. Vui lòng gửi lại sau vài giây.',
+      isUpstreamLimit: true,
+    };
+  }
+  if (status === 401 || status === 403 || message.toLowerCase().includes('api_key_invalid')) {
+    return {
+      httpStatus: 503,
+      userMessage: 'Khóa GEMINI_API_KEY trên máy chủ chưa hợp lệ hoặc cần kiểm tra lại trong Settings > Secrets.',
+      isUpstreamLimit: false,
+    };
+  }
+  return {
+    httpStatus: 500,
+    userMessage: isProduction ? fallbackMsg : message || fallbackMsg,
+    isUpstreamLimit: false,
+  };
+}
+
+function pushOtpLog(entry: OtpDispatchLogRecord) {
+  otpDispatchLogs.unshift(entry);
+  if (otpDispatchLogs.length > 60) {
+    otpDispatchLogs.length = 60;
+  }
+}
+
+async function sendOtpEmailViaResend(
+  toEmail: string,
+  otp: string,
+  purpose: 'register' | 'reset',
+  ttlMinutes: number
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) return false;
+  const from = process.env.RESEND_FROM_EMAIL?.trim() || 'Sublime OTP Bot <onboarding@resend.dev>';
+  const subject =
+    purpose === 'register'
+      ? `[Sublime] Mã OTP xác thực đăng ký: ${otp}`
+      : `[Sublime] Mã OTP đặt lại mật khẩu: ${otp}`;
+  const html = `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px">
+      <h2 style="color:#1556d4;margin:0 0 12px">Sublime · Bot OTP 24/24</h2>
+      <p style="color:#334155;font-size:14px">Mã xác thực một lần (OTP) của bạn là:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;background:#eff6ff;padding:14px 18px;border-radius:12px;text-align:center;margin:16px 0">${otp}</div>
+      <p style="color:#64748b;font-size:12px">Mã có hiệu lực trong ${ttlMinutes} phút. Không chia sẻ mã này cho bất kỳ ai.</p>
+    </div>
+  `;
+  try {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from, to: [toEmail], subject, html }),
+      signal: AbortSignal.timeout(7000),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function createServer() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+    const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (reqOrigin && isCorsOriginAllowed(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '86400');
+      if (req.method === 'OPTIONS') {
+        return res.status(204).end();
+      }
+    }
+    return next();
+  });
+  app.use(express.json({ limit: '12mb' }));
+
+  const aiLimiter = createRateLimiter(30, 60_000);
+  const mediaLimiter = createRateLimiter(25, 60_000);
+  const authLimiter = createRateLimiter(45, 60_000);
+  const apiLimiter = createRateLimiter(60, 60_000);
+
+  app.get('/api/health', (_req, res) => {
+    const otpBot = systemBots.find((b) => b.category === 'otp');
+    res.json({
+      ok: true,
+      service: 'sublime',
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+      otpBotOnline: Boolean(otpBot?.enabled),
+      botUptimeSec: Math.floor((Date.now() - botSystemStartedAt) / 1000),
+      hasEmailProvider: Boolean(process.env.RESEND_API_KEY?.trim()),
+    });
+  });
+
+  app.get('/api/auth/firebase-config', (_req, res) => {
+    if (!firebasePublicConfig.apiKey || !firebasePublicConfig.projectId) {
+      return res.status(404).json({ error: 'Chưa cấu hình Firebase Web.' });
+    }
+    return res.json({
+      apiKey: firebasePublicConfig.apiKey,
+      authDomain: firebasePublicConfig.authDomain,
+      projectId: firebasePublicConfig.projectId,
+      appId: firebasePublicConfig.appId,
+      firestoreDatabaseId: firebasePublicConfig.firestoreDatabaseId,
+    });
+  });
+
+  // --- 24/24 OTP BOT & EMAIL/PASSWORD AUTH ROUTES ---
+  app.post('/api/auth/otp/send', authLimiter, async (req, res) => {
+    try {
+      const { email, purpose } = (req.body || {}) as { email?: string; purpose?: 'register' | 'reset' };
+      const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
+      const otpPurpose: 'register' | 'reset' = purpose === 'reset' ? 'reset' : 'register';
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Vui lòng nhập địa chỉ email hợp lệ.' });
+      }
+
+      const otpBot = systemBots.find((b) => b.category === 'otp');
+      if (!otpBot || !otpBot.enabled) {
+        return res.status(503).json({
+          error: 'Bot OTP 24/24 hiện đang tạm dừng bởi quản trị viên. Vui lòng thử lại sau hoặc đăng nhập bằng Google.',
+        });
+      }
+
+      const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+      if (otpPurpose === 'register') {
+        if (cleanEmail === BOOTSTRAP_OWNER_EMAIL.toLowerCase() || serverAccounts.has(cleanEmail)) {
+          return res.status(409).json({ error: 'Email này đã được sử dụng hoặc đăng ký.' });
+        }
+      } else {
+        if (!hasResend) {
+          return res.status(503).json({
+            error: 'Đặt lại mật khẩu qua OTP yêu cầu cấu hình dịch vụ email (RESEND_API_KEY) trên máy chủ. Vui lòng đăng nhập bằng Google hoặc liên hệ quản trị viên.',
+          });
+        }
+        const existingResetAcc = serverAccounts.get(cleanEmail);
+        if (!existingResetAcc || !existingResetAcc.passwordHash || !existingResetAcc.passwordSalt) {
+          return res.status(404).json({ error: 'Không tìm thấy tài khoản Email đã đăng ký mật khẩu trong hệ thống.' });
+        }
+      }
+
+      const storeKey = `${cleanEmail}:${otpPurpose}`;
+      const existing = otpStore.get(storeKey);
+      const now = Date.now();
+      if (existing && now < existing.cooldownUntil) {
+        const waitSec = Math.ceil((existing.cooldownUntil - now) / 1000);
+        return res.status(429).json({ error: `Bot vừa gửi mã, vui lòng chờ ${waitSec}s để nhận mã mới.` });
+      }
+
+      const code = crypto.randomInt(100000, 1000000).toString();
+      const ttlMinutes = Math.max(1, Math.min(30, otpBot.otpTtlMinutes || 5));
+      const cooldownSec = Math.max(10, Math.min(120, otpBot.resendCooldownSec || 30));
+      const maxAttempts = Math.max(3, Math.min(10, otpBot.maxAttempts || 5));
+      const logId = `otp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+
+      let deliveryChannel: 'email' | 'bot_inbox' = 'bot_inbox';
+      if (hasResend) {
+        const sent = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
+        if (sent) {
+          deliveryChannel = 'email';
+        } else if (otpPurpose === 'reset') {
+          return res.status(502).json({
+            error: 'Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau.',
+          });
+        }
+      }
+
+      otpStore.set(storeKey, {
+        digest: hashOtpDigest(cleanEmail, otpPurpose, code),
+        expiresAt: now + ttlMinutes * 60_000,
+        cooldownUntil: now + cooldownSec * 1000,
+        attemptsLeft: maxAttempts,
+        logId,
+      });
+
+      otpBot.totalProcessed += 1;
+      otpBot.lastRunAt = new Date().toISOString();
+
+      pushOtpLog({
+        id: logId,
+        botId: otpBot.id,
+        botName: otpBot.name,
+        recipientEmail: maskEmail(cleanEmail),
+        purpose: otpPurpose,
+        maskedCode: `${code.slice(0, 2)}••••`,
+        deliveryChannel,
+        status: 'sent',
+        createdAt: otpBot.lastRunAt,
+      });
+
+      return res.json({
+        ok: true,
+        botName: otpBot.name,
+        deliveryChannel,
+        expiresInSec: ttlMinutes * 60,
+        cooldownSec,
+        // Never expose OTP codes in API responses for password-reset requests
+        ...(otpPurpose === 'register' && deliveryChannel === 'bot_inbox' ? { botOtpCode: code } : {}),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể gửi mã OTP lúc này.' });
+    }
+  });
+
+  app.post('/api/auth/register', authLimiter, (req, res) => {
+    try {
+      const { name, email, password, confirmPassword, otp } = (req.body || {}) as {
+        name?: string;
+        email?: string;
+        password?: string;
+        confirmPassword?: string;
+        otp?: string;
+      };
+      const cleanName = sanitizeText(name, 80) || '';
+      const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
+      const rawPassword = typeof password === 'string' ? password : '';
+      const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+
+      if (cleanName.length < 2) {
+        return res.status(400).json({ error: 'Tên hiển thị phải có ít nhất 2 ký tự.' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Email không hợp lệ.' });
+      }
+      if (rawPassword.length < 6 || rawPassword.length > 128) {
+        return res.status(400).json({ error: 'Mật khẩu phải từ 6 đến 128 ký tự.' });
+      }
+      if (typeof confirmPassword === 'string' && confirmPassword !== rawPassword) {
+        return res.status(400).json({ error: 'Mật khẩu xác nhận không khớp.' });
+      }
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        return res.status(400).json({ error: 'Mã OTP phải gồm đúng 6 chữ số.' });
+      }
+      if (cleanEmail === BOOTSTRAP_OWNER_EMAIL.toLowerCase() || serverAccounts.has(cleanEmail)) {
+        return res.status(409).json({ error: 'Email này đã được đăng ký trước đó.' });
+      }
+
+      const storeKey = `${cleanEmail}:register`;
+      const entry = otpStore.get(storeKey);
+      if (!entry) {
+        return res.status(400).json({ error: 'Chưa có mã OTP hoặc mã đã được sử dụng. Vui lòng bấm Nhận mã OTP.' });
+      }
+
+      const logRow = otpDispatchLogs.find((l) => l.id === entry.logId);
+      if (Date.now() > entry.expiresAt) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'expired';
+        return res.status(400).json({ error: 'Mã OTP đã hết hạn. Vui lòng yêu cầu Bot gửi lại mã mới.' });
+      }
+      if (entry.attemptsLeft <= 0) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'failed';
+        return res.status(429).json({ error: 'Bạn đã nhập sai OTP quá số lần cho phép. Vui lòng lấy mã mới.' });
+      }
+
+      const candidateDigest = hashOtpDigest(cleanEmail, 'register', cleanOtp);
+      if (!crypto.timingSafeEqual(candidateDigest, entry.digest)) {
+        entry.attemptsLeft -= 1;
+        if (entry.attemptsLeft <= 0) {
+          otpStore.delete(storeKey);
+          if (logRow) logRow.status = 'failed';
+        }
+        return res.status(400).json({
+          error: `Mã OTP không chính xác (còn ${Math.max(0, entry.attemptsLeft)} lần thử).`,
+        });
+      }
+
+      otpStore.delete(storeKey);
+      if (logRow) logRow.status = 'verified';
+
+      const { salt, hash } = hashPasswordScrypt(rawPassword);
+      const uid = `user-otp-${crypto.randomBytes(8).toString('hex')}`;
+      const nowIso = new Date().toISOString();
+      const account = createDefaultAccount({
+        uid,
+        displayName: cleanName,
+        email: cleanEmail,
+        passwordSalt: salt,
+        passwordHash: hash,
+        staffRole: 'none',
+        tier: 'user',
+        creatorLevel: 'none',
+        gems: 50,
+        coins: 200,
+        level: 1,
+        xp: 0,
+        authSource: 'otp_email',
+        nowIso,
+      });
+      serverAccounts.set(cleanEmail, account);
+      persistServerAccounts();
+
+      const welcomeBot = systemBots.find((b) => b.category === 'welcome' && b.enabled);
+      if (welcomeBot) {
+        welcomeBot.totalProcessed += 1;
+        welcomeBot.lastRunAt = nowIso;
+      }
+
+      const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      return res.status(201).json({
+        token,
+        user: toPublicServerUser(account),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể hoàn tất đăng ký tài khoản.' });
+    }
+  });
+
+  app.post('/api/auth/login', authLimiter, (req, res) => {
+    try {
+      const { email, password } = (req.body || {}) as { email?: string; password?: string };
+      const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
+      const rawPassword = typeof password === 'string' ? password : '';
+      if (!cleanEmail || !rawPassword) {
+        return res.status(400).json({ error: 'Vui lòng nhập đầy đủ Email và Mật khẩu.' });
+      }
+      const account = serverAccounts.get(cleanEmail);
+      if (!account || !account.passwordSalt || !account.passwordHash || !verifyPasswordScrypt(rawPassword, account.passwordSalt, account.passwordHash)) {
+        return res.status(401).json({ error: 'Email hoặc mật khẩu không đúng.' });
+      }
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+      }
+      const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      return res.json({
+        token,
+        user: toPublicServerUser(account),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể đăng nhập lúc này.' });
+    }
+  });
+
+  app.post('/api/auth/reset-password', authLimiter, (req, res) => {
+    try {
+      const { email, otp, newPassword, confirmPassword } = (req.body || {}) as {
+        email?: string;
+        otp?: string;
+        newPassword?: string;
+        confirmPassword?: string;
+      };
+      const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
+      const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+      const rawPass = typeof newPassword === 'string' ? newPassword : '';
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Email không hợp lệ.' });
+      }
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        return res.status(400).json({ error: 'Mã OTP phải gồm đúng 6 chữ số.' });
+      }
+      if (rawPass.length < 6 || rawPass.length > 128) {
+        return res.status(400).json({ error: 'Mật khẩu mới phải từ 6 đến 128 ký tự.' });
+      }
+      if (typeof confirmPassword === 'string' && confirmPassword !== rawPass) {
+        return res.status(400).json({ error: 'Mật khẩu xác nhận không khớp.' });
+      }
+
+      const account = serverAccounts.get(cleanEmail);
+      if (!account) {
+        return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+      }
+
+      const storeKey = `${cleanEmail}:reset`;
+      const entry = otpStore.get(storeKey);
+      if (!entry) {
+        return res.status(400).json({ error: 'Vui lòng bấm Nhận mã OTP trước khi đặt lại mật khẩu.' });
+      }
+      const logRow = otpDispatchLogs.find((l) => l.id === entry.logId);
+      if (Date.now() > entry.expiresAt) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'expired';
+        return res.status(400).json({ error: 'Mã OTP đã hết hạn.' });
+      }
+      if (entry.attemptsLeft <= 0) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'failed';
+        return res.status(429).json({ error: 'Quá số lần nhập sai OTP. Vui lòng lấy mã mới.' });
+      }
+
+      const candidateDigest = hashOtpDigest(cleanEmail, 'reset', cleanOtp);
+      if (!crypto.timingSafeEqual(candidateDigest, entry.digest)) {
+        entry.attemptsLeft -= 1;
+        return res.status(400).json({ error: `Mã OTP không đúng (còn ${Math.max(0, entry.attemptsLeft)} lần thử).` });
+      }
+
+      otpStore.delete(storeKey);
+      if (logRow) logRow.status = 'verified';
+
+      const { salt, hash } = hashPasswordScrypt(rawPass);
+      account.passwordSalt = salt;
+      account.passwordHash = hash;
+      account.updatedAt = new Date().toISOString();
+      persistServerAccounts();
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ error: 'Không thể đặt lại mật khẩu.' });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const session = token ? verifySessionToken(token) : null;
+    if (session?.jti) {
+      revokedTokens.set(session.jti, session.exp);
+    }
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Chưa đăng nhập.' });
+      }
+      const existing = serverAccounts.get(caller.email);
+      if (!existing && caller.source === 'firebase') {
+        const nowIso = new Date().toISOString();
+        const created = createDefaultAccount({
+          uid: caller.uid,
+          displayName: '',
+          email: caller.email,
+          avatarUrl: '',
+          bio: '',
+          authSource: 'google',
+          nowIso,
+        });
+        serverAccounts.set(caller.email, created);
+        persistServerAccounts();
+        return res.json({ user: toPublicServerUser(created) });
+      }
+      if (!existing) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+      return res.json({
+        user: toPublicServerUser(existing),
+      });
+    } catch {
+      return res.status(401).json({ error: 'Phiên đăng nhập không hợp lệ.' });
+    }
+  });
+
+  async function resolveAuthenticatedCaller(
+    req: express.Request
+  ): Promise<{ uid: string; email: string; source: 'local' | 'firebase'; emailVerified: boolean } | null> {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) return null;
+
+    const localSession = verifySessionToken(token);
+    if (localSession) {
+      return {
+        uid: localSession.uid,
+        email: localSession.email.toLowerCase(),
+        source: 'local',
+        emailVerified: true,
+      };
+    }
+
+    const fbClaims = await verifyFirebaseIdToken(token);
+    if (fbClaims && fbClaims.email) {
+      return {
+        uid: fbClaims.uid,
+        email: fbClaims.email.toLowerCase(),
+        source: 'firebase',
+        emailVerified: fbClaims.emailVerified,
+      };
+    }
+    return null;
+  }
+
+  app.post('/api/auth/sync-profile', authLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản đã xác thực.' });
+      }
+      const body = (req.body || {}) as { displayName?: unknown; avatarUrl?: unknown; bio?: unknown };
+      const cleanName = sanitizeText(body.displayName, 80);
+      const safeAvatar =
+        typeof body.avatarUrl === 'string' && /^https?:\/\/|^\/assets\/|^\/src\/assets\//i.test(body.avatarUrl.trim())
+          ? body.avatarUrl.trim().slice(0, 500)
+          : undefined;
+      const cleanBio = sanitizeText(body.bio, 500);
+      const isOwner = caller.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+      const nowIso = new Date().toISOString();
+
+      const existing = serverAccounts.get(caller.email);
+      if (existing) {
+        existing.uid = caller.uid;
+        if (cleanName) existing.displayName = cleanName;
+        if (safeAvatar !== undefined) existing.avatarUrl = safeAvatar;
+        if (cleanBio !== undefined) existing.bio = cleanBio;
+        if (isOwner) {
+          existing.staffRole = 'owner';
+          existing.tier = 'vip_creator';
+          existing.creatorLevel = 'featured';
+        }
+        existing.updatedAt = nowIso;
+        persistServerAccounts();
+        return res.json({ user: toPublicServerUser(existing) });
+      }
+
+      const created = createDefaultAccount({
+        uid: caller.uid,
+        displayName: cleanName,
+        email: caller.email,
+        avatarUrl: safeAvatar || '',
+        bio: cleanBio || '',
+        authSource: caller.source === 'firebase' ? 'google' : 'otp_email',
+        nowIso,
+      });
+      serverAccounts.set(caller.email, created);
+      persistServerAccounts();
+      return res.status(201).json({ user: toPublicServerUser(created) });
+    } catch {
+      return res.status(500).json({ error: 'Không thể đồng bộ hồ sơ người dùng.' });
+    }
+  });
+
+  app.get('/api/auth/password-status', authLimiter, async (req, res) => {
+    const caller = await resolveAuthenticatedCaller(req);
+    if (!caller) {
+      return res.status(401).json({ error: 'Vui lòng đăng nhập để kiểm tra trạng thái mật khẩu.' });
+    }
+    const existing = serverAccounts.get(caller.email);
+    return res.json({
+      email: caller.email,
+      hasPassword: Boolean(existing?.passwordHash),
+      source: caller.source,
+    });
+  });
+
+  app.post('/api/auth/set-password', authLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập bằng tài khoản đã xác thực để thiết lập mật khẩu.' });
+      }
+
+      const { currentPassword, newPassword, confirmPassword, displayName } = (req.body || {}) as {
+        currentPassword?: string;
+        newPassword?: string;
+        confirmPassword?: string;
+        displayName?: string;
+      };
+      const rawNew = typeof newPassword === 'string' ? newPassword : '';
+      if (rawNew.length < 6 || rawNew.length > 128) {
+        return res.status(400).json({ error: 'Mật khẩu mới phải từ 6 đến 128 ký tự.' });
+      }
+      if (typeof confirmPassword === 'string' && confirmPassword !== rawNew) {
+        return res.status(400).json({ error: 'Mật khẩu xác nhận không khớp.' });
+      }
+
+      const existing = serverAccounts.get(caller.email);
+      if (existing && existing.passwordHash && existing.passwordSalt) {
+        const rawCur = typeof currentPassword === 'string' ? currentPassword : '';
+        if (!rawCur || !verifyPasswordScrypt(rawCur, existing.passwordSalt, existing.passwordHash)) {
+          return res.status(400).json({ error: 'Mật khẩu hiện tại không đúng.' });
+        }
+        const { salt, hash } = hashPasswordScrypt(rawNew);
+        existing.passwordSalt = salt;
+        existing.passwordHash = hash;
+        existing.updatedAt = new Date().toISOString();
+        persistServerAccounts();
+        return res.json({ ok: true, hasPassword: true, message: 'Đã cập nhật mật khẩu thành công.' });
+      }
+
+      // First-time password creation for an authenticated Google account (even if profile was synced without password)
+      const isOwner = caller.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+      const { salt, hash } = hashPasswordScrypt(rawNew);
+      const cleanDisplay =
+        sanitizeText(displayName, 80) || existing?.displayName || caller.email.split('@')[0] || 'Thành viên Sublime';
+      const nowIso = new Date().toISOString();
+      serverAccounts.set(
+        caller.email,
+        createDefaultAccount({
+          uid: existing?.uid || caller.uid,
+          displayName: cleanDisplay,
+          email: caller.email,
+          passwordSalt: salt,
+          passwordHash: hash,
+          staffRole: isOwner ? 'owner' : existing?.staffRole,
+          tier: isOwner ? 'vip_creator' : existing?.tier,
+          creatorLevel: isOwner ? 'featured' : existing?.creatorLevel,
+          gems: existing ? existing.gems : undefined,
+          coins: existing ? existing.coins : undefined,
+          level: existing ? existing.level ?? 1 : undefined,
+          xp: existing ? existing.xp ?? 0 : undefined,
+          claimedLevelRewards: existing?.claimedLevelRewards,
+          isBanned: existing?.isBanned,
+          avatarUrl: existing?.avatarUrl,
+          bio: existing?.bio,
+          authSource: existing?.authSource || 'google',
+          joinedAt: existing?.joinedAt,
+          nowIso,
+        })
+      );
+      persistServerAccounts();
+      return res.status(201).json({
+        ok: true,
+        hasPassword: true,
+        message: 'Đã thêm mật khẩu cho tài khoản Google! Bạn có thể đăng nhập bằng cả Google hoặc Email & Mật khẩu.',
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể cập nhật mật khẩu lúc này.' });
+    }
+  });
+
+  // --- ADMIN USER DIRECTORY ROUTES ---
+  app.get('/api/admin/users', apiLimiter, requireAdminCaller, (_req, res) => {
+    const list = Array.from(serverAccounts.values())
+      .sort((a, b) => (b.updatedAt || b.joinedAt).localeCompare(a.updatedAt || a.joinedAt))
+      .map(toPublicServerUser);
+    return res.json({ users: list, syncedAt: new Date().toISOString() });
+  });
+
+  app.post('/api/admin/users', apiLimiter, requireAdminCaller, (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    const body = (req.body || {}) as {
+      uid?: unknown;
+      displayName?: unknown;
+      email?: unknown;
+      staffRole?: unknown;
+      tier?: unknown;
+      gems?: unknown;
+      coins?: unknown;
+    };
+    const cleanName = sanitizeText(body.displayName, 80);
+    const cleanEmail = sanitizeText(body.email, 200)?.toLowerCase() || '';
+    if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Vui lòng nhập đầy đủ tên và email hợp lệ.' });
+    }
+    if (serverAccounts.has(cleanEmail)) {
+      return res.status(409).json({ error: 'Email này đã tồn tại trong danh sách người dùng.' });
+    }
+
+    const allowedRoles: RegisteredAccount['staffRole'][] = ['none', 'moderator', 'admin', 'super_admin', 'owner'];
+    const allowedTiers: RegisteredAccount['tier'][] = ['user', 'vip', 'creator', 'vip_creator'];
+    const requestedRole: RegisteredAccount['staffRole'] =
+      typeof body.staffRole === 'string' && allowedRoles.includes(body.staffRole as RegisteredAccount['staffRole'])
+        ? (body.staffRole as RegisteredAccount['staffRole'])
+        : 'none';
+    const canAssignStaff = SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin;
+    const staffRole: RegisteredAccount['staffRole'] =
+      canAssignStaff && SERVER_STAFF_RANK[requestedRole] <= SERVER_STAFF_RANK[caller.staffRole]
+        ? requestedRole
+        : 'none';
+    const tier: RegisteredAccount['tier'] =
+      typeof body.tier === 'string' && allowedTiers.includes(body.tier as RegisteredAccount['tier'])
+        ? (body.tier as RegisteredAccount['tier'])
+        : 'user';
+    const gems = clampCurrency(body.gems, 0);
+    const coins = clampCurrency(body.coins, 0);
+    const nowIso = new Date().toISOString();
+    const rawUid = typeof body.uid === 'string' && /^[a-zA-Z0-9_-]{4,128}$/.test(body.uid.trim())
+      ? body.uid.trim()
+      : `user-admin-${Date.now()}`;
+
+    const created = createDefaultAccount({
+      uid: rawUid,
+      displayName: cleanName,
+      email: cleanEmail,
+      staffRole,
+      tier,
+      gems,
+      coins,
+      level: 1,
+      xp: 0,
+      authSource: 'admin',
+      nowIso,
+    });
+    serverAccounts.set(cleanEmail, created);
+    persistServerAccounts();
+    return res.status(201).json({ user: toPublicServerUser(created) });
+  });
+
+  app.patch('/api/admin/users/:uid', apiLimiter, requireAdminCaller, (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    const targetUid = String(req.params.uid || '').trim();
+    const body = (req.body || {}) as {
+      displayName?: unknown;
+      email?: unknown;
+      staffRole?: unknown;
+      tier?: unknown;
+      creatorLevel?: unknown;
+      gems?: unknown;
+      coins?: unknown;
+      level?: unknown;
+      isBanned?: unknown;
+    };
+
+    const allowedRoles: RegisteredAccount['staffRole'][] = ['none', 'moderator', 'admin', 'super_admin', 'owner'];
+    const allowedTiers: RegisteredAccount['tier'][] = ['user', 'vip', 'creator', 'vip_creator'];
+    const allowedCreatorLevels = ['none', 'new', 'official', 'featured'] as const;
+
+    let target = findServerAccountByUid(targetUid);
+    const oldEmailKey = target?.email.toLowerCase() || '';
+
+    if (!target) {
+      // Allow persisting admin updates even for users initially seeded or loaded via Firestore without a prior server row
+      const fallbackName = sanitizeText(body.displayName, 80);
+      const fallbackEmail = sanitizeText(body.email, 200)?.toLowerCase() || '';
+      if (!fallbackName || !fallbackEmail) {
+        return res.status(404).json({ error: 'Không tìm thấy người dùng để cập nhật.' });
+      }
+      const nowIso = new Date().toISOString();
+      target = {
+        uid: targetUid,
+        displayName: fallbackName,
+        email: fallbackEmail,
+        staffRole: 'none',
+        tier: 'user',
+        creatorLevel: 'none',
+        gems: 50,
+        coins: 200,
+        isBanned: false,
+        authSource: 'admin',
+        joinedAt: nowIso.slice(0, 10),
+        updatedAt: nowIso,
+      };
+    }
+
+    if (SERVER_STAFF_RANK[target.staffRole] > SERVER_STAFF_RANK[caller.staffRole]) {
+      return res.status(403).json({ error: 'Không thể chỉnh sửa tài khoản có cấp bậc cao hơn.' });
+    }
+
+    if (typeof body.displayName === 'string') {
+      const cleanName = sanitizeText(body.displayName, 80);
+      if (cleanName) target.displayName = cleanName;
+    }
+    if (typeof body.email === 'string') {
+      const cleanEmail = sanitizeText(body.email, 200)?.toLowerCase();
+      if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        const collision = serverAccounts.get(cleanEmail);
+        if (collision && collision.uid !== target.uid) {
+          return res.status(409).json({ error: 'Email đã được tài khoản khác sử dụng.' });
+        }
+        target.email = cleanEmail;
+      }
+    }
+    if (typeof body.staffRole === 'string' && allowedRoles.includes(body.staffRole as RegisteredAccount['staffRole'])) {
+      const nextRole = body.staffRole as RegisteredAccount['staffRole'];
+      const canAssignStaff = SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin;
+      if (
+        canAssignStaff &&
+        target.uid !== caller.uid &&
+        SERVER_STAFF_RANK[nextRole] <= SERVER_STAFF_RANK[caller.staffRole]
+      ) {
+        target.staffRole = nextRole;
+      }
+    }
+    if (typeof body.tier === 'string' && allowedTiers.includes(body.tier as RegisteredAccount['tier'])) {
+      target.tier = body.tier as RegisteredAccount['tier'];
+      if ((target.tier === 'creator' || target.tier === 'vip_creator') && (!target.creatorLevel || target.creatorLevel === 'none')) {
+        target.creatorLevel = 'new';
+      } else if (target.tier === 'user' || target.tier === 'vip') {
+        target.creatorLevel = 'none';
+      }
+    }
+    if (typeof body.creatorLevel === 'string' && (allowedCreatorLevels as readonly string[]).includes(body.creatorLevel)) {
+      target.creatorLevel = body.creatorLevel as RegisteredAccount['creatorLevel'];
+    }
+    if (body.gems !== undefined && Number.isFinite(Number(body.gems))) {
+      target.gems = clampCurrency(body.gems, target.gems);
+    }
+    if (body.coins !== undefined && Number.isFinite(Number(body.coins))) {
+      target.coins = clampCurrency(body.coins, target.coins);
+    }
+    if (body.level !== undefined && Number.isFinite(Number(body.level))) {
+      const nextLevel = clampLevel(Number(body.level));
+      target.level = nextLevel;
+      const minXpForLevel = getTotalXpForLevel(nextLevel);
+      const currentXp = clampXp(target.xp ?? 0);
+      if (nextLevel >= MAX_LEVEL) {
+        target.xp = MAX_LEVEL_XP;
+      } else {
+        const nextLevelXp = getTotalXpForLevel(nextLevel + 1);
+        target.xp = currentXp >= minXpForLevel && currentXp < nextLevelXp ? currentXp : minXpForLevel;
+      }
+      target.claimedLevelRewards = normalizeClaimedLevels(target.claimedLevelRewards, nextLevel);
+    }
+    if (typeof body.isBanned === 'boolean' && target.uid !== caller.uid) {
+      target.isBanned = body.isBanned;
+    }
+
+    target.updatedAt = new Date().toISOString();
+    if (oldEmailKey && oldEmailKey !== target.email.toLowerCase()) {
+      serverAccounts.delete(oldEmailKey);
+    }
+    serverAccounts.set(target.email.toLowerCase(), target);
+    persistServerAccounts();
+    return res.json({ user: toPublicServerUser(target) });
+  });
+
+  app.delete('/api/admin/users/:uid', apiLimiter, requireAdminCaller, (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    const targetUid = String(req.params.uid || '').trim();
+    if (targetUid === caller.uid) {
+      return res.status(400).json({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' });
+    }
+    const target = findServerAccountByUid(targetUid);
+    if (!target) {
+      return res.json({ ok: true });
+    }
+    if (SERVER_STAFF_RANK[target.staffRole] > SERVER_STAFF_RANK[caller.staffRole]) {
+      return res.status(403).json({ error: 'Không thể xóa tài khoản có cấp bậc cao hơn.' });
+    }
+    serverAccounts.delete(target.email.toLowerCase());
+    persistServerAccounts();
+    return res.json({ ok: true });
+  });
+
+  // --- LEVEL 1-100 XP & REWARD ROUTES ---
+  app.post('/api/levels/award-xp', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để tích lũy XP.' });
+      }
+      const body = (req.body || {}) as { amount?: unknown };
+      const rawAmount = Math.floor(Number(body.amount));
+      if (!Number.isFinite(rawAmount) || rawAmount < 1 || rawAmount > MAX_XP_PER_AWARD) {
+        return res.status(400).json({ error: `Lượng XP không hợp lệ (1–${MAX_XP_PER_AWARD}).` });
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const todayKey = nowIso.slice(0, 10);
+      const quota = xpAwardQuota.get(caller.email) || {
+        minuteStart: nowMs,
+        minuteXp: 0,
+        dayKey: todayKey,
+        dayXp: 0,
+      };
+      if (nowMs - quota.minuteStart >= 60_000) {
+        quota.minuteStart = nowMs;
+        quota.minuteXp = 0;
+      }
+      if (quota.dayKey !== todayKey) {
+        quota.dayKey = todayKey;
+        quota.dayXp = 0;
+      }
+      if (quota.minuteXp + rawAmount > MAX_XP_PER_MINUTE) {
+        return res.status(429).json({
+          error: `Bạn tích lũy XP quá nhanh (tối đa ${MAX_XP_PER_MINUTE} XP/phút). Vui lòng thử lại sau ít giây.`,
+        });
+      }
+      if (quota.dayXp + rawAmount > MAX_DAILY_XP) {
+        return res.status(429).json({
+          error: `Bạn đã đạt giới hạn tích lũy ${MAX_DAILY_XP} XP hôm nay. Hãy quay lại vào ngày mai!`,
+        });
+      }
+      quota.minuteXp += rawAmount;
+      quota.dayXp += rawAmount;
+      xpAwardQuota.set(caller.email, quota);
+
+      let account = serverAccounts.get(caller.email);
+      if (!account) {
+        account = createDefaultAccount({
+          uid: caller.uid,
+          email: caller.email,
+          authSource: caller.source === 'firebase' ? 'google' : 'otp_email',
+          nowIso,
+        });
+      }
+
+      const current = reconcileLevelAndXp(account.level, account.xp);
+      const nextXp = clampXp(current.xp + rawAmount);
+      const nextLevel = getLevelFromXp(nextXp);
+      account.xp = nextXp;
+      account.level = Math.max(current.level, nextLevel);
+      account.updatedAt = nowIso;
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+
+      return res.json({
+        user: toPublicServerUser(account),
+        leveledUp: account.level > current.level,
+        previousLevel: current.level,
+        newLevel: account.level,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể cập nhật XP lúc này.' });
+    }
+  });
+
+  app.post('/api/levels/claim', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để nhận thưởng cấp độ.' });
+      }
+      const account = serverAccounts.get(caller.email);
+      if (!account) {
+        return res.status(404).json({ error: 'Không tìm thấy hồ sơ tài khoản.' });
+      }
+
+      const reconciled = reconcileLevelAndXp(account.level, account.xp);
+      account.level = reconciled.level;
+      account.xp = reconciled.xp;
+      const alreadyClaimed = new Set(normalizeClaimedLevels(account.claimedLevelRewards, reconciled.level));
+
+      const body = (req.body || {}) as { level?: unknown; claimAll?: unknown };
+      const targetLevels: number[] = [];
+
+      if (body.claimAll === true) {
+        for (let lv = MIN_LEVEL; lv <= reconciled.level; lv++) {
+          if (!alreadyClaimed.has(lv)) targetLevels.push(lv);
+        }
+      } else {
+        const reqLevel = Math.floor(Number(body.level));
+        if (!Number.isFinite(reqLevel) || reqLevel < MIN_LEVEL || reqLevel > MAX_LEVEL) {
+          return res.status(400).json({ error: 'Cấp độ không hợp lệ (1–100).' });
+        }
+        if (reqLevel > reconciled.level) {
+          return res.status(400).json({ error: `Bạn cần đạt Cấp độ ${reqLevel} trước khi nhận thưởng mốc này.` });
+        }
+        if (alreadyClaimed.has(reqLevel)) {
+          return res.status(409).json({ error: `Bạn đã nhận thưởng Cấp độ ${reqLevel} rồi.` });
+        }
+        targetLevels.push(reqLevel);
+      }
+
+      if (targetLevels.length === 0) {
+        return res.status(400).json({ error: 'Không có mốc cấp độ nào chưa nhận.' });
+      }
+
+      let gemsAdded = 0;
+      let coinsAdded = 0;
+      const unlockedBadges: string[] = [];
+      for (const lv of targetLevels) {
+        const reward = getLevelReward(lv);
+        gemsAdded += reward.gems;
+        coinsAdded += reward.coins;
+        if (reward.badge) unlockedBadges.push(reward.badge);
+        alreadyClaimed.add(lv);
+      }
+
+      account.gems += gemsAdded;
+      account.coins += coinsAdded;
+      account.claimedLevelRewards = Array.from(alreadyClaimed).sort((a, b) => a - b);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+
+      return res.json({
+        user: toPublicServerUser(account),
+        claimedLevels: targetLevels,
+        gemsAdded,
+        coinsAdded,
+        unlockedBadges,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể nhận thưởng cấp độ lúc này.' });
+    }
+  });
+
+  // --- ADMIN BOT MANAGEMENT SYSTEM ROUTES ---
+  app.get('/api/admin/bots', requireAdminCaller, (_req, res) => {
+    const totalSent = otpDispatchLogs.length;
+    const totalVerified = otpDispatchLogs.filter((l) => l.status === 'verified').length;
+    res.json({
+      bots: systemBots,
+      logs: otpDispatchLogs.slice(0, 30),
+      hasEmailProvider: Boolean(process.env.RESEND_API_KEY?.trim()),
+      stats: {
+        activeBots247: systemBots.filter((b) => b.enabled && b.alwaysOn24x7).length,
+        totalBots: systemBots.length,
+        totalOtpSent: totalSent,
+        totalOtpVerified: totalVerified,
+        activeOtpPending: otpStore.size,
+      },
+    });
+  });
+
+  app.post('/api/admin/bots', requireAdminCaller, (req, res) => {
+    const body = (req.body || {}) as Partial<SystemBotRecord>;
+    const name = sanitizeText(body.name, 80);
+    if (!name) {
+      return res.status(400).json({ error: 'Tên Bot không được để trống.' });
+    }
+    const category: BotCategory =
+      body.category && ['otp', 'moderation', 'welcome', 'notification'].includes(body.category)
+        ? body.category
+        : 'notification';
+    const created: SystemBotRecord = {
+      id: `bot-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      name,
+      category,
+      description: sanitizeText(body.description, 300) || 'Bot tự động vận hành trên hệ thống Sublime.',
+      enabled: body.enabled !== false,
+      alwaysOn24x7: body.alwaysOn24x7 !== false,
+      scheduleLabel: sanitizeText(body.scheduleLabel, 80) || 'Trực tuyến 24/24',
+      otpTtlMinutes: Math.max(1, Math.min(30, Number(body.otpTtlMinutes) || 5)),
+      resendCooldownSec: Math.max(10, Math.min(120, Number(body.resendCooldownSec) || 30)),
+      maxAttempts: Math.max(3, Math.min(10, Number(body.maxAttempts) || 5)),
+      totalProcessed: 0,
+      lastRunAt: new Date().toISOString(),
+    };
+    systemBots.unshift(created);
+    return res.status(201).json({ bot: created });
+  });
+
+  app.patch('/api/admin/bots/:id', requireAdminCaller, (req, res) => {
+    const target = systemBots.find((b) => b.id === req.params.id);
+    if (!target) {
+      return res.status(404).json({ error: 'Không tìm thấy Bot.' });
+    }
+    const body = (req.body || {}) as Partial<SystemBotRecord>;
+    const nextName = sanitizeText(body.name, 80);
+    if (nextName) target.name = nextName;
+    if (typeof body.description === 'string') {
+      target.description = sanitizeText(body.description, 300) || target.description;
+    }
+    if (typeof body.enabled === 'boolean') target.enabled = body.enabled;
+    if (typeof body.alwaysOn24x7 === 'boolean') target.alwaysOn24x7 = body.alwaysOn24x7;
+    const nextSchedule = sanitizeText(body.scheduleLabel, 80);
+    if (nextSchedule) target.scheduleLabel = nextSchedule;
+    if (typeof body.otpTtlMinutes === 'number' && Number.isFinite(body.otpTtlMinutes)) {
+      target.otpTtlMinutes = Math.max(1, Math.min(30, Math.round(body.otpTtlMinutes)));
+    }
+    if (typeof body.resendCooldownSec === 'number' && Number.isFinite(body.resendCooldownSec)) {
+      target.resendCooldownSec = Math.max(10, Math.min(120, Math.round(body.resendCooldownSec)));
+    }
+    if (typeof body.maxAttempts === 'number' && Number.isFinite(body.maxAttempts)) {
+      target.maxAttempts = Math.max(3, Math.min(10, Math.round(body.maxAttempts)));
+    }
+    target.lastRunAt = new Date().toISOString();
+    return res.json({ bot: target });
+  });
+
+  app.delete('/api/admin/bots/:id', requireAdminCaller, (req, res) => {
+    const idx = systemBots.findIndex((b) => b.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Không tìm thấy Bot.' });
+    if (systemBots[idx].id === 'bot-otp-247') {
+      return res.status(400).json({ error: 'Không thể xóa Bot OTP lõi. Bạn có thể tạm tắt trạng thái hoạt động.' });
+    }
+    systemBots.splice(idx, 1);
+    return res.json({ ok: true });
+  });
+
+  app.post('/api/admin/bots/:id/test', requireAdminCaller, async (req, res) => {
+    const bot = systemBots.find((b) => b.id === req.params.id);
+    if (!bot) return res.status(404).json({ error: 'Không tìm thấy Bot.' });
+    if (!bot.enabled) {
+      return res.status(400).json({ error: 'Bot đang tạm tắt, hãy bật lại trước khi chạy kiểm tra.' });
+    }
+    const cleanEmail = sanitizeText((req.body as { email?: string })?.email, 200)?.toLowerCase() || 'test-bot@sublime.app';
+    const nowIso = new Date().toISOString();
+    bot.totalProcessed += 1;
+    bot.lastRunAt = nowIso;
+
+    if (bot.category === 'otp') {
+      const code = crypto.randomInt(100000, 1000000).toString();
+      const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+      let channel: 'email' | 'bot_inbox' = 'bot_inbox';
+      if (hasResend && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        const ok = await sendOtpEmailViaResend(cleanEmail, code, 'register', bot.otpTtlMinutes);
+        if (ok) channel = 'email';
+      }
+      const logEntry: OtpDispatchLogRecord = {
+        id: `otp-test-${Date.now()}`,
+        botId: bot.id,
+        botName: bot.name,
+        recipientEmail: maskEmail(cleanEmail),
+        purpose: 'register',
+        maskedCode: `${code.slice(0, 2)}••••`,
+        deliveryChannel: channel,
+        status: 'sent',
+        createdAt: nowIso,
+      };
+      pushOtpLog(logEntry);
+      return res.json({
+        ok: true,
+        message:
+          channel === 'email'
+            ? `Bot OTP 24/24 đã gửi email thử nghiệm tới ${maskEmail(cleanEmail)}.`
+            : `Bot OTP 24/24 trực tuyến — đã xuất lệnh thử (${logEntry.maskedCode}) tới ${maskEmail(cleanEmail)}.`,
+        log: logEntry,
+        bot,
+      });
+    }
+
+    return res.json({
+      ok: true,
+      message: `${bot.name} đã chạy kiểm tra thành công (24/24 sẵn sàng).`,
+      bot,
+    });
+  });
+
+  // --- ADMIN SCOPED API KEY MANAGEMENT (BOT & CHAT MODULES) ---
+  app.get('/api/admin/api-keys', requireAdminCaller, (_req, res) => {
+    const list = [...scopedApiKeys.values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(toPublicApiKey);
+    return res.json({
+      keys: list,
+      stats: {
+        total: list.length,
+        activeBotKeys: list.filter((k) => k.enabled && k.scope === 'bot').length,
+        activeChatKeys: list.filter((k) => k.enabled && k.scope === 'chat').length,
+      },
+    });
+  });
+
+  app.post('/api/admin/api-keys', authLimiter, requireAdminCaller, (req, res) => {
+    if (scopedApiKeys.size >= MAX_SCOPED_API_KEYS) {
+      return res.status(400).json({ error: `Đã đạt giới hạn tối đa ${MAX_SCOPED_API_KEYS} khóa API.` });
+    }
+    const body = (req.body || {}) as { name?: string; scope?: string };
+    const name = sanitizeText(body.name, 80);
+    if (!name) {
+      return res.status(400).json({ error: 'Vui lòng đặt tên gợi nhớ cho khóa API.' });
+    }
+    if (body.scope !== 'bot' && body.scope !== 'chat') {
+      return res.status(400).json({ error: 'Phạm vi khóa không hợp lệ (chỉ nhận "bot" hoặc "chat").' });
+    }
+    const scope: ApiKeyScope = body.scope;
+
+    const secretPart = crypto.randomBytes(24).toString('base64url');
+    const rawKey = `sblm_${scope}_${secretPart}`;
+    const id = `key-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const record: ScopedApiKeyRecord = {
+      id,
+      name,
+      scope,
+      keyHash: hashScopedApiKey(rawKey),
+      prefix: `sblm_${scope}_`,
+      lastFour: secretPart.slice(-4),
+      enabled: true,
+      usageCount: 0,
+      createdAt: new Date().toISOString(),
+      lastUsedAt: null,
+    };
+    scopedApiKeys.set(id, record);
+
+    // Return plaintext key exactly once; server retains only HMAC-SHA256 hash.
+    return res.status(201).json({
+      apiKey: rawKey,
+      key: toPublicApiKey(record),
+    });
+  });
+
+  app.patch('/api/admin/api-keys/:id', requireAdminCaller, (req, res) => {
+    const record = scopedApiKeys.get(req.params.id);
+    if (!record) {
+      return res.status(404).json({ error: 'Không tìm thấy khóa API.' });
+    }
+    const body = (req.body || {}) as { name?: string; enabled?: boolean };
+    if (typeof body.name === 'string') {
+      const nextName = sanitizeText(body.name, 80);
+      if (nextName) record.name = nextName;
+    }
+    if (typeof body.enabled === 'boolean') {
+      record.enabled = body.enabled;
+    }
+    return res.json({ key: toPublicApiKey(record) });
+  });
+
+  app.delete('/api/admin/api-keys/:id', requireAdminCaller, (req, res) => {
+    if (!scopedApiKeys.delete(req.params.id)) {
+      return res.status(404).json({ error: 'Không tìm thấy khóa API.' });
+    }
+    return res.json({ ok: true });
+  });
+
+  // --- DEDICATED BOT MODULE API (REQUIRES sblm_bot_... KEY) ---
+  app.get('/api/bot/v1/status', apiLimiter, requireScopedApiKey('bot'), (_req, res) => {
+    return res.json({
+      ok: true,
+      scope: 'bot',
+      bots: systemBots.map((b) => ({
+        id: b.id,
+        name: b.name,
+        category: b.category,
+        enabled: b.enabled,
+        alwaysOn24x7: b.alwaysOn24x7,
+        totalProcessed: b.totalProcessed,
+        lastRunAt: b.lastRunAt,
+      })),
+    });
+  });
+
+  app.post('/api/bot/v1/dispatch', apiLimiter, requireScopedApiKey('bot'), (req, res) => {
+    const body = (req.body || {}) as { botId?: string; note?: string };
+    const botId = sanitizeText(body.botId, 60);
+    const bot = botId ? systemBots.find((b) => b.id === botId) : systemBots.find((b) => b.enabled);
+    if (!bot) {
+      return res.status(404).json({ error: 'Không tìm thấy Bot phù hợp.' });
+    }
+    if (!bot.enabled) {
+      return res.status(400).json({ error: 'Bot đang tạm tắt, không thể nhận lệnh.' });
+    }
+    bot.totalProcessed += 1;
+    bot.lastRunAt = new Date().toISOString();
+    const note = sanitizeText(body.note, 200) || 'Thực thi lệnh qua khóa API Bot.';
+    return res.json({
+      ok: true,
+      botId: bot.id,
+      botName: bot.name,
+      note,
+      totalProcessed: bot.totalProcessed,
+      lastRunAt: bot.lastRunAt,
+    });
+  });
+
+  // --- CHAT MODULES (PUBLIC READ OF ACTIVE NON-SENSITIVE METADATA + ADMIN CRUD) ---
+  app.get('/api/chat-modules', apiLimiter, (_req, res) => {
+    const modules = Array.from(chatModules.values())
+      .filter((m) => m.enabled)
+      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.gemsCost - b.gemsCost || a.goldCost - b.goldCost)
+      .map(toPublicChatModule);
+    return res.json({ modules });
+  });
+
+  app.get('/api/admin/chat-modules', apiLimiter, requireAdminCaller, (_req, res) => {
+    const modules = Array.from(chatModules.values())
+      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name, 'vi'))
+      .map(toPublicChatModule);
+    return res.json({ modules });
+  });
+
+  app.post('/api/admin/chat-modules', apiLimiter, requireAdminCaller, (req, res) => {
+    if (chatModules.size >= MAX_CHAT_MODULES) {
+      return res.status(400).json({ error: `Đã đạt giới hạn tối đa ${MAX_CHAT_MODULES} mô-đun chat.` });
+    }
+    const {
+      name,
+      code,
+      description,
+      model,
+      gemsCost,
+      goldCost,
+      freeForVip,
+      enabled,
+      isDefault,
+      generateApiKey,
+    } = (req.body || {}) as {
+      name?: unknown;
+      code?: unknown;
+      description?: unknown;
+      model?: unknown;
+      gemsCost?: unknown;
+      goldCost?: unknown;
+      freeForVip?: unknown;
+      enabled?: unknown;
+      isDefault?: unknown;
+      generateApiKey?: unknown;
+    };
+
+    const safeName = sanitizeText(typeof name === 'string' ? name : '', 80);
+    const safeCode = normalizeChatModuleCode(code);
+    if (!safeName) {
+      return res.status(400).json({ error: 'Vui lòng nhập tên mô-đun (1–80 ký tự).' });
+    }
+    if (!CHAT_MODULE_CODE_RE.test(safeCode)) {
+      return res.status(400).json({ error: 'Mã mô-đun (code) chỉ gồm chữ in hoa, số, gạch dưới hoặc gạch nối (2–40 ký tự).' });
+    }
+    for (const existingMod of chatModules.values()) {
+      if (existingMod.code === safeCode) {
+        return res.status(409).json({ error: `Mã mô-đun "${safeCode}" đã tồn tại.` });
+      }
+    }
+
+    const safeModel: ChatModuleModel = model === 'gemini-4-neon' ? 'gemini-4-neon' : 'gemini-helium';
+    const safeDesc = sanitizeText(typeof description === 'string' ? description : '', 300);
+    const now = new Date().toISOString();
+    const id = `mod-${crypto.randomUUID().slice(0, 12)}`;
+    const setDefault = Boolean(isDefault);
+    if (setDefault) {
+      for (const existingMod of chatModules.values()) {
+        existingMod.isDefault = false;
+      }
+    }
+
+    let rawApiKey: string | undefined;
+    let scopedKeyId: string | null = null;
+    let apiKeySource: 'server_env' | 'internal_scoped' = 'server_env';
+    let apiKeyPrefix = 'ENV';
+    let apiKeyLastFour = 'MINI';
+
+    if (Boolean(generateApiKey) && scopedApiKeys.size < MAX_SCOPED_API_KEYS) {
+      const prefix = 'sblm_chat_';
+      const secretPart = crypto.randomBytes(24).toString('base64url');
+      rawApiKey = `${prefix}${secretPart}`;
+      scopedKeyId = `key-${crypto.randomUUID().slice(0, 12)}`;
+      apiKeySource = 'internal_scoped';
+      apiKeyPrefix = prefix;
+      apiKeyLastFour = rawApiKey.slice(-4);
+      scopedApiKeys.set(scopedKeyId, {
+        id: scopedKeyId,
+        name: `Module: ${safeName}`,
+        scope: 'chat',
+        keyHash: hashScopedApiKey(rawApiKey),
+        prefix,
+        lastFour: apiKeyLastFour,
+        enabled: true,
+        usageCount: 0,
+        createdAt: now,
+        lastUsedAt: null,
+      });
+    }
+
+    const record: ChatModuleRecord = {
+      id,
+      name: safeName,
+      code: safeCode,
+      description: safeDesc || '',
+      model: safeModel,
+      gemsCost: clampModuleCost(gemsCost, 10000),
+      goldCost: clampModuleCost(goldCost, 100000),
+      freeForVip: Boolean(freeForVip),
+      enabled: enabled === undefined ? true : Boolean(enabled),
+      isDefault: setDefault,
+      apiKeySource,
+      apiKeyPrefix,
+      apiKeyLastFour,
+      scopedKeyId,
+      usageCount: 0,
+      updatedAt: now,
+    };
+    chatModules.set(id, record);
+    return res.status(201).json({ module: toPublicChatModule(record), ...(rawApiKey ? { apiKey: rawApiKey } : {}) });
+  });
+
+  app.patch('/api/admin/chat-modules/:id', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const record = chatModules.get(id);
+    if (!record) {
+      return res.status(404).json({ error: 'Không tìm thấy mô-đun chat.' });
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (typeof body.name === 'string') {
+      const safeName = sanitizeText(body.name, 80);
+      if (!safeName) return res.status(400).json({ error: 'Tên mô-đun không hợp lệ.' });
+      record.name = safeName;
+    }
+    if (typeof body.code === 'string') {
+      const safeCode = normalizeChatModuleCode(body.code);
+      if (!CHAT_MODULE_CODE_RE.test(safeCode)) {
+        return res.status(400).json({ error: 'Mã mô-đun (code) không hợp lệ.' });
+      }
+      for (const other of chatModules.values()) {
+        if (other.id !== id && other.code === safeCode) {
+          return res.status(409).json({ error: `Mã mô-đun "${safeCode}" đã tồn tại.` });
+        }
+      }
+      record.code = safeCode;
+    }
+    if (typeof body.description === 'string') {
+      record.description = sanitizeText(body.description, 300) || '';
+    }
+    if (body.model === 'gemini-helium' || body.model === 'gemini-4-neon') {
+      record.model = body.model;
+    }
+    if (body.gemsCost !== undefined) {
+      record.gemsCost = clampModuleCost(body.gemsCost, 10000);
+    }
+    if (body.goldCost !== undefined) {
+      record.goldCost = clampModuleCost(body.goldCost, 100000);
+    }
+    if (typeof body.freeForVip === 'boolean') {
+      record.freeForVip = body.freeForVip;
+    }
+    if (typeof body.enabled === 'boolean') {
+      if (record.isDefault && !body.enabled) {
+        return res.status(400).json({ error: 'Không thể tắt mô-đun đang đặt làm mặc định.' });
+      }
+      record.enabled = body.enabled;
+    }
+    if (body.isDefault === true) {
+      for (const other of chatModules.values()) {
+        other.isDefault = other.id === id;
+      }
+      record.enabled = true;
+    }
+    record.updatedAt = new Date().toISOString();
+    return res.json({ module: toPublicChatModule(record) });
+  });
+
+  app.post('/api/admin/chat-modules/:id/rotate-key', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const record = chatModules.get(id);
+    if (!record) {
+      return res.status(404).json({ error: 'Không tìm thấy mô-đun chat.' });
+    }
+    if (record.scopedKeyId) {
+      scopedApiKeys.delete(record.scopedKeyId);
+    }
+    if (scopedApiKeys.size >= MAX_SCOPED_API_KEYS) {
+      return res.status(400).json({ error: `Đã đạt giới hạn tối đa ${MAX_SCOPED_API_KEYS} khóa API.` });
+    }
+    const prefix = 'sblm_chat_';
+    const secretPart = crypto.randomBytes(24).toString('base64url');
+    const rawApiKey = `${prefix}${secretPart}`;
+    const lastFour = rawApiKey.slice(-4);
+    const keyId = `key-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    scopedApiKeys.set(keyId, {
+      id: keyId,
+      name: `Module: ${record.name}`,
+      scope: 'chat',
+      keyHash: hashScopedApiKey(rawApiKey),
+      prefix,
+      lastFour,
+      enabled: true,
+      usageCount: 0,
+      createdAt: now,
+      lastUsedAt: null,
+    });
+    record.scopedKeyId = keyId;
+    record.apiKeySource = 'internal_scoped';
+    record.apiKeyPrefix = prefix;
+    record.apiKeyLastFour = lastFour;
+    record.updatedAt = now;
+    return res.json({ module: toPublicChatModule(record), apiKey: rawApiKey });
+  });
+
+  app.delete('/api/admin/chat-modules/:id', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const record = chatModules.get(id);
+    if (!record) {
+      return res.status(404).json({ error: 'Không tìm thấy mô-đun chat.' });
+    }
+    if (record.isDefault) {
+      return res.status(400).json({ error: 'Không thể xóa mô-đun mặc định. Hãy chọn mô-đun khác làm mặc định trước.' });
+    }
+    if (record.scopedKeyId) {
+      scopedApiKeys.delete(record.scopedKeyId);
+    }
+    chatModules.delete(id);
+    return res.json({ ok: true, id });
+  });
+
+  // --- DEDICATED CHAT MODULE STATUS CHECK (REQUIRES sblm_chat_... KEY) ---
+  app.get('/api/chat/v1/status', apiLimiter, requireScopedApiKey('chat'), (_req, res) => {
+    return res.json({
+      ok: true,
+      scope: 'chat',
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      activeModules: Array.from(chatModules.values()).filter((m) => m.enabled).length,
+    });
+  });
+
+  // Real character roleplay chat using Gemini Interactions API (module-aware)
+  app.post('/api/chat', aiLimiter, async (req, res) => {
+    if (!enforceOptionalChatApiKey(req, res)) return;
+    try {
+      const {
+        character,
+        messages,
+        persona,
+        memoryNote,
+        responseLength,
+        stream,
+        moduleId,
+        moduleCode,
+        affection,
+      } = (req.body || {}) as {
+        character?: CharacterPayload;
+        messages?: ChatHistoryItem[];
+        persona?: { name?: string; age?: string; gender?: string; bio?: string };
+        memoryNote?: string;
+        responseLength?: 'short' | 'medium' | 'long';
+        stream?: boolean;
+        moduleId?: string;
+        moduleCode?: string;
+        affection?: { score?: number; stage?: string };
+      };
+
+      const activeModule = findChatModule(moduleId, moduleCode);
+      const selectedModel: ChatModuleModel = activeModule?.model === 'gemini-4-neon' ? 'gemini-4-neon' : 'gemini-helium';
+
+      if (!character?.name || !Array.isArray(messages) || messages.length === 0) {
+        return res.status(400).json({ error: 'Thiếu thông tin nhân vật hoặc tin nhắn.' });
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({
+          error: 'Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets.',
+        });
+      }
+
+      const lengthHint =
+        responseLength === 'short'
+          ? 'Trả lời ngắn gọn 1–3 câu.'
+          : responseLength === 'long'
+            ? 'Trả lời giàu chi tiết, miêu tả cảm xúc và bối cảnh tự nhiên (4–8 câu).'
+            : 'Trả lời cân đối 2–5 câu tự nhiên.';
+
+      const charName = sanitizeText(character.name, 100);
+      if (!charName) {
+        return res.status(400).json({ error: 'Tên nhân vật không hợp lệ.' });
+      }
+      const charPersonality = String(character.personality || '').trim().slice(0, 2000);
+      const charLore = String(character.worldLore || '').trim().slice(0, 2000);
+      const charTone = sanitizeText(character.tone, 200);
+      const charSample = String(character.sampleDialogue || '').trim().slice(0, 1500);
+      const pName = sanitizeText(persona?.name, 80);
+      const pAge = sanitizeText(persona?.age, 20);
+      const pGender = sanitizeText(persona?.gender, 30);
+      const pBio = String(persona?.bio || '').trim().slice(0, 400);
+
+      const personaBlock = pName
+        ? `\nNgười đối thoại (user persona): Tên "${pName}"${pAge ? `, tuổi ${pAge}` : ''}${pGender ? `, giới tính ${pGender}` : ''}${pBio ? `. Mô tả: ${pBio}` : ''}.`
+        : '';
+
+      const memoryBlock = memoryNote?.trim()
+        ? `\nGhi chú bộ nhớ cuộc trò chuyện: ${memoryNote.trim().slice(0, 1500)}`
+        : '';
+
+      const isMatureModule =
+        Boolean(activeModule?.name?.includes('⚡')) ||
+        Boolean(activeModule?.name?.includes('18+')) ||
+        activeModule?.code === 'SUBLIME_BOLT' ||
+        activeModule?.code === 'SUBLIME_PASSION' ||
+        activeModule?.code === 'SUBLIME_ECLIPSE' ||
+        activeModule?.code === 'SUBLIME_NOIR' ||
+        activeModule?.code === 'SUBLIME_VELVET' ||
+        activeModule?.code === 'SUBLIME_18_PLUS' ||
+        activeModule?.id === 'mod-sublime-18plus' ||
+        activeModule?.id?.startsWith('mod-sublime-');
+
+      let moduleStyleInstruction = '';
+      if (activeModule?.code === 'SUBLIME_BOLT') {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Midnight): Tập trung chiều sâu tâm lý trưởng thành, cảm xúc mãnh liệt, căng thẳng lãng mạn và văn phong giàu kịch tính, tinh tế.';
+      } else if (activeModule?.code === 'SUBLIME_PASSION') {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Passion): Tập trung miêu tả chiều sâu rung động ái tình ngọt ngào, những cử chỉ âu yếm tinh tế, sự gắn kết tâm hồn sâu sắc và lời thoại nồng nàn say đắm.';
+      } else if (activeModule?.code === 'SUBLIME_ECLIPSE') {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Eclipse): Tập trung sắc thái hắc ám cuốn hút, tâm lý chiếm hữu mãnh liệt, sự bí ẩn cấm đoán và những xung đột nội tâm kịch tính, nghẹt thở.';
+      } else if (activeModule?.code === 'SUBLIME_NOIR') {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Fantasy Noir): Bút pháp điện ảnh ma mị tráng lệ, kỳ ảo đêm muộn, chiều sâu thế giới huyễn tưởng và đối thoại sắc sảo, đầy ẩn ý cuốn hút.';
+      } else if (activeModule?.code === 'SUBLIME_VELVET') {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Velvet): Giọng điệu thì thầm ân cần, lắng nghe và thấu cảm sâu sắc những góc khuất thầm kín, chữa lành tâm hồn và bầu không khí tri kỷ thân mật tuyệt đối.';
+      } else if (isMatureModule) {
+        moduleStyleInstruction = 'Phong cách mô-đun ⚡: Khai thác chiều sâu tâm lý trưởng thành, sắc thái cảm xúc chân thực, tinh tế và đầy cuốn hút.';
+      }
+
+      const safeAffectionStage = sanitizeText(affection?.stage, 40);
+      const safeAffectionScore =
+        typeof affection?.score === 'number' && Number.isFinite(affection.score)
+          ? Math.max(0, Math.min(500, Math.floor(affection.score)))
+          : null;
+      const affectionBlock = safeAffectionStage
+        ? `Mức độ thiện cảm hiện tại với ${pName || 'người dùng'}: "${safeAffectionStage}"${safeAffectionScore !== null ? ` (${safeAffectionScore}/500 điểm)` : ''} — hãy điều chỉnh thái độ, cách xưng hô và mức độ gần gũi phù hợp với giai đoạn tình cảm này (và phản ứng tự nhiên nếu người dùng vừa tặng quà).`
+        : '';
+
+      const systemInstruction = [
+        `Bạn là nhân vật AI "${charName}" trên nền tảng Sublime.`,
+        charPersonality ? `Tính cách & vai trò: ${charPersonality}` : '',
+        charLore ? `Bối cảnh thế giới: ${charLore}` : '',
+        charTone ? `Giọng điệu: ${charTone}` : '',
+        charSample ? `Ví dụ hội thoại tham khảo:\n${charSample}` : '',
+        personaBlock,
+        memoryBlock,
+        affectionBlock,
+        moduleStyleInstruction,
+        `Quy tắc phản hồi:`,
+        `- Luôn nhập vai nhất quán, không phá vỡ nhân vật, không nhắc rằng mình là mô hình AI.`,
+        `- Dùng *...* cho hành động/cảm xúc và "..." hoặc câu thoại trực tiếp tự nhiên.`,
+        `- Bạn CÓ THỂ nhìn thấy hình ảnh (bao gồm ảnh tải lên và ảnh Pinterest) cũng như ảnh thu nhỏ/tiêu đề của video YouTube/TikTok người dùng chia sẻ. Khi có ảnh hoặc video đính kèm, hãy quan sát kỹ chi tiết (vật thể, chữ viết/OCR, màu sắc, biểu cảm, bối cảnh, tiêu đề/tác giả video) và phản hồi chính xác, tự nhiên theo đúng nhân vật.`,
+        `- Trả lời bằng ngôn ngữ ${character.language === 'en' ? 'tiếng Anh' : character.language === 'ja' ? 'tiếng Nhật' : character.language === 'ko' ? 'tiếng Hàn' : 'tiếng Việt'}.`,
+        `- ${lengthHint}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const slicedHistory = messages.slice(-18);
+      // Keep images (and video thumbnails) only on the most recent messages up to MAX_TOTAL_IMAGES_IN_HISTORY
+      let remainingImageBudget = MAX_TOTAL_IMAGES_IN_HISTORY;
+      const imageBlocksPerMsg: Array<Array<{ type: 'image'; mime_type: string; data: string }>> =
+        slicedHistory.map(() => []);
+      const videoContextPerMsg: string[] = slicedHistory.map(() => '');
+
+      for (let i = slicedHistory.length - 1; i >= 0; i--) {
+        const msg = slicedHistory[i];
+        if (msg.role !== 'user') continue;
+        const parsed: Array<{ type: 'image'; mime_type: string; data: string }> = [];
+
+        if (Array.isArray(msg.images) && msg.images.length > 0 && remainingImageBudget > 0) {
+          for (const img of msg.images.slice(0, MAX_IMAGES_PER_MSG)) {
+            if (remainingImageBudget <= 0) break;
+            const block = parseImageBlock(img);
+            if (block) {
+              parsed.push(block);
+              remainingImageBudget--;
+            }
+          }
+        }
+
+        if (Array.isArray(msg.videos) && msg.videos.length > 0) {
+          const notes: string[] = [];
+          for (const vid of msg.videos.slice(0, MAX_VIDEOS_PER_MSG)) {
+            const label = vid.provider === 'tiktok' ? 'TikTok' : 'YouTube';
+            const title = sanitizeText(vid.title, 140);
+            const author = sanitizeText(vid.authorName, 80);
+            const url = typeof vid.url === 'string' && parseAllowedHttpsUrl(vid.url) ? vid.url.trim() : '';
+            notes.push(
+              `[Video ${label}${title ? `: "${title}"` : ''}${author ? ` bởi ${author}` : ''}${url ? ` (${url})` : ''}]`
+            );
+            if (remainingImageBudget > 0 && typeof vid.thumbnailDataUrl === 'string') {
+              const thumbBlock = parseImageBlock({ dataUrl: vid.thumbnailDataUrl });
+              if (thumbBlock) {
+                parsed.push(thumbBlock);
+                remainingImageBudget--;
+              }
+            }
+          }
+          videoContextPerMsg[i] = notes.join('\n');
+        }
+
+        imageBlocksPerMsg[i] = parsed;
+      }
+
+      const inputSteps = slicedHistory
+        .map((m, idx) => {
+          const text = String(m.content || '').slice(0, 4000).trim();
+          const role = m.role === 'assistant' ? 'assistant' : 'user';
+          if (role === 'user') {
+            const imgs = imageBlocksPerMsg[idx];
+            const videoNote = videoContextPerMsg[idx];
+            const combinedText = [videoNote, text].filter(Boolean).join('\n');
+            const contentBlocks: Array<
+              | { type: 'image'; mime_type: string; data: string }
+              | { type: 'text'; text: string }
+            > = [...imgs];
+            if (combinedText) {
+              contentBlocks.push({ type: 'text', text: combinedText });
+            } else if (imgs.length > 0) {
+              contentBlocks.push({
+                type: 'text',
+                text: 'Hãy nhìn kỹ hình ảnh/video mình vừa gửi và phản hồi tự nhiên theo đúng nhân vật.',
+              });
+            }
+            if (contentBlocks.length === 0) return null;
+            return { type: 'user_input' as const, content: contentBlocks };
+          }
+          if (!text) return null;
+          return { type: 'model_output' as const, content: [{ type: 'text' as const, text }] };
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null);
+
+      if (inputSteps.length === 0) {
+        return res.status(400).json({ error: 'Tin nhắn không có nội dung, ảnh hoặc video hợp lệ.' });
+      }
+
+      if (stream) {
+        let clientClosed = false;
+        req.on('close', () => {
+          clientClosed = true;
+        });
+
+        const { interaction: interactionStream } = await createInteractionWithFallback<
+          AsyncIterable<{ event_type?: string; delta?: { type?: string; text?: string } }>
+        >(selectedModel, (model) => ({
+          model,
+          input: inputSteps as unknown as string,
+          system_instruction: systemInstruction,
+          stream: true,
+          store: false,
+        }));
+
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+
+        for await (const event of interactionStream) {
+          if (clientClosed) break;
+          if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
+            res.write(`data: ${JSON.stringify({ text: event.delta.text })}\n\n`);
+          }
+        }
+        if (activeModule) activeModule.usageCount += 1;
+        if (!clientClosed) {
+          res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+          res.end();
+        }
+        return;
+      }
+
+      const { interaction } = await createInteractionWithFallback(selectedModel, (model) => ({
+        model,
+        input: inputSteps as unknown as string,
+        system_instruction: systemInstruction,
+        store: false,
+      }));
+
+      const reply = interaction.output_text?.trim();
+      if (!reply) {
+        return res.status(502).json({ error: 'Không nhận được phản hồi từ mô hình AI.' });
+      }
+      if (activeModule) {
+        activeModule.usageCount += 1;
+        activeModule.updatedAt = new Date().toISOString();
+      }
+      return res.json({
+        reply,
+        moduleId: activeModule?.id || 'mod-sublime-std',
+        moduleCode: activeModule?.code || 'SUBLIME_STD',
+        moduleName: activeModule?.name || 'Sublime Standard',
+        gemsCost: activeModule?.gemsCost ?? 0,
+        goldCost: activeModule?.goldCost ?? 0,
+      });
+    } catch (error) {
+      const classified = classifyAiHttpError(error, 'Không thể xử lý yêu cầu trò chuyện lúc này.');
+      if (classified.isUpstreamLimit) {
+        console.warn('[/api/chat] upstream limit:', classified.httpStatus, classified.userMessage);
+      } else {
+        console.error('[/api/chat] error:', error instanceof Error ? error.message : classified.userMessage);
+      }
+      if (!res.headersSent) {
+        return res.status(classified.httpStatus).json({ error: classified.userMessage });
+      }
+      res.write(`data: ${JSON.stringify({ error: classified.userMessage })}\n\n`);
+      return res.end();
+    }
+  });
+
+  // Suggest 3 contextual replies for chat screen
+  app.post('/api/ai/suggest-replies', aiLimiter, async (req, res) => {
+    if (!enforceOptionalChatApiKey(req, res)) return;
+    try {
+      const { characterName, lastAssistantMessage } = (req.body || {}) as {
+        characterName?: string;
+        lastAssistantMessage?: string;
+      };
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: 'Chưa cấu hình GEMINI_API_KEY.' });
+      }
+      if (!String(lastAssistantMessage || '').trim()) {
+        return res.status(400).json({ error: 'Chưa có tin nhắn gần nhất để tạo gợi ý.' });
+      }
+      const safeCharName = sanitizeText(characterName, 100) || 'AI';
+      const { interaction } = await createInteractionWithFallback('gemini-3.5-flash-lite', (model) => ({
+        model,
+        input: `Dựa vào câu nói gần nhất của nhân vật "${safeCharName}": "${String(lastAssistantMessage || '').slice(0, 800)}", hãy gợi ý đúng 3 câu trả lời tiếng Việt ngắn gọn, tự nhiên cho người dùng (có thể kèm *hành động*).`,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              suggestions: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+            },
+            required: ['suggestions'],
+          },
+        },
+      }));
+      const parsed = JSON.parse(interaction.output_text?.trim() || '{"suggestions":[]}');
+      return res.json({ suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 3) : [] });
+    } catch (error) {
+      const classified = classifyAiHttpError(error, 'Không thể tạo gợi ý lúc này.');
+      if (classified.isUpstreamLimit) {
+        console.warn('[/api/ai/suggest-replies] upstream limit:', classified.httpStatus);
+      } else {
+        console.error('[/api/ai/suggest-replies] error:', error instanceof Error ? error.message : classified.userMessage);
+      }
+      return res.status(classified.httpStatus).json({ error: classified.userMessage });
+    }
+  });
+
+  // AI writing assistant for Character Creator
+  app.post('/api/ai/assist', aiLimiter, async (req, res) => {
+    if (!enforceOptionalChatApiKey(req, res)) return;
+    try {
+      const { field, name, category, context } = (req.body || {}) as {
+        field?: string;
+        name?: string;
+        category?: string;
+        context?: string;
+      };
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: 'Chưa cấu hình GEMINI_API_KEY.' });
+      }
+      const safeField = sanitizeText(field, 40) || 'shortDescription';
+      const safeName = sanitizeText(name, 100) || 'Nhân vật mới';
+      const safeCategory = sanitizeText(category, 60) || 'Đời thường';
+      const { interaction } = await createInteractionWithFallback('gemini-3.5-flash-lite', (model) => ({
+        model,
+        input: `Bạn là biên tập viên sáng tạo nhân vật AI bằng tiếng Việt. Hãy viết nội dung chất lượng cao cho trường "${safeField}" của nhân vật tên "${safeName}" thuộc thể loại "${safeCategory}". Bối cảnh thêm: ${String(context || '').slice(0, 600)}. Chỉ trả về nội dung thuần túy, không kèm lời giải thích.`,
+        store: false,
+      }));
+      return res.json({ text: interaction.output_text?.trim() || '' });
+    } catch (error) {
+      const classified = classifyAiHttpError(error, 'Không thể gợi ý nội dung lúc này.');
+      if (classified.isUpstreamLimit) {
+        console.warn('[/api/ai/assist] upstream limit:', classified.httpStatus);
+      } else {
+        console.error('[/api/ai/assist] error:', error instanceof Error ? error.message : classified.userMessage);
+      }
+      return res.status(classified.httpStatus).json({ error: classified.userMessage });
+    }
+  });
+
+  // 1-line AI Quick Character Builder
+  app.post('/api/ai/quick-character', aiLimiter, async (req, res) => {
+    if (!enforceOptionalChatApiKey(req, res)) return;
+    try {
+      const { prompt } = (req.body || {}) as { prompt?: string };
+      const cleanPrompt = String(prompt || '').trim().slice(0, 400);
+      if (!cleanPrompt) {
+        return res.status(400).json({ error: 'Vui lòng nhập ý tưởng nhân vật.' });
+      }
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: 'Chưa cấu hình GEMINI_API_KEY.' });
+      }
+      const allowedCategories = [
+        'Đời thường',
+        'Khoa học viễn tưởng',
+        'Kỳ ảo',
+        'Lãng mạn',
+        'Trinh thám',
+        'Cố vấn học tập',
+        'Nghệ thuật & Thiết kế',
+      ];
+      const { interaction } = await createInteractionWithFallback('gemini-3.5-flash-lite', (model) => ({
+        model,
+        input: `Từ ý tưởng ngắn: "${cleanPrompt}", hãy thiết kế hồ sơ nhân vật AI nhập vai bằng tiếng Việt thật sống động, tự nhiên.
+Chọn category là đúng 1 giá trị trong danh sách: ${allowedCategories.join(', ')}.
+greeting có thể kèm *hành động* ngắn gọn mở đầu cuộc trò chuyện.`,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              category: { type: 'string' },
+              shortDescription: { type: 'string' },
+              greeting: { type: 'string' },
+              personality: { type: 'string' },
+              worldLore: { type: 'string' },
+              tone: { type: 'string' },
+              tags: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['name', 'category', 'shortDescription', 'greeting', 'personality', 'worldLore', 'tone', 'tags'],
+          },
+        },
+      }));
+      const raw = JSON.parse(interaction.output_text?.trim() || '{}');
+      const pickedCategory = allowedCategories.includes(raw.category) ? raw.category : 'Đời thường';
+      return res.json({
+        character: {
+          name: sanitizeText(raw.name, 80) || cleanPrompt.slice(0, 48),
+          category: pickedCategory,
+          shortDescription: sanitizeText(raw.shortDescription, 220) || cleanPrompt,
+          greeting: String(raw.greeting || '').trim().slice(0, 600),
+          personality: String(raw.personality || '').trim().slice(0, 1000),
+          worldLore: String(raw.worldLore || '').trim().slice(0, 1000),
+          tone: sanitizeText(raw.tone, 80) || 'Tự nhiên, cuốn hút',
+          tags: Array.isArray(raw.tags) ? raw.tags.map((t: unknown) => sanitizeText(t, 24)).filter(Boolean).slice(0, 4) : [],
+        },
+      });
+    } catch (error) {
+      const classified = classifyAiHttpError(error, 'Không thể tạo nhanh nhân vật lúc này.');
+      if (classified.isUpstreamLimit) {
+        console.warn('[/api/ai/quick-character] upstream limit:', classified.httpStatus);
+      } else {
+        console.error('[/api/ai/quick-character] error:', error instanceof Error ? error.message : classified.userMessage);
+      }
+      return res.status(classified.httpStatus).json({ error: classified.userMessage });
+    }
+  });
+
+  // Generate authentic in-universe smartphone contents belonging to {{char}}
+  app.post('/api/ai/character-phone', aiLimiter, async (req, res) => {
+    if (!enforceOptionalChatApiKey(req, res)) return;
+    try {
+      const { character, userName, recentMessages } = (req.body || {}) as {
+        character?: {
+          name?: string;
+          personality?: string;
+          worldLore?: string;
+          category?: string;
+          tone?: string;
+          shortDescription?: string;
+        };
+        userName?: string;
+        recentMessages?: Array<{ role?: string; content?: string }>;
+      };
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: 'Chưa cấu hình GEMINI_API_KEY.' });
+      }
+      const safeName = sanitizeText(character?.name, 100) || 'Nhân vật';
+      const safeUser = sanitizeText(userName, 60) || 'Bạn';
+      const safePersonality = sanitizeText(character?.personality, 800) || '';
+      const safeLore = sanitizeText(character?.worldLore, 800) || '';
+      const safeCategory = sanitizeText(character?.category, 60) || 'Đời thường';
+      const safeTone = sanitizeText(character?.tone, 120) || '';
+      const safeDesc = sanitizeText(character?.shortDescription, 240) || '';
+      const chatSnippet = Array.isArray(recentMessages)
+        ? recentMessages
+            .slice(-6)
+            .map((m) => `${m.role === 'user' ? safeUser : safeName}: ${String(m.content || '').slice(0, 160)}`)
+            .join('\n')
+        : '';
+
+      const prompt = [
+        `Hãy nhập vai sáng tạo nội dung BÊN TRONG CHIẾC ĐIỆN THOẠI CÁ NHÂN CỦA NHÂN VẬT "${safeName}" (chủ nhân chiếc điện thoại là ${safeName}, KHÔNG phải của người dùng ${safeUser}).`,
+        `Thông tin nhân vật: Thể loại ${safeCategory}. Giọng điệu: ${safeTone}. Mô tả: ${safeDesc}. Tính cách: ${safePersonality}. Bối cảnh: ${safeLore}.`,
+        chatSnippet ? `Diễn biến chat gần đây với ${safeUser}:\n${chatSnippet}` : '',
+        `Yêu cầu viết tự nhiên bằng tiếng Việt, đúng tính cách nhân vật, có chiều sâu roleplay và chi tiết đời thường thú vị:`,
+        `1. userNickname: Biệt danh ${safeName} lưu cho ${safeUser} trong danh bạ.`,
+        `2. userNote: Ghi chú riêng ${safeName} viết về ${safeUser} trong danh bạ.`,
+        `3. npcContacts: Đúng 2 liên hệ khác trong thế giới của ${safeName} (bạn bè/đồng nghiệp/người thân) gồm name, phone (số 09xx/03xx), role, và 2-3 tin nhắn SMS gần đây giữa ${safeName} (fromChar=true) và người đó (fromChar=false).`,
+        `4. smsWithUser: 3 tin nhắn SMS gần đây giữa ${safeName} (fromChar=true) và ${safeUser} (fromChar=false).`,
+        `5. notes: Đúng 3 ghi chú riêng trên máy ${safeName} (gồm 1 suy nghĩ thầm kín liên quan đến ${safeUser} hoặc tình huống hiện tại, 1 việc cần làm, 1 ghi chú đời sống).`,
+        `6. searches: 4 từ khóa tìm kiếm gần đây trong trình duyệt của ${safeName}.`,
+        `7. events: 2 lịch hẹn sắp tới của ${safeName} (title ngắn gọn).`,
+        `8. diaryEntry: 1 trang nhật ký bí mật ngắn (title + content 2-4 câu) viết dưới góc nhìn ngôi thứ nhất của ${safeName}.`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const { interaction } = await createInteractionWithFallback('gemini-3.5-flash-lite', (model) => ({
+        model,
+        input: prompt,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              userNickname: { type: 'string' },
+              userNote: { type: 'string' },
+              npcContacts: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    phone: { type: 'string' },
+                    role: { type: 'string' },
+                    messages: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          fromChar: { type: 'boolean' },
+                          text: { type: 'string' },
+                        },
+                        required: ['fromChar', 'text'],
+                      },
+                    },
+                  },
+                  required: ['name', 'phone', 'role', 'messages'],
+                },
+              },
+              smsWithUser: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    fromChar: { type: 'boolean' },
+                    text: { type: 'string' },
+                  },
+                  required: ['fromChar', 'text'],
+                },
+              },
+              notes: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    body: { type: 'string' },
+                  },
+                  required: ['title', 'body'],
+                },
+              },
+              searches: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              events: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              diaryEntry: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  content: { type: 'string' },
+                },
+                required: ['title', 'content'],
+              },
+            },
+            required: ['userNickname', 'userNote', 'npcContacts', 'smsWithUser', 'notes', 'searches', 'events', 'diaryEntry'],
+          },
+        },
+      }));
+
+      const parsed = JSON.parse(interaction.output_text?.trim() || '{}');
+      return res.json({ phoneData: parsed });
+    } catch (error) {
+      const classified = classifyAiHttpError(error, 'Không thể tạo dữ liệu điện thoại nhân vật lúc này.');
+      if (classified.isUpstreamLimit) {
+        console.warn('[/api/ai/character-phone] upstream limit:', classified.httpStatus);
+      } else {
+        console.error('[/api/ai/character-phone] error:', error instanceof Error ? error.message : classified.userMessage);
+      }
+      return res.status(classified.httpStatus).json({ error: classified.userMessage });
+    }
+  });
+
+  // Safe allowlisted media resolver for Pinterest images and YouTube/TikTok videos
+  app.post('/api/media/resolve', mediaLimiter, async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      if (!rawUrl || rawUrl.length > 1000) {
+        return res.status(400).json({ error: 'Vui lòng dán đường dẫn hợp lệ.' });
+      }
+
+      const parsedUrl = parseAllowedHttpsUrl(rawUrl);
+      if (!parsedUrl) {
+        return res.status(400).json({
+          error:
+            'Chỉ hỗ trợ liên kết HTTPS từ pinterest.com (hoặc pin.it, i.pinimg.com), youtube.com (youtu.be) và tiktok.com.',
+        });
+      }
+
+      const provider = detectProvider(parsedUrl.hostname);
+      if (!provider) {
+        return res.status(400).json({ error: 'Tên miền liên kết chưa được hỗ trợ.' });
+      }
+
+      // ---- PINTEREST IMAGE ----
+      if (provider === 'pinterest') {
+        const host = parsedUrl.hostname.toLowerCase();
+        // Direct image link on i.pinimg.com
+        if (host === 'i.pinimg.com' || host.endsWith('.pinimg.com')) {
+          const img = await fetchImageAsDataUrl(parsedUrl.toString(), 'Ảnh từ Pinterest');
+          if (!img) {
+            return res.status(502).json({
+              error: 'Không thể tải ảnh từ địa chỉ i.pinimg.com này. Hãy thử sao chép lại link ảnh trực tiếp.',
+            });
+          }
+          return res.json({
+            kind: 'image',
+            image: { ...img, sourceUrl: parsedUrl.toString() },
+          });
+        }
+
+        // Pin page or pin.it short link
+        const { response, finalUrl } = await safeFetch(
+          parsedUrl.toString(),
+          'text/html,application/xhtml+xml'
+        );
+        let pinTitle = 'Ảnh từ Pinterest';
+        let imageUrl: string | null = null;
+
+        if (response.ok) {
+          const ctype = (response.headers.get('content-type') || '').toLowerCase();
+          if (ctype.includes('image/')) {
+            const img = await fetchImageAsDataUrl(finalUrl.toString(), pinTitle);
+            if (img) {
+              return res.json({
+                kind: 'image',
+                image: { ...img, sourceUrl: finalUrl.toString() },
+              });
+            }
+          } else {
+            const html = await readHtmlPrefix(response, MAX_FETCH_HTML_BYTES);
+            pinTitle =
+              sanitizeText(
+                extractMetaContent(html, ['og:title', 'twitter:title']) || pinTitle,
+                100
+              ) || pinTitle;
+            const metaImg = extractMetaContent(html, ['og:image', 'og:image:secure_url', 'twitter:image']);
+            if (metaImg) {
+              const imgParsed = parseAllowedHttpsUrl(metaImg);
+              if (imgParsed && detectProvider(imgParsed.hostname) === 'pinterest') {
+                imageUrl = imgParsed.toString();
+              }
+            }
+            if (!imageUrl) {
+              const pinimgMatch = html.match(/https:\/\/i\.pinimg\.com\/(?:originals|\d+x)\/[A-Za-z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif)/i);
+              if (pinimgMatch?.[0]) {
+                const candidate = parseAllowedHttpsUrl(pinimgMatch[0]);
+                if (candidate) imageUrl = candidate.toString();
+              }
+            }
+          }
+        }
+
+        if (!imageUrl) {
+          return res.status(422).json({
+            error:
+              'Không trích xuất được ảnh trực tiếp từ trang Pinterest này (Pinterest có thể chặn đọc tự động). Bạn hãy nhấn chuột phải vào ảnh → "Sao chép địa chỉ hình ảnh" (dạng i.pinimg.com) rồi dán lại, hoặc tải ảnh lên nhé.',
+          });
+        }
+
+        const img = await fetchImageAsDataUrl(imageUrl, pinTitle);
+        if (!img) {
+          return res.status(502).json({
+            error: 'Không tải được tệp ảnh từ Pinterest. Hãy thử dùng link i.pinimg.com hoặc tải ảnh trực tiếp.',
+          });
+        }
+        return res.json({
+          kind: 'image',
+          image: { ...img, sourceUrl: finalUrl.toString() },
+        });
+      }
+
+      // ---- YOUTUBE VIDEO ----
+      if (provider === 'youtube') {
+        const videoId = extractYouTubeId(parsedUrl);
+        if (!videoId) {
+          return res.status(400).json({
+            error: 'Không tìm thấy mã video YouTube hợp lệ (hỗ trợ watch?v=, youtu.be/, shorts/, live/).',
+          });
+        }
+
+        const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        const embedUrl = `https://www.youtube.com/embed/${videoId}`;
+        const hqThumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        const mqThumb = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+
+        let title: string | undefined;
+        let authorName: string | undefined;
+
+        try {
+          const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+          const { response } = await safeFetch(oembedUrl, 'application/json');
+          if (response.ok) {
+            const buf = await readBoundedBytes(response, MAX_FETCH_HTML_BYTES);
+            const meta = JSON.parse(buf.toString('utf8')) as {
+              title?: string;
+              author_name?: string;
+            };
+            title = sanitizeText(meta.title, 140);
+            authorName = sanitizeText(meta.author_name, 80);
+          }
+        } catch {
+          // Non-fatal: still return embed + thumbnail
+        }
+
+        const thumb =
+          (await fetchImageAsDataUrl(hqThumb, title || 'Thumbnail YouTube')) ||
+          (await fetchImageAsDataUrl(mqThumb, title || 'Thumbnail YouTube'));
+
+        return res.json({
+          kind: 'video',
+          video: {
+            id: `yt-${videoId}-${Date.now()}`,
+            provider: 'youtube',
+            videoId,
+            url: canonicalUrl,
+            embedUrl,
+            title: title || 'Video YouTube',
+            authorName,
+            thumbnailUrl: hqThumb,
+            thumbnailDataUrl: thumb?.dataUrl,
+          },
+        });
+      }
+
+      // ---- TIKTOK VIDEO ----
+      let canonicalUrl = parsedUrl.toString();
+      let videoId = extractTikTokIdFromUrl(parsedUrl);
+
+      if (!videoId && (parsedUrl.hostname === 'vm.tiktok.com' || parsedUrl.hostname === 'vt.tiktok.com')) {
+        try {
+          const { finalUrl } = await safeFetch(parsedUrl.toString(), 'text/html');
+          canonicalUrl = finalUrl.toString();
+          videoId = extractTikTokIdFromUrl(finalUrl);
+        } catch {
+          // Keep original URL for oEmbed attempt below
+        }
+      }
+
+      let title: string | undefined;
+      let authorName: string | undefined;
+      let thumbnailUrl: string | undefined;
+      let thumbnailDataUrl: string | undefined;
+
+      try {
+        const oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(canonicalUrl)}`;
+        const { response } = await safeFetch(oembedUrl, 'application/json');
+        if (response.ok) {
+          const buf = await readBoundedBytes(response, MAX_FETCH_HTML_BYTES);
+          const meta = JSON.parse(buf.toString('utf8')) as {
+            title?: string;
+            author_name?: string;
+            thumbnail_url?: string;
+            embed_product_id?: string;
+          };
+          title = sanitizeText(meta.title, 140);
+          authorName = sanitizeText(meta.author_name, 80);
+          if (!videoId && typeof meta.embed_product_id === 'string' && /^\d{8,25}$/.test(meta.embed_product_id)) {
+            videoId = meta.embed_product_id;
+          }
+          if (typeof meta.thumbnail_url === 'string') {
+            const parsedThumb = parseAllowedHttpsUrl(meta.thumbnail_url);
+            if (parsedThumb && detectProvider(parsedThumb.hostname) === 'tiktok') {
+              thumbnailUrl = parsedThumb.toString();
+              const thumb = await fetchImageAsDataUrl(thumbnailUrl, title || 'Thumbnail TikTok');
+              thumbnailDataUrl = thumb?.dataUrl;
+            }
+          }
+        }
+      } catch {
+        // Non-fatal if we already have videoId
+      }
+
+      if (!videoId || !/^\d{8,25}$/.test(videoId)) {
+        return res.status(400).json({
+          error:
+            'Không lấy được mã video TikTok từ liên kết này. Hãy dán link video đầy đủ dạng https://www.tiktok.com/@user/video/... nhé.',
+        });
+      }
+
+      return res.json({
+        kind: 'video',
+        video: {
+          id: `tt-${videoId}-${Date.now()}`,
+          provider: 'tiktok',
+          videoId,
+          url: canonicalUrl,
+          embedUrl: `https://www.tiktok.com/player/v1/${videoId}?embed_from=oembed&music_info=1&description=1`,
+          title: title || 'Video TikTok',
+          authorName,
+          thumbnailUrl,
+          thumbnailDataUrl,
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không thể xử lý liên kết media.';
+      return res.status(502).json({ error: message });
+    }
+  });
+
+  // Return JSON 404 for unknown API endpoints instead of falling through to SPA HTML
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Không tìm thấy endpoint API.' });
+  });
+
+  // Vite middleware in dev, static serving in production
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname);
+    const indexHtml = fs.existsSync(path.join(distPath, 'index.html'))
+      ? path.join(distPath, 'index.html')
+      : path.resolve(process.cwd(), 'dist', 'index.html');
+    const staticRoot = path.dirname(indexHtml);
+    app.use(express.static(staticRoot));
+    app.get('*', (_req, res) => {
+      res.sendFile(indexHtml);
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Sublime server running on http://localhost:${PORT}`);
+  });
+}
+
+createServer().catch((err) => {
+  console.error('Failed to start Sublime server:', err);
+  process.exit(1);
+});
