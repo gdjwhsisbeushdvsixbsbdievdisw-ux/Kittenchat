@@ -67,7 +67,6 @@
     { day: 7, coins: 200, gems: 40, xp: 80, label: '40 KC + 200 Xu' }
   ];
 
-  var BOOTSTRAP_OWNER_EMAIL = 'gdjwhsisbeushdvsixbsbdievdisw@gmail.com';
   var MIN_LEVEL = 1;
   var MAX_LEVEL = 100;
   var STAFF_RANK = { none: 0, moderator: 1, admin: 2, super_admin: 3, owner: 4 };
@@ -1148,8 +1147,17 @@
     writeJson(STORAGE_KEYS.annDismissed, state.annDismissed);
   }
 
+  function isLocalDemoAccount() {
+    var u = state.currentUser;
+    if (!u || u.isGuest) return false;
+    return u.authSource === 'local_web' || !isHttpOrigin() || !state.authToken;
+  }
+
   function isAdminCaller() {
-    var r = state.currentUser && state.currentUser.staffRole ? state.currentUser.staffRole : 'none';
+    if (!isHttpOrigin() || !state.authToken) return false;
+    var u = state.currentUser;
+    if (!u || u.isGuest || u.authSource === 'local_web') return false;
+    var r = u.staffRole ? u.staffRole : 'none';
     return (STAFF_RANK[r] || 0) >= STAFF_RANK.moderator;
   }
 
@@ -1271,11 +1279,11 @@
 
   function applyServerUser(srvUser) {
     if (!srvUser) return;
-    state.currentUser = Object.assign({}, guestAccount, state.currentUser, srvUser, { isGuest: false });
-    if (state.currentUser.email && state.currentUser.email.toLowerCase() === BOOTSTRAP_OWNER_EMAIL.toLowerCase()) {
-      state.currentUser.staffRole = 'owner';
-      state.currentUser.tier = 'vip_creator';
-    }
+    var isDemo = srvUser.authSource === 'local_web' || !isHttpOrigin() || !state.authToken;
+    state.currentUser = Object.assign({}, guestAccount, state.currentUser, srvUser, {
+      isGuest: false,
+      staffRole: isDemo ? 'none' : (srvUser.staffRole || 'none')
+    });
     var idx = state.users.findIndex(function (u) {
       return u.uid === state.currentUser.uid || u.email.toLowerCase() === state.currentUser.email.toLowerCase();
     });
@@ -2656,7 +2664,8 @@
 
     document.getElementById('profile-name').textContent = u.displayName || 'Khách Sublime';
     document.getElementById('profile-meta').textContent =
-      (u.email || 'guest@sublime.local') + ' · ' + (STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên') + ' · ' + (TIER_LABEL[u.tier || 'user'] || 'User');
+      (u.email || 'guest@sublime.local') + ' · ' + (STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên') + ' · ' + (TIER_LABEL[u.tier || 'user'] || 'User') +
+      (isLocalDemoAccount() ? ' · Chế độ demo, chưa kết nối máy chủ' : '');
     document.getElementById('profile-bio').textContent = u.bio || 'Chưa có tiểu sử cá nhân.';
     document.getElementById('profile-logout-btn').classList.toggle('hidden', Boolean(u.isGuest));
     var profAdminBtn = document.getElementById('profile-admin-btn');
@@ -2811,8 +2820,11 @@
 
   function renderAdmin() {
     if (!isAdminCaller()) {
+      var demoNote = isLocalDemoAccount()
+        ? ' Chế độ demo, chưa kết nối máy chủ.'
+        : '';
       document.getElementById('admin-panel-body').innerHTML =
-        '<div class="empty-state">Chỉ tài khoản Moderator, Admin, Super Admin hoặc Owner mới có quyền truy cập trang Quản trị.</div>';
+        '<div class="empty-state">Chỉ tài khoản Moderator, Admin, Super Admin hoặc Owner đã xác thực qua máy chủ mới có quyền truy cập trang Quản trị.' + demoNote + '</div>';
       return;
     }
 
@@ -2833,7 +2845,8 @@
         '<div class="stat-card"><div class="stat-label">Yêu cầu hỗ trợ mở</div><div class="stat-value">' + formatNumber(openTickets) + '</div></div>' +
         '<div class="stat-card"><div class="stat-label">Tổng lượt chat</div><div class="stat-value">' + formatNumber(totalChats) + '</div></div>' +
         '</div>' +
-        '<div class="card-soft">Nhấn <strong>Đồng bộ Server</strong> để tải danh sách tài khoản, Bot 24/24 và Mô-đun Chat mới nhất từ máy chủ Express, hoặc xuất báo cáo Excel <code>.xls</code> / <code>.csv</code>.</div>';
+        '<div class="card-soft">Nhấn <strong>Đồng bộ Server</strong> để tải danh sách tài khoản, Bot 24/24 và Mô-đun Chat mới nhất từ máy chủ Express, hoặc xuất báo cáo Excel <code>.xls</code> / <code>.csv</code>.' +
+        (isLocalDemoAccount() ? ' <strong>Chế độ demo, chưa kết nối máy chủ.</strong>' : '') + '</div>';
     } else if (state.adminTab === 'users') {
       var q = state.adminUserSearch.trim().toLowerCase();
       var filteredUsers = state.users.filter(function (u) {
@@ -4946,18 +4959,17 @@
         delete localPendingOtp[email + ':register'];
         var salt = uid('salt');
         var pwHash = await hashLocalPassword(email, password, salt);
-        var isOwner = email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
         var localUser = {
           uid: uid('local-user'),
           displayName: name,
           email: email,
           avatarUrl: '',
           bio: 'Thành viên Sublime.',
-          staffRole: isOwner ? 'owner' : 'none',
-          tier: isOwner ? 'vip_creator' : 'user',
-          creatorLevel: isOwner ? 'vip_creator' : 'none',
-          gems: isOwner ? 500 : 50,
-          coins: isOwner ? 2000 : 200,
+          staffRole: 'none',
+          tier: 'user',
+          creatorLevel: 'none',
+          gems: 50,
+          coins: 200,
           level: 1,
           xp: 0,
           claimedLevels: [],
@@ -4970,7 +4982,7 @@
         setAuthToken('');
         applyServerUser(localUser);
         closeModal('auth-modal');
-        toast('Đăng ký và đăng nhập thành công!', 'success');
+        toast('Đăng ký thành công (Chế độ demo, chưa kết nối máy chủ).', 'success');
         renderAll();
       }
 
@@ -5023,9 +5035,10 @@
           return;
         }
         setAuthToken('');
-        applyServerUser(record.user);
+        var safeLocalUser = Object.assign({}, record.user, { staffRole: 'none', authSource: 'local_web' });
+        applyServerUser(safeLocalUser);
         closeModal('auth-modal');
-        toast('Đăng nhập thành công!', 'success');
+        toast('Đăng nhập thành công (Chế độ demo, chưa kết nối máy chủ).', 'success');
         renderAll();
       }
 
@@ -5730,7 +5743,11 @@
     var aTab = target.closest('[data-admin-tab]');
     if (aTab) {
       state.adminTab = aTab.getAttribute('data-admin-tab');
-      if (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules') {
+      if (
+        (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules') &&
+        isHttpOrigin() &&
+        state.authToken
+      ) {
         syncAdminDataFromServer();
       }
       renderAdmin();

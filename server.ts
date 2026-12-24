@@ -105,7 +105,16 @@ const SERVER_HMAC_KEY = process.env.SESSION_SECRET?.trim() || crypto.randomBytes
 const EXPLICIT_ALLOWED_ORIGINS = new Set(
   String(process.env.ALLOWED_ORIGINS || '')
     .split(',')
-    .map((s) => s.trim().replace(/\/+$/, ''))
+    .map((s) => {
+      const clean = s.trim();
+      if (!clean) return '';
+      try {
+        const parsed = new URL(clean);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.origin : '';
+      } catch {
+        return clean.replace(/\/+$/, '');
+      }
+    })
     .filter(Boolean)
 );
 
