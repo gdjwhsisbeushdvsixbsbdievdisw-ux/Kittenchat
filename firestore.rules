@@ -50,8 +50,9 @@ service cloud.firestore {
           'uid', 'displayName', 'bio', 'avatarUrl', 'bannerUrl',
           'staffRole', 'tier', 'creatorLevel', 'followersCount',
           'followingCount', 'charactersCount', 'gems', 'coins',
-          'level', 'xp', 'inviteCode', 'isVerified', 'isBanned',
-          'isPublic', 'createdAt', 'updatedAt'
+          'level', 'xp', 'claimedLevelRewards', 'badges', 'vipExpiresAt',
+          'inviteCode', 'invitedByCode', 'invitedCount',
+          'isVerified', 'isBanned', 'isPublic', 'createdAt', 'updatedAt'
         ]) &&
         data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
@@ -66,9 +67,14 @@ service cloud.firestore {
         (!('charactersCount' in data) || (data.charactersCount is int && data.charactersCount >= 0)) &&
         (!('gems' in data) || (data.gems is int && data.gems >= 0)) &&
         (!('coins' in data) || (data.coins is int && data.coins >= 0)) &&
-        (!('level' in data) || (data.level is int && data.level >= 1)) &&
+        (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 100)) &&
         (!('xp' in data) || (data.xp is int && data.xp >= 0)) &&
+        (!('claimedLevelRewards' in data) || (data.claimedLevelRewards is list && data.claimedLevelRewards.size() <= 100 && (data.claimedLevelRewards.size() == 0 || data.claimedLevelRewards[0] is int))) &&
+        (!('badges' in data) || (data.badges is list && data.badges.size() <= 30 && (data.badges.size() == 0 || data.badges[0] is string))) &&
+        (!('vipExpiresAt' in data) || (data.vipExpiresAt is string && data.vipExpiresAt.size() <= 40)) &&
         (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() <= 32)) &&
+        (!('invitedByCode' in data) || (data.invitedByCode is string && data.invitedByCode.size() <= 32)) &&
+        (!('invitedCount' in data) || (data.invitedCount is int && data.invitedCount >= 0)) &&
         (!('isVerified' in data) || data.isVerified is bool) &&
         (!('isBanned' in data) || data.isBanned is bool) &&
         data.isPublic is bool &&
@@ -253,8 +259,17 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isSuperAdmin());
       allow list: if isSuperAdmin();
-      allow create, update: if isValidId(uid) && isValidAdminRole(incoming(), uid) && isSuperAdmin() && incoming().createdAt == request.time;
-      allow delete: if isValidId(uid) && isSuperAdmin() && isSignedIn() && uid != request.auth.uid;
+      allow create: if isVerified() && isValidId(uid) && isValidAdminRole(incoming(), uid) &&
+        isSuperAdmin() &&
+        (incoming().role != 'owner' || isBootstrapOwner()) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isValidAdminRole(incoming(), uid) &&
+        isSuperAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (uid != request.auth.uid || incoming().role == existing().role) &&
+        (incoming().role != 'owner' || isBootstrapOwner());
+      allow delete: if isVerified() && isValidId(uid) && isSuperAdmin() && uid != request.auth.uid;
     }
 
     // Public User Profiles (no PII)
@@ -263,23 +278,40 @@ service cloud.firestore {
       allow list: if existing().isPublic == true || isAdmin();
       allow create: if isVerified() && isValidId(uid) && isOwner(uid) &&
         isValidUserProfile(incoming(), uid) &&
-        ((isBootstrapOwner() && incoming().staffRole == 'owner') || (!isBootstrapOwner() && incoming().staffRole == 'none')) &&
-        incoming().tier == 'user' &&
-        incoming().gems == 50 &&
-        incoming().coins == 200 &&
-        incoming().isBanned == false &&
+        (
+          (isBootstrapOwner() && incoming().staffRole == 'owner') ||
+          (
+            !isBootstrapOwner() &&
+            incoming().staffRole == 'none' &&
+            incoming().tier == 'user' &&
+            incoming().gems == 50 &&
+            incoming().coins == 200 &&
+            (!('level' in incoming()) || incoming().level == 1) &&
+            (!('xp' in incoming()) || incoming().xp == 0)
+          )
+        ) &&
+        (!('isBanned' in incoming()) || incoming().isBanned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isVerified() && isValidId(uid) && isValidUserProfile(incoming(), uid) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
+          (
+            isSuperAdmin() &&
+            (uid != request.auth.uid || incoming().staffRole == existing().staffRole) &&
+            (incoming().staffRole != 'owner' || isBootstrapOwner() || existing().staffRole == 'owner')
+          ) ||
+          (
+            isAdmin() &&
+            incoming().staffRole == existing().staffRole
+          ) ||
+          (
             isOwner(uid) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'avatarUrl', 'bannerUrl', 'isPublic', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(uid) && isSuperAdmin();
+      allow delete: if isVerified() && isValidId(uid) && isSuperAdmin() && uid != request.auth.uid;
     }
 
     // Isolated PII and private settings

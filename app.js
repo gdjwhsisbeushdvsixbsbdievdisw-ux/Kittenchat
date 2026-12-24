@@ -785,13 +785,40 @@
   function toast(message, type) {
     var root = document.getElementById('toast-root');
     if (!root) return;
+    while (root.children.length >= 3) {
+      root.removeChild(root.lastElementChild);
+    }
     var el = document.createElement('div');
-    el.className = 'toast' + (type === 'error' ? ' toast--error' : type === 'success' ? ' toast--success' : '');
-    el.textContent = message;
-    root.appendChild(el);
-    window.setTimeout(function () {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3200);
+    var kindCls = type === 'error' ? ' toast--error' : type === 'success' ? ' toast--success' : '';
+    el.className = 'toast' + kindCls;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+    var icon = document.createElement('span');
+    icon.className = 'toast-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = type === 'error' ? '!' : type === 'success' ? '✓' : '💬';
+
+    var text = document.createElement('span');
+    text.className = 'toast-text';
+    text.textContent = String(message == null ? '' : message);
+
+    el.appendChild(icon);
+    el.appendChild(text);
+
+    var dismissed = false;
+    function dismissToast() {
+      if (dismissed) return;
+      dismissed = true;
+      el.classList.add('is-leaving');
+      window.setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 220);
+    }
+    el.addEventListener('click', dismissToast);
+
+    if (root.firstChild) root.insertBefore(el, root.firstChild);
+    else root.appendChild(el);
+    window.setTimeout(dismissToast, 3200);
   }
 
   function playUiSound(kind) {
@@ -1287,20 +1314,51 @@
     return 'Còn ' + days + ' ngày';
   }
 
+  function requireServerWalletSession(actionLabel) {
+    if (!isHttpOrigin()) return true;
+    if (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount()) {
+      toast('Vui lòng đăng nhập tài khoản máy chủ để ' + (actionLabel || 'nhận hoặc sử dụng Xu / Kim cương') + '.', 'error');
+      openModal('auth-modal');
+      return false;
+    }
+    return true;
+  }
+
+  function syncLocalAuthUserSnapshot(userObj) {
+    if (!userObj || !userObj.email || userObj.isGuest) return;
+    var emailKey = String(userObj.email).trim().toLowerCase();
+    var map = getLocalAuthMap();
+    if (!map[emailKey] || !map[emailKey].user) return;
+    map[emailKey].user = Object.assign({}, map[emailKey].user, {
+      displayName: userObj.displayName || map[emailKey].user.displayName,
+      bio: typeof userObj.bio === 'string' ? userObj.bio : (map[emailKey].user.bio || ''),
+      avatarUrl: typeof userObj.avatarUrl === 'string' ? userObj.avatarUrl : (map[emailKey].user.avatarUrl || ''),
+      gems: typeof userObj.gems === 'number' ? userObj.gems : map[emailKey].user.gems,
+      coins: typeof userObj.coins === 'number' ? userObj.coins : map[emailKey].user.coins,
+      level: typeof userObj.level === 'number' ? userObj.level : map[emailKey].user.level,
+      xp: typeof userObj.xp === 'number' ? userObj.xp : map[emailKey].user.xp,
+      claimedLevelRewards: Array.isArray(userObj.claimedLevelRewards) ? userObj.claimedLevelRewards : map[emailKey].user.claimedLevelRewards,
+      badges: Array.isArray(userObj.badges) ? userObj.badges : map[emailKey].user.badges,
+      tier: userObj.tier || map[emailKey].user.tier
+    });
+    saveLocalAuthMap(map);
+  }
+
   async function awardXp(amount) {
     var base = Math.max(1, Math.min(100, Math.floor(Number(amount) || 0)));
     if (!base) return;
-    var add = base;
-    if ((state.xpBoostCharges || 0) > 0) {
-      add = Math.min(200, base * 2);
-      state.xpBoostCharges = Math.max(0, state.xpBoostCharges - 1);
-      persistAll();
-    }
-    if (isHttpOrigin() && state.authToken && !state.currentUser.isGuest) {
+    if (isHttpOrigin()) {
+      if (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount()) {
+        return;
+      }
+      var srvAdd = base;
+      if ((state.xpBoostCharges || 0) > 0) {
+        srvAdd = Math.min(200, base * 2);
+      }
       try {
         var res = await apiFetch('/api/levels/award-xp', {
           method: 'POST',
-          body: JSON.stringify({ amount: add })
+          body: JSON.stringify({ amount: srvAdd })
         });
         if (res && res.user) {
           applyServerUser(res.user);
@@ -1309,11 +1367,17 @@
             toast('Chúc mừng! Bạn đã đạt Cấp độ ' + res.newLevel + '! Mở Hồ sơ để nhận Kim cương & Xu.', 'success');
           }
           renderTopAndSidebar();
-          return;
         }
       } catch (_err) {
-        // Fallback local XP if offline
+        // Server handles rate limits cleanly
       }
+      return;
+    }
+    var add = base;
+    if ((state.xpBoostCharges || 0) > 0) {
+      add = Math.min(200, base * 2);
+      state.xpBoostCharges = Math.max(0, state.xpBoostCharges - 1);
+      persistAll();
     }
     var prevLv = clampLevel(state.currentUser.level || 1);
     var nextXp = (state.currentUser.xp || 0) + add;
@@ -1331,15 +1395,59 @@
   function applyServerUser(srvUser) {
     if (!srvUser) return;
     var isDemo = srvUser.authSource === 'local_web' || !isHttpOrigin() || !state.authToken;
-    state.currentUser = Object.assign({}, guestAccount, state.currentUser, srvUser, {
+    var cur = state.currentUser || {};
+    var sameUser = !cur.isGuest && (
+      (cur.uid && srvUser.uid && cur.uid === srvUser.uid) ||
+      (cur.email && srvUser.email && String(cur.email).toLowerCase() === String(srvUser.email).toLowerCase())
+    );
+    var resolvedBio = typeof srvUser.bio === 'string'
+      ? srvUser.bio
+      : (sameUser && typeof cur.bio === 'string' ? cur.bio : '');
+    state.currentUser = Object.assign({}, guestAccount, sameUser ? cur : {}, srvUser, {
+      bio: resolvedBio,
       isGuest: false,
       staffRole: isDemo ? 'none' : (srvUser.staffRole || 'none')
     });
+    if (srvUser.checkin && typeof srvUser.checkin === 'object') {
+      state.checkin = Object.assign({ streak: 0, lastDate: '' }, srvUser.checkin);
+    }
+    if (Array.isArray(srvUser.claimedEvents)) {
+      state.claimedEvents = srvUser.claimedEvents.slice();
+    }
+    if (Array.isArray(srvUser.unlockedChars)) {
+      state.unlockedChars = srvUser.unlockedChars.slice();
+    }
+    if (Array.isArray(srvUser.inventory)) {
+      state.inventory = srvUser.inventory.slice();
+    }
+    if (typeof srvUser.xpBoostCharges === 'number') {
+      state.xpBoostCharges = Math.max(0, Math.floor(srvUser.xpBoostCharges));
+    }
+    if (srvUser.claimedMissions && typeof srvUser.claimedMissions === 'object') {
+      var todayKey = getLocalDateKey();
+      var weekKey = '';
+      try {
+        var nowVn = new Date(Date.now() + 7 * 3600000);
+        var sy = new Date(Date.UTC(nowVn.getUTCFullYear(), 0, 1));
+        var wk = Math.floor((nowVn.getTime() - sy.getTime()) / 86400000 / 7) + 1;
+        weekKey = nowVn.getUTCFullYear() + '-W' + String(wk).padStart(2, '0');
+      } catch (_e) {}
+      (state.missions || []).forEach(function (ms) {
+        var mk = srvUser.claimedMissions[ms.id];
+        if (!mk) return;
+        var activeMarker = ms.cycle === 'daily' ? ('day:' + todayKey) : (ms.cycle === 'weekly' ? ('week:' + weekKey) : 'once');
+        if (mk === activeMarker || (ms.cycle === 'one_time' && mk === 'once')) {
+          ms.status = 'claimed';
+          ms.progress = ms.target;
+        }
+      });
+    }
     var idx = state.users.findIndex(function (u) {
       return u.uid === state.currentUser.uid || u.email.toLowerCase() === state.currentUser.email.toLowerCase();
     });
     if (idx !== -1) state.users[idx] = Object.assign({}, state.users[idx], state.currentUser);
     else state.users.unshift(Object.assign({}, state.currentUser));
+    if (isDemo) syncLocalAuthUserSnapshot(state.currentUser);
     persistAll();
   }
 
@@ -1694,7 +1802,26 @@
   }
 
   // --- View Renderers ---
-  function claimDailyCheckin() {
+  async function claimDailyCheckin() {
+    if (isHttpOrigin()) {
+      if (!requireServerWalletSession('điểm danh nhận thưởng')) return;
+      try {
+        var res = await apiFetch('/api/wallet/checkin', { method: 'POST', body: '{}' });
+        if (res && res.user) {
+          applyServerUser(res.user);
+          var rwSrv = res.reward || {};
+          if (rwSrv.coins) addTransaction('coins', 'reward', rwSrv.coins, 'Điểm danh Ngày ' + res.day);
+          if (rwSrv.gems) addTransaction('gems', 'reward', rwSrv.gems, 'Điểm danh Ngày ' + res.day);
+          playUiSound('reward');
+          toast('Điểm danh Ngày ' + res.day + ' thành công! Nhận ' + (rwSrv.label || '') + ' và +' + (rwSrv.xp || 20) + ' XP.', 'success');
+          renderAll();
+        }
+      } catch (err) {
+        toast((err && err.message) || 'Không thể điểm danh lúc này.', 'error');
+      }
+      return;
+    }
+
     var today = getLocalDateKey();
     var ck = state.checkin || { streak: 0, lastDate: '' };
     if (ck.lastDate === today) {
@@ -2241,7 +2368,7 @@
               '<button type="button" class="inbox-row-main" data-open-chat="' + escapeHtml(c.id) + '">' +
               '<div class="avatar-sm inbox-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name) + '</div>' +
               '<div class="flex-fill min-w-0">' +
-              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(c.name) + '</strong>' +
+              '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(c.name) + '</strong>' +
               (lastTime ? '<span class="meta-line shrink-0 tabular">' + escapeHtml(lastTime) + '</span>' : '') + '</div>' +
               '<p class="inbox-row-preview truncate">' + escapeHtml(last) + '</p>' +
               '</div></button>' +
@@ -2267,7 +2394,7 @@
               '<button type="button" class="inbox-row-main" data-open-dm="' + escapeHtml(dm.id) + '">' +
               '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(dm.peerName)) + '</div>' +
               '<div class="flex-fill min-w-0">' +
-              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(dm.peerName) + '</strong>' +
+              '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(dm.peerName) + '</strong>' +
               (dm.unread ? '<span class="nav-count shrink-0">' + dm.unread + '</span>' : (dm.updatedAt ? '<span class="meta-line shrink-0">' + escapeHtml(dm.updatedAt) + '</span>' : '')) + '</div>' +
               '<p class="inbox-row-preview truncate">' + escapeHtml(last ? (last.sender === 'me' ? 'Bạn: ' + last.text : last.text) : 'Chưa có tin nhắn') + '</p>' +
               '</div></button>' +
@@ -2322,7 +2449,7 @@
               '<button type="button" class="inbox-row-main" data-open-group="' + escapeHtml(g.id) + '">' +
               '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(g.name)) + '</div>' +
               '<div class="flex-fill min-w-0">' +
-              '<div class="inbox-row-top"><strong class="truncate">' + escapeHtml(g.name) + '</strong>' +
+              '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(g.name) + '</strong>' +
               '<span class="meta-line shrink-0 tabular">' + (g.members || []).length + ' TV</span></div>' +
               '<p class="inbox-row-preview truncate">' + escapeHtml(last ? last.sender + ': ' + last.text : (g.description || 'Chưa có tin nhắn')) + '</p>' +
               '</div></button>' +
@@ -2867,6 +2994,7 @@
           return '<button type="button" class="btn btn-sm" data-use-suggest="' + escapeHtml(s) + '">' + escapeHtml(s) + '</button>';
         }).join('');
         suggestRow.classList.remove('hidden');
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateHorizontalScrollFades);
       } else {
         suggestRow.classList.add('hidden');
       }
@@ -3576,6 +3704,36 @@
     }
   }
 
+  function syncScrollFadeClasses(el) {
+    if (!el) return;
+    var overflow = el.scrollWidth - el.clientWidth;
+    if (overflow <= 4) {
+      el.classList.remove('has-scroll-left', 'has-scroll-right');
+      return;
+    }
+    el.classList.toggle('has-scroll-left', el.scrollLeft > 4);
+    el.classList.toggle('has-scroll-right', el.scrollLeft < overflow - 4);
+  }
+
+  function updateHorizontalScrollFades() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.segmented-tabs, .genre-tabs, .chip-scroll, .msg-tabs-scroll, .chat-suggest-row').forEach(function (el) {
+      if (!el.getAttribute('data-scroll-fade-bound')) {
+        el.setAttribute('data-scroll-fade-bound', '1');
+        el.addEventListener('scroll', function () {
+          syncScrollFadeClasses(el);
+        }, { passive: true });
+      }
+      syncScrollFadeClasses(el);
+    });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', function () {
+      updateHorizontalScrollFades();
+    });
+  }
+
   function renderAll() {
     renderTopAndSidebar();
     if (state.view === 'home') renderHome();
@@ -3588,6 +3746,8 @@
     else if (state.view === 'author') renderAuthor();
     else if (state.view === 'admin') renderAdmin();
     else if (state.view === 'notifications') renderNotificationsPage();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateHorizontalScrollFades);
+    else updateHorizontalScrollFades();
   }
 
   // --- Modals & Actions ---
@@ -3945,7 +4105,8 @@
 
   async function claimLevelRewards(levelOrAll) {
     var u = state.currentUser;
-    if (isHttpOrigin() && state.authToken && !u.isGuest) {
+    if (isHttpOrigin()) {
+      if (!requireServerWalletSession('nhận thưởng cấp độ')) return;
       try {
         var payload = levelOrAll === 'all' ? { claimAll: true } : { level: Number(levelOrAll) };
         var res = await apiFetch('/api/levels/claim', { method: 'POST', body: JSON.stringify(payload) });
@@ -3958,12 +4119,11 @@
           playUiSound('reward');
           toast('Đã nhận +' + formatNumber(res.gemsAdded) + ' Kim cương và +' + formatNumber(res.coinsAdded) + ' Xu!', 'success');
           renderAll();
-          return;
         }
       } catch (err) {
-        toast(err.message, 'error');
-        return;
+        toast((err && err.message) || 'Không thể nhận thưởng cấp độ lúc này.', 'error');
       }
+      return;
     }
 
     var prog = getLevelProgress(u.xp || 0, u.level || 1);
@@ -4009,6 +4169,7 @@
       return;
     }
     if (c.tokenPrice > 0 && state.unlockedChars.indexOf(c.id) === -1 && c.authorId !== state.currentUser.uid) {
+      if (!requireServerWalletSession('mở khóa nhân vật bằng Kim cương')) return;
       if ((state.currentUser.gems || 0) < c.tokenPrice) {
         toast('Bạn cần ' + c.tokenPrice + ' Kim cương để mở khóa nhân vật này.', 'error');
         return;
@@ -4019,7 +4180,25 @@
         '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Hủy</button>' +
         '<button type="button" class="btn btn-primary btn-sm" id="confirm-unlock-char-btn">Mở khóa ngay</button>'
       );
-      document.getElementById('confirm-unlock-char-btn').onclick = function () {
+      document.getElementById('confirm-unlock-char-btn').onclick = async function () {
+        if (isHttpOrigin()) {
+          if (!requireServerWalletSession('mở khóa nhân vật')) return;
+          try {
+            var res = await apiFetch('/api/wallet/unlock-character', {
+              method: 'POST',
+              body: JSON.stringify({ charId: c.id, tokenPrice: c.tokenPrice })
+            });
+            if (res && res.user) {
+              applyServerUser(res.user);
+              addTransaction('gems', 'spend', -c.tokenPrice, 'Mở khóa ' + c.name);
+              closeModal('generic-modal');
+              navigate('chat', c.id);
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Không thể mở khóa nhân vật.', 'error');
+          }
+          return;
+        }
         state.currentUser.gems -= c.tokenPrice;
         state.unlockedChars.push(c.id);
         addTransaction('gems', 'spend', -c.tokenPrice, 'Mở khóa ' + c.name);
@@ -4070,9 +4249,12 @@
 
   async function requestAiReplyForCharacter(c, extraMessages) {
     var activeMod = state.chatModules.find(function (m) { return m.id === state.activeModuleId; }) || state.chatModules[0];
-    var pendingCharge = null;
     if (activeMod && !isVipUser() && (activeMod.gemsCost > 0 || activeMod.goldCost > 0)) {
-      if (activeMod.gemsCost > 0 && (state.currentUser.gems || 0) < activeMod.gemsCost) {
+      if (isHttpOrigin() && (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount())) {
+        toast('Mô-đun trả phí yêu cầu đăng nhập tài khoản máy chủ. Đã chuyển về Sublime Standard.', 'error');
+        state.activeModuleId = 'mod-sublime-std';
+        activeMod = state.chatModules[0];
+      } else if (activeMod.gemsCost > 0 && (state.currentUser.gems || 0) < activeMod.gemsCost) {
         toast('Không đủ ' + activeMod.gemsCost + ' Kim cương cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
         state.activeModuleId = 'mod-sublime-std';
         activeMod = state.chatModules[0];
@@ -4080,10 +4262,6 @@
         toast('Không đủ ' + activeMod.goldCost + ' Xu cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
         state.activeModuleId = 'mod-sublime-std';
         activeMod = state.chatModules[0];
-      } else if (activeMod.gemsCost > 0) {
-        pendingCharge = { currency: 'gems', amount: activeMod.gemsCost, label: 'Chat mô-đun ' + activeMod.name };
-      } else if (activeMod.goldCost > 0) {
-        pendingCharge = { currency: 'coins', amount: activeMod.goldCost, label: 'Chat mô-đun ' + activeMod.name };
       }
     }
 
@@ -4131,6 +4309,12 @@
           })
         });
         replyText = res && res.reply ? res.reply : '';
+        if (res && res.user) {
+          applyServerUser(res.user);
+          if (res.gemsCost > 0) addTransaction('gems', 'spend', -res.gemsCost, 'Chat mô-đun ' + (res.moduleName || ''));
+          else if (res.goldCost > 0) addTransaction('coins', 'spend', -res.goldCost, 'Chat mô-đun ' + (res.moduleName || ''));
+          renderTopAndSidebar();
+        }
       }
     } catch (err) {
       apiFailed = true;
@@ -4147,12 +4331,6 @@
     if (apiFailed) {
       renderChatRoom();
       return;
-    }
-
-    if (pendingCharge) {
-      state.currentUser[pendingCharge.currency] = Math.max(0, Number(state.currentUser[pendingCharge.currency] || 0) - pendingCharge.amount);
-      addTransaction(pendingCharge.currency, 'spend', -pendingCharge.amount, pendingCharge.label);
-      renderTopAndSidebar();
     }
 
     if (!replyText) {
@@ -4426,9 +4604,30 @@
       '</div>'
     );
     document.querySelectorAll('[data-send-gift]').forEach(function (btn) {
-      btn.onclick = function () {
+      btn.onclick = async function () {
         var g = gifts.find(function (item) { return item.id === btn.getAttribute('data-send-gift'); });
         if (!g) return;
+        if (isHttpOrigin()) {
+          if (!requireServerWalletSession('tặng quà nhân vật')) return;
+          try {
+            var res = await apiFetch('/api/wallet/send-gift', {
+              method: 'POST',
+              body: JSON.stringify({ giftId: g.id })
+            });
+            if (res && res.user) {
+              applyServerUser(res.user);
+              bumpAffection(c.id, g.aff);
+              addTransaction(g.currency, 'spend', -g.cost, 'Tặng ' + g.name + ' cho ' + c.name);
+              persistAll();
+              closeModal('generic-modal');
+              playUiSound('reward');
+              sendChatMessage('*Gửi tặng ' + c.name + ' món quà: ' + g.name + '*');
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Không thể gửi quà lúc này.', 'error');
+          }
+          return;
+        }
         if ((state.currentUser[g.currency] || 0) < g.cost) {
           toast('Không đủ ' + (g.currency === 'gems' ? 'Kim cương' : 'Xu') + '.', 'error');
           return;
@@ -4464,13 +4663,22 @@
       var cfg = await apiFetch('/api/auth/firebase-config');
       var fbAppMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js');
       var fbAuthMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js');
+      var fbFsMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
       var app = fbAppMod.getApps().length ? fbAppMod.getApps()[0] : fbAppMod.initializeApp(cfg);
       var auth = fbAuthMod.getAuth(app);
+      var db = cfg.firestoreDatabaseId
+        ? fbFsMod.getFirestore(app, cfg.firestoreDatabaseId)
+        : fbFsMod.getFirestore(app);
       var provider = new fbAuthMod.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       var cred = await fbAuthMod.signInWithPopup(auth, provider);
       var idToken = await cred.user.getIdToken();
       setAuthToken(idToken);
+      fbFsMod.getDocFromServer(fbFsMod.doc(db, 'test', 'connection')).catch(function (fsErr) {
+        if (fsErr && fsErr.message && fsErr.message.indexOf('the client is offline') !== -1) {
+          console.error('Please check your Firebase configuration.');
+        }
+      });
       var synced = await apiFetch('/api/auth/sync-profile', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + idToken },
@@ -4581,6 +4789,10 @@
         var def = modRes.modules.find(function (m) { return m.isDefault; }) || modRes.modules[0];
         if (def) state.activeModuleId = def.id;
       }
+      var evRes = await apiFetch('/api/events').catch(function () { return null; });
+      if (evRes && Array.isArray(evRes.events)) {
+        state.events = evRes.events;
+      }
       state.serverOnline = true;
     } catch (_e) {
       state.serverOnline = false;
@@ -4605,7 +4817,7 @@
   }
 
   async function syncAdminDataFromServer() {
-    if (!isHttpOrigin() || !state.authToken) {
+    if (!isHttpOrigin() || !state.authToken || !isAdminCaller()) {
       toast('Cần đăng nhập tài khoản quản trị qua máy chủ để đồng bộ.', 'error');
       return;
     }
@@ -4634,6 +4846,14 @@
       if (vRes && Array.isArray(vRes.orders)) {
         state.adminVipOrders = vRes.orders;
         state.adminVipPaymentConfigured = Boolean(vRes.paymentConfigured);
+      }
+      var gcRes = await apiFetch('/api/admin/gift-codes').catch(function () { return null; });
+      if (gcRes && Array.isArray(gcRes.giftCodes)) {
+        state.giftCodes = gcRes.giftCodes;
+      }
+      var evRes = await apiFetch('/api/events').catch(function () { return null; });
+      if (evRes && Array.isArray(evRes.events)) {
+        state.events = evRes.events;
       }
 
       toast('Đã đồng bộ dữ liệu quản trị từ máy chủ.', 'success');
@@ -4801,15 +5021,21 @@
         }
       });
     });
-    document.getElementById('home-restore-events-btn').addEventListener('click', function () {
-      state.hiddenEvents = [];
-      persistAll();
-      renderHome();
-    });
-    document.getElementById('home-manage-events-btn').addEventListener('click', function () {
-      state.adminTab = 'events';
-      navigate('admin');
-    });
+    var restoreEvBtnEl = document.getElementById('home-restore-events-btn');
+    if (restoreEvBtnEl) {
+      restoreEvBtnEl.addEventListener('click', function () {
+        state.hiddenEvents = [];
+        persistAll();
+        renderHome();
+      });
+    }
+    var manageEvBtnEl = document.getElementById('home-manage-events-btn');
+    if (manageEvBtnEl) {
+      manageEvBtnEl.addEventListener('click', function () {
+        state.adminTab = 'events';
+        navigate('admin');
+      });
+    }
 
     document.getElementById('topbar-notif-btn').addEventListener('click', function () {
       state.notifSubTab = 'notifications';
@@ -5400,7 +5626,7 @@
     });
 
     // Gift Code Redeem
-    function submitGiftCode() {
+    async function submitGiftCode() {
       var input = document.getElementById('gift-code-input');
       if (!input) return;
       var codeStr = input.value.trim().toUpperCase();
@@ -5409,6 +5635,29 @@
         input.focus();
         return;
       }
+      if (isHttpOrigin()) {
+        if (!requireServerWalletSession('đổi mã quà tặng')) return;
+        try {
+          var res = await apiFetch('/api/wallet/redeem-code', {
+            method: 'POST',
+            body: JSON.stringify({ code: codeStr })
+          });
+          if (res && res.user) {
+            applyServerUser(res.user);
+            addTransaction(res.rewardType, 'reward', res.amount, 'Đổi mã ' + res.code);
+            trackMission('ms-o1', 1);
+            input.value = '';
+            persistAll();
+            playUiSound('reward');
+            toast('Đổi mã thành công! Nhận +' + res.amount + ' ' + (res.rewardType === 'gems' ? 'Kim cương' : 'Xu') + '.', 'success');
+            renderAll();
+          }
+        } catch (err) {
+          toast((err && err.message) || 'Không thể đổi mã quà tặng lúc này.', 'error');
+        }
+        return;
+      }
+
       var found = state.giftCodes.find(function (gc) { return gc.code.toUpperCase() === codeStr && gc.active; });
       if (!found) {
         toast('Mã quà tặng không hợp lệ hoặc đã hết hạn.', 'error');
@@ -5576,12 +5825,26 @@
         state.currentUser.displayName = nextName;
         state.currentUser.bio = nextBio;
         state.currentUser.avatarUrl = uploadedAvatar;
-        if (isHttpOrigin() && state.authToken && !u.isGuest) {
+        var dirIdx = state.users.findIndex(function (usr) {
+          return usr.uid === state.currentUser.uid || (usr.email && state.currentUser.email && usr.email.toLowerCase() === state.currentUser.email.toLowerCase());
+        });
+        if (dirIdx !== -1) {
+          state.users[dirIdx] = Object.assign({}, state.users[dirIdx], {
+            displayName: nextName,
+            bio: nextBio,
+            avatarUrl: uploadedAvatar
+          });
+        }
+        syncLocalAuthUserSnapshot(state.currentUser);
+        if (isHttpOrigin() && state.authToken && !u.isGuest && !isLocalDemoAccount()) {
           try {
-            await apiFetch('/api/auth/sync-profile', {
+            var syncRes = await apiFetch('/api/auth/sync-profile', {
               method: 'POST',
               body: JSON.stringify({ displayName: nextName, bio: nextBio, avatarUrl: uploadedAvatar.startsWith('data:') ? '' : uploadedAvatar })
             });
+            if (syncRes && syncRes.user) {
+              applyServerUser(syncRes.user);
+            }
           } catch (_e) {
             toast('Đã lưu cục bộ, nhưng chưa đồng bộ được lên máy chủ.', 'error');
           }
@@ -5699,14 +5962,8 @@
           body: JSON.stringify({ email: email, purpose: 'register' })
         });
         var box = document.getElementById('reg-bot-otp-box');
-        if (res.botOtpCode) {
-          box.textContent = 'Bot OTP 24/24 (' + res.botName + ') đã cấp mã xác thực: ' + res.botOtpCode;
-          box.classList.remove('hidden');
-          document.getElementById('reg-otp').value = res.botOtpCode;
-        } else {
-          box.textContent = 'Mã OTP đã được gửi tới email của bạn.';
-          box.classList.remove('hidden');
-        }
+        box.textContent = res.message || 'Mã OTP đã được gửi tới email của bạn.';
+        box.classList.remove('hidden');
         startOtpCooldown(btn, res.cooldownSec || 45);
         toast('Đã gửi mã OTP!', 'success');
       } catch (err) {
@@ -6036,6 +6293,28 @@
         var evProg = getEventProgress(cEv);
         if (!evProg.ready) {
           toast('Chưa đạt điều kiện nhận thưởng (' + evProg.current + '/' + evProg.target + ').', 'error');
+          return;
+        }
+        if (isHttpOrigin()) {
+          if (!requireServerWalletSession('nhận thưởng sự kiện')) return;
+          try {
+            var evRes = await apiFetch('/api/wallet/claim-event', {
+              method: 'POST',
+              body: JSON.stringify({ eventId: cEvId })
+            });
+            if (evRes && evRes.user) {
+              applyServerUser(evRes.user);
+              if (cEv.rewardGems) addTransaction('gems', 'reward', Number(cEv.rewardGems), 'Sự kiện: ' + cEv.title);
+              if (cEv.rewardCoins) addTransaction('coins', 'reward', Number(cEv.rewardCoins), 'Sự kiện: ' + cEv.title);
+              playUiSound('reward');
+              persistAll();
+              closeModal('generic-modal');
+              toast('Đã nhận thưởng sự kiện "' + cEv.title + '"!', 'success');
+              renderAll();
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Không thể nhận thưởng sự kiện lúc này.', 'error');
+          }
           return;
         }
         state.claimedEvents.push(cEvId);
@@ -6557,6 +6836,27 @@
     if (claimMission) {
       var ms = state.missions.find(function (m) { return m.id === claimMission.getAttribute('data-claim-mission'); });
       if (ms && ms.progress >= ms.target && ms.status !== 'claimed') {
+        if (isHttpOrigin()) {
+          if (!requireServerWalletSession('nhận thưởng nhiệm vụ')) return;
+          try {
+            var msRes = await apiFetch('/api/wallet/claim-mission', {
+              method: 'POST',
+              body: JSON.stringify({ missionId: ms.id })
+            });
+            if (msRes && msRes.user) {
+              ms.status = 'claimed';
+              applyServerUser(msRes.user);
+              addTransaction(ms.rewardType, 'reward', ms.rewardAmount, 'Hoàn thành nhiệm vụ: ' + ms.title);
+              playUiSound('reward');
+              persistAll();
+              toast('Đã nhận thưởng nhiệm vụ!', 'success');
+              renderAll();
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Không thể nhận thưởng nhiệm vụ lúc này.', 'error');
+          }
+          return;
+        }
         ms.status = 'claimed';
         state.currentUser[ms.rewardType] = (state.currentUser[ms.rewardType] || 0) + ms.rewardAmount;
         addTransaction(ms.rewardType, 'reward', ms.rewardAmount, 'Hoàn thành nhiệm vụ: ' + ms.title);
@@ -6633,9 +6933,10 @@
 
     var aTab = target.closest('[data-admin-tab]');
     if (aTab) {
+      if (!isAdminCaller()) return;
       state.adminTab = aTab.getAttribute('data-admin-tab');
       if (
-        (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules' || state.adminTab === 'vip_orders') &&
+        (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules' || state.adminTab === 'vip_orders' || state.adminTab === 'codes' || state.adminTab === 'events') &&
         isHttpOrigin() &&
         state.authToken
       ) {
@@ -6647,6 +6948,7 @@
 
     var saveUserBtn = target.closest('[data-admin-save-user]');
     if (saveUserBtn) {
+      if (!isAdminCaller()) { toast('Chỉ quản trị viên mới có quyền chỉnh sửa tài khoản.', 'error'); return; }
       var uidTarget = saveUserBtn.getAttribute('data-admin-save-user');
       var uObj = state.users.find(function (u) { return u.uid === uidTarget; });
       if (!uObj) return;
@@ -6655,51 +6957,62 @@
       var lv = clampLevel(document.querySelector('[data-admin-user-level="' + uidTarget + '"]').value);
       var gems = Math.max(0, Math.floor(Number(document.querySelector('[data-admin-user-gems="' + uidTarget + '"]').value) || 0));
       var coins = Math.max(0, Math.floor(Number(document.querySelector('[data-admin-user-coins="' + uidTarget + '"]').value) || 0));
-      uObj.staffRole = role;
-      uObj.tier = tier;
-      uObj.level = lv;
-      uObj.xp = getTotalXpForLevel(lv);
-      uObj.gems = gems;
-      uObj.coins = coins;
-      if (isHttpOrigin() && state.authToken) {
-        try {
-          await apiFetch('/api/admin/users/' + encodeURIComponent(uidTarget), {
-            method: 'PATCH',
-            body: JSON.stringify({
-              displayName: uObj.displayName,
-              email: uObj.email,
-              staffRole: role,
-              tier: tier,
-              level: lv,
-              gems: gems,
-              coins: coins
-            })
-          });
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+      if (!isHttpOrigin() || !state.authToken) {
+        toast('Quyền Admin và số dư chỉ được kiểm tra và thay đổi trên máy chủ.', 'error');
+        return;
       }
-      if (uObj.uid === state.currentUser.uid) applyServerUser(uObj);
-      persistAll();
-      toast('Đã lưu cập nhật tài khoản ' + uObj.displayName + '.', 'success');
-      renderAll();
+      try {
+        var patchRes = await apiFetch('/api/admin/users/' + encodeURIComponent(uidTarget), {
+          method: 'PATCH',
+          body: JSON.stringify({
+            displayName: uObj.displayName,
+            email: uObj.email,
+            staffRole: role,
+            tier: tier,
+            level: lv,
+            gems: gems,
+            coins: coins
+          })
+        });
+        var updatedAcc = (patchRes && patchRes.user) ? patchRes.user : null;
+        if (updatedAcc) {
+          Object.assign(uObj, updatedAcc);
+          if (updatedAcc.uid === state.currentUser.uid) applyServerUser(updatedAcc);
+        }
+        persistAll();
+        toast('Đã lưu cập nhật tài khoản ' + uObj.displayName + '.', 'success');
+        renderAll();
+      } catch (err) {
+        toast((err && err.message) || 'Không thể lưu cập nhật tài khoản.', 'error');
+      }
       return;
     }
 
     var banBtn = target.closest('[data-admin-ban-user]');
     if (banBtn) {
+      if (!isAdminCaller()) { toast('Chỉ quản trị viên mới có quyền khóa tài khoản.', 'error'); return; }
       var bUid = banBtn.getAttribute('data-admin-ban-user');
       var bu = state.users.find(function (u) { return u.uid === bUid; });
       if (bu) {
         var nextBan = !bu.isBanned;
         var applyBan = async function () {
-          bu.isBanned = nextBan;
-          if (isHttpOrigin() && state.authToken) {
-            try { await apiFetch('/api/admin/users/' + encodeURIComponent(bUid), { method: 'PATCH', body: JSON.stringify({ isBanned: bu.isBanned }) }); } catch (_e) {}
+          if (!isHttpOrigin() || !state.authToken) {
+            toast('Thao tác khóa tài khoản phải thực hiện qua máy chủ.', 'error');
+            return;
           }
-          persistAll();
-          toast(nextBan ? 'Đã khóa tài khoản ' + bu.displayName + '.' : 'Đã mở khóa tài khoản ' + bu.displayName + '.', 'success');
-          renderAdmin();
+          try {
+            var banRes = await apiFetch('/api/admin/users/' + encodeURIComponent(bUid), {
+              method: 'PATCH',
+              body: JSON.stringify({ isBanned: nextBan })
+            });
+            if (banRes && banRes.user) Object.assign(bu, banRes.user);
+            else bu.isBanned = nextBan;
+            persistAll();
+            toast(bu.isBanned ? 'Đã khóa tài khoản ' + bu.displayName + '.' : 'Đã mở khóa tài khoản ' + bu.displayName + '.', 'success');
+            renderAdmin();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể cập nhật trạng thái khóa.', 'error');
+          }
         };
         if (nextBan) {
           openConfirmModal({
@@ -6809,22 +7122,46 @@
       return;
     }
     if (target.id === 'admin-add-code-btn') {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var cStr = document.getElementById('admin-new-code-str').value.trim().toUpperCase();
       var cType = document.getElementById('admin-new-code-type').value;
       var cAmt = Math.max(1, Math.floor(Number(document.getElementById('admin-new-code-amt').value) || 50));
       if (!cStr) return;
-      state.giftCodes.unshift({ id: uid('gc'), code: cStr, rewardType: cType, amount: cAmt, maxUses: 500, usedCount: 0, active: true, usedBy: [] });
-      persistAll();
-      renderAdmin();
+      try {
+        var gcRes = await apiFetch('/api/admin/gift-codes', {
+          method: 'POST',
+          body: JSON.stringify({ code: cStr, rewardType: cType, amount: cAmt, maxUses: 500 })
+        });
+        if (gcRes && Array.isArray(gcRes.giftCodes)) state.giftCodes = gcRes.giftCodes;
+        persistAll();
+        toast('Đã tạo mã quà tặng trên máy chủ.', 'success');
+        renderAdmin();
+      } catch (err) {
+        toast((err && err.message) || 'Không thể tạo mã quà tặng.', 'error');
+      }
       return;
     }
     var togCode = target.closest('[data-toggle-code]');
     if (togCode) {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var gc = state.giftCodes.find(function (item) { return item.id === togCode.getAttribute('data-toggle-code'); });
-      if (gc) { gc.active = !gc.active; persistAll(); renderAdmin(); }
+      if (gc) {
+        try {
+          var togRes = await apiFetch('/api/admin/gift-codes/' + encodeURIComponent(gc.id), {
+            method: 'PATCH',
+            body: JSON.stringify({ active: !gc.active })
+          });
+          if (togRes && Array.isArray(togRes.giftCodes)) state.giftCodes = togRes.giftCodes;
+          persistAll();
+          renderAdmin();
+        } catch (err) {
+          toast((err && err.message) || 'Không thể cập nhật mã.', 'error');
+        }
+      }
       return;
     }
     if (target.id === 'admin-add-event-btn') {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var evTitle = document.getElementById('admin-ev-title').value.trim();
       var evSub = document.getElementById('admin-ev-sub').value.trim();
       var evReward = document.getElementById('admin-ev-reward').value.trim();
@@ -6834,47 +7171,63 @@
       var evCoins = Math.max(0, Math.floor(Number(document.getElementById('admin-ev-coins').value) || 0));
       var evEnds = document.getElementById('admin-ev-ends').value || '2027-01-15';
       if (!evTitle) { toast('Vui lòng nhập tên sự kiện.', 'error'); return; }
-      state.events.unshift({
-        id: uid('ev'),
-        title: evTitle,
-        subtitle: evSub || 'Sự kiện mới từ Ban Quản trị Sublime',
-        detail: evSub || evTitle,
-        bannerUrl: ASSETS.heroEvent,
-        rewardText: evReward || ('+' + evGems + ' KC · +' + evCoins + ' Xu'),
-        rewardGems: evGems,
-        rewardCoins: evCoins,
-        rewardXp: 50,
-        metricType: evMetric,
-        targetCount: evTarget,
-        endsAt: evEnds,
-        actionNav: evMetric === 'html_chars' ? 'create' : 'explore'
-      });
-      persistAll();
-      toast('Đã đăng sự kiện mới lên Trang chủ!', 'success');
-      renderAdmin();
+      try {
+        var evAddRes = await apiFetch('/api/admin/events', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: evTitle,
+            subtitle: evSub || 'Sự kiện mới từ Ban Quản trị Sublime',
+            rewardText: evReward || ('+' + evGems + ' KC · +' + evCoins + ' Xu'),
+            metricType: evMetric,
+            targetCount: evTarget,
+            rewardGems: evGems,
+            rewardCoins: evCoins,
+            endsAt: evEnds
+          })
+        });
+        if (evAddRes && Array.isArray(evAddRes.events)) state.events = evAddRes.events;
+        persistAll();
+        toast('Đã đăng sự kiện mới lên Trang chủ!', 'success');
+        renderAdmin();
+      } catch (err) {
+        toast((err && err.message) || 'Không thể đăng sự kiện.', 'error');
+      }
       return;
     }
     if (target.id === 'admin-reset-events-btn') {
-      state.events = SEED_EVENTS.map(function (ev) { return Object.assign({}, ev); });
-      state.hiddenEvents = [];
-      persistAll();
-      toast('Đã khôi phục sự kiện mặc định.', 'success');
-      renderAdmin();
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
+      try {
+        var evRstRes = await apiFetch('/api/admin/events/reset', { method: 'POST', body: '{}' });
+        if (evRstRes && Array.isArray(evRstRes.events)) state.events = evRstRes.events;
+        state.hiddenEvents = [];
+        persistAll();
+        toast('Đã khôi phục sự kiện mặc định.', 'success');
+        renderAdmin();
+      } catch (err) {
+        toast((err && err.message) || 'Không thể khôi phục sự kiện.', 'error');
+      }
       return;
     }
     var delEvBtn = target.closest('[data-del-event]');
     if (delEvBtn) {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var delEvId = delEvBtn.getAttribute('data-del-event');
       openConfirmModal({
         title: 'Xóa sự kiện?',
         message: 'Sự kiện này sẽ bị xóa khỏi Trang chủ.',
         confirmText: 'Xóa sự kiện',
         danger: true,
-        onConfirm: function () {
-          state.events = (state.events || []).filter(function (ev) { return ev.id !== delEvId; });
-          persistAll();
-          toast('Đã xóa sự kiện.', 'success');
-          renderAll();
+        onConfirm: async function () {
+          try {
+            var evDelRes = await apiFetch('/api/admin/events/' + encodeURIComponent(delEvId), { method: 'DELETE' });
+            if (evDelRes && Array.isArray(evDelRes.events)) state.events = evDelRes.events;
+            else state.events = (state.events || []).filter(function (ev) { return ev.id !== delEvId; });
+            persistAll();
+            toast('Đã xóa sự kiện.', 'success');
+            renderAll();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể xóa sự kiện.', 'error');
+          }
         }
       });
       return;
@@ -7165,17 +7518,24 @@
 
     var delCodeBtn = target.closest('[data-del-code]');
     if (delCodeBtn) {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var gcDelId = delCodeBtn.getAttribute('data-del-code');
       openConfirmModal({
         title: 'Xóa mã quà tặng?',
         message: 'Mã quà tặng này sẽ bị xóa khỏi danh sách.',
         confirmText: 'Xóa',
         danger: true,
-        onConfirm: function () {
-          state.giftCodes = state.giftCodes.filter(function (g) { return g.id !== gcDelId; });
-          persistAll();
-          toast('Đã xóa mã quà tặng.', 'success');
-          renderAdmin();
+        onConfirm: async function () {
+          try {
+            var gcDelRes = await apiFetch('/api/admin/gift-codes/' + encodeURIComponent(gcDelId), { method: 'DELETE' });
+            if (gcDelRes && Array.isArray(gcDelRes.giftCodes)) state.giftCodes = gcDelRes.giftCodes;
+            else state.giftCodes = state.giftCodes.filter(function (g) { return g.id !== gcDelId; });
+            persistAll();
+            toast('Đã xóa mã quà tặng.', 'success');
+            renderAdmin();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể xóa mã quà tặng.', 'error');
+          }
         }
       });
       return;
@@ -7183,6 +7543,7 @@
 
     var adminDelUserBtn = target.closest('[data-admin-del-user]');
     if (adminDelUserBtn) {
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var duId = adminDelUserBtn.getAttribute('data-admin-del-user');
       var du = state.users.find(function (u) { return u.uid === duId; });
       if (!du || du.uid === state.currentUser.uid || du.staffRole === 'owner') return;
@@ -7191,11 +7552,16 @@
         message: 'Xóa tài khoản "' + du.displayName + '" khỏi danh sách quản trị?',
         confirmText: 'Xóa tài khoản',
         danger: true,
-        onConfirm: function () {
-          state.users = state.users.filter(function (u) { return u.uid !== duId; });
-          persistAll();
-          toast('Đã xóa tài khoản ' + du.displayName + '.', 'success');
-          renderAdmin();
+        onConfirm: async function () {
+          try {
+            await apiFetch('/api/admin/users/' + encodeURIComponent(duId), { method: 'DELETE' });
+            state.users = state.users.filter(function (u) { return u.uid !== duId; });
+            persistAll();
+            toast('Đã xóa tài khoản ' + du.displayName + '.', 'success');
+            renderAdmin();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể xóa tài khoản.', 'error');
+          }
         }
       });
       return;
@@ -7239,6 +7605,7 @@
     }
     var approveVipBtn = target.closest('[data-approve-vip-order]');
     if (approveVipBtn) {
+      if (!isAdminCaller()) return;
       var appOrderId = approveVipBtn.getAttribute('data-approve-vip-order');
       openConfirmModal({
         title: 'Xác nhận đã nhận tiền (₫)?',
@@ -7268,6 +7635,7 @@
     }
     var rejectVipBtn = target.closest('[data-reject-vip-order]');
     if (rejectVipBtn) {
+      if (!isAdminCaller()) return;
       var rejOrderId = rejectVipBtn.getAttribute('data-reject-vip-order');
       openConfirmModal({
         title: 'Từ chối đơn VIP này?',
@@ -7299,6 +7667,29 @@
       if (!shopItem) return;
       if (shopItem.priceCurrency === 'vnd') {
         openVipCheckoutModal(shopItem);
+        return;
+      }
+      if (isHttpOrigin()) {
+        if (!requireServerWalletSession('mua hoặc quy đổi tại Cửa hàng')) return;
+        try {
+          var buyRes = await apiFetch('/api/wallet/shop-buy', {
+            method: 'POST',
+            body: JSON.stringify({ itemId: shopItem.id })
+          });
+          if (buyRes && buyRes.user) {
+            applyServerUser(buyRes.user);
+            addTransaction(shopItem.priceCurrency, 'spend', -shopItem.price, 'Cửa hàng: ' + shopItem.name);
+            if (shopItem.category === 'exchange' && shopItem.grantCurrency) {
+              addTransaction(shopItem.grantCurrency, 'reward', shopItem.grantAmount, 'Quy đổi tại Cửa hàng: ' + shopItem.name);
+            }
+            playUiSound('reward');
+            persistAll();
+            toast('Đã hoàn tất: ' + shopItem.name + '!', 'success');
+            renderAll();
+          }
+        } catch (err) {
+          toast((err && err.message) || 'Không thể thực hiện giao dịch.', 'error');
+        }
         return;
       }
       var curBal = Number(state.currentUser[shopItem.priceCurrency] || 0);
@@ -7383,6 +7774,40 @@
       var useInvId = useInvBtn.getAttribute('data-use-inv');
       var invObj = (state.inventory || []).find(function (x) { return x.id === useInvId; });
       if (!invObj) return;
+      if (invObj.itemId === 'it-coffee' || invObj.itemId === 'it-rose') {
+        var affAdd = invObj.itemId === 'it-rose' ? 35 : 20;
+        var targetChars = state.characters.slice(0, 8);
+        openGenericModal(
+          'Chọn nhân vật để tặng ' + invObj.name,
+          '<div class="stack-sm">' +
+          targetChars.map(function (ch) {
+            return '<div class="card-soft row-between"><strong>' + escapeHtml(ch.name) + '</strong>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-apply-gift-inv="' + escapeHtml(invObj.id) + '" data-gift-char="' + escapeHtml(ch.id) + '">Tặng (+' + affAdd + ')</button></div>';
+          }).join('') +
+          '</div>'
+        );
+        return;
+      }
+      if (isHttpOrigin()) {
+        if (!requireServerWalletSession('sử dụng vật phẩm')) return;
+        try {
+          var invRes = await apiFetch('/api/wallet/inventory-use', {
+            method: 'POST',
+            body: JSON.stringify({ invId: invObj.id })
+          });
+          if (invRes && invRes.user) {
+            applyServerUser(invRes.user);
+            if (invRes.winGems) addTransaction('gems', 'reward', invRes.winGems, 'Mở Hộp quà Bí ẩn');
+            if (invRes.winCoins) addTransaction('coins', 'reward', invRes.winCoins, 'Mở Hộp quà Bí ẩn');
+            playUiSound('reward');
+            toast(invRes.message || 'Đã sử dụng vật phẩm!', 'success');
+            renderAll();
+          }
+        } catch (err) {
+          toast((err && err.message) || 'Không thể sử dụng vật phẩm.', 'error');
+        }
+        return;
+      }
       var consumeOne = function () {
         invObj.qty = (invObj.qty || 1) - 1;
         if (invObj.qty <= 0) state.inventory = state.inventory.filter(function (x) { return x.id !== invObj.id; });
@@ -7409,18 +7834,6 @@
         playUiSound('reward');
         toast('Mở Hộp quà Bí ẩn nhận ' + (winGems ? '+' + winGems + ' KC và ' : '') + '+' + winCoins + ' Xu!', 'success');
         renderAll();
-      } else if (invObj.itemId === 'it-coffee' || invObj.itemId === 'it-rose') {
-        var affAdd = invObj.itemId === 'it-rose' ? 35 : 20;
-        var targetChars = state.characters.slice(0, 8);
-        openGenericModal(
-          'Chọn nhân vật để tặng ' + invObj.name,
-          '<div class="stack-sm">' +
-          targetChars.map(function (ch) {
-            return '<div class="card-soft row-between"><strong>' + escapeHtml(ch.name) + '</strong>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-apply-gift-inv="' + escapeHtml(invObj.id) + '" data-gift-char="' + escapeHtml(ch.id) + '">Tặng (+' + affAdd + ')</button></div>';
-          }).join('') +
-          '</div>'
-        );
       } else {
         if (!Array.isArray(state.currentUser.badges)) state.currentUser.badges = ['Thành viên mới'];
         var badgeLabel = invObj.name.replace('Khung hồ sơ ', 'Khung ');
@@ -7439,6 +7852,27 @@
       var gChar = getChar(gCharId);
       if (gInv && gChar) {
         var gDelta = gInv.itemId === 'it-rose' ? 35 : 20;
+        if (isHttpOrigin()) {
+          if (!requireServerWalletSession('tặng quà từ túi đồ')) return;
+          try {
+            var gUseRes = await apiFetch('/api/wallet/inventory-use', {
+              method: 'POST',
+              body: JSON.stringify({ invId: gInvId })
+            });
+            if (gUseRes && gUseRes.user) {
+              applyServerUser(gUseRes.user);
+              bumpAffection(gChar.id, gUseRes.affectionDelta || gDelta);
+              persistAll();
+              closeModal('generic-modal');
+              playUiSound('reward');
+              toast('Đã tặng ' + gInv.name + ' cho ' + gChar.name + ' (+' + (gUseRes.affectionDelta || gDelta) + ' thiện cảm)!', 'success');
+              renderShop();
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Không thể sử dụng vật phẩm.', 'error');
+          }
+          return;
+        }
         bumpAffection(gChar.id, gDelta);
         gInv.qty = (gInv.qty || 1) - 1;
         if (gInv.qty <= 0) state.inventory = state.inventory.filter(function (x) { return x.id !== gInv.id; });

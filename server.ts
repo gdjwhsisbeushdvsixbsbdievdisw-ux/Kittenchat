@@ -631,6 +631,15 @@ interface OtpEntry {
 
 type AuthSource = 'otp_email' | 'google' | 'admin';
 
+interface InventoryItemRecord {
+  id: string;
+  itemId: string;
+  name: string;
+  desc: string;
+  qty: number;
+  acquiredAt: string;
+}
+
 interface RegisteredAccount {
   uid: string;
   displayName: string;
@@ -655,6 +664,12 @@ interface RegisteredAccount {
   invitedByUid?: string;
   invitedCount?: number;
   inviteRewardsEarned?: { gems: number; coins: number };
+  checkin?: { streak: number; lastDate: string };
+  claimedMissions?: Record<string, string>;
+  claimedEvents?: string[];
+  unlockedChars?: string[];
+  inventory?: InventoryItemRecord[];
+  xpBoostCharges?: number;
   authSource?: AuthSource;
   joinedAt: string;
   updatedAt?: string;
@@ -663,6 +678,8 @@ interface RegisteredAccount {
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const USERS_DATA_FILE = path.join(DATA_DIR, 'users.json');
 const VIP_ORDERS_DATA_FILE = path.join(DATA_DIR, 'vip-orders.json');
+const GIFT_CODES_DATA_FILE = path.join(DATA_DIR, 'gift-codes.json');
+const EVENTS_DATA_FILE = path.join(DATA_DIR, 'events.json');
 
 interface VipPlanConfig {
   id: 'vip-7d' | 'vip-30d' | 'creator-pro';
@@ -911,6 +928,12 @@ function createDefaultAccount(params: {
     isBanned: Boolean(params.isBanned),
     avatarUrl: params.avatarUrl || '',
     bio: params.bio || '',
+    checkin: { streak: 0, lastDate: '' },
+    claimedMissions: {},
+    claimedEvents: [],
+    unlockedChars: [],
+    inventory: [],
+    xpBoostCharges: 0,
     authSource: params.authSource || 'otp_email',
     joinedAt: params.joinedAt || nowIso.slice(0, 10),
     updatedAt: nowIso,
@@ -1024,14 +1047,234 @@ function toPublicServerUser(acc: RegisteredAccount) {
       gems: Number(acc.inviteRewardsEarned?.gems) || 0,
       coins: Number(acc.inviteRewardsEarned?.coins) || 0,
     },
+    checkin: acc.checkin || { streak: 0, lastDate: '' },
+    claimedMissions: acc.claimedMissions || {},
+    claimedEvents: Array.isArray(acc.claimedEvents) ? acc.claimedEvents : [],
+    unlockedChars: Array.isArray(acc.unlockedChars) ? acc.unlockedChars : [],
+    inventory: Array.isArray(acc.inventory) ? acc.inventory : [],
+    xpBoostCharges: Number(acc.xpBoostCharges) || 0,
     authSource: acc.authSource || 'otp_email',
     joinedAt: acc.joinedAt,
     updatedAt: acc.updatedAt || acc.joinedAt,
   };
 }
 
+interface ServerGiftCodeRecord {
+  id: string;
+  code: string;
+  rewardType: 'gems' | 'coins';
+  amount: number;
+  maxUses: number;
+  usedCount: number;
+  active: boolean;
+  usedBy: string[];
+}
+
+interface ServerEventRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  detail: string;
+  bannerUrl: string;
+  rewardText: string;
+  rewardGems: number;
+  rewardCoins: number;
+  rewardXp: number;
+  badge?: string;
+  metricType: 'html_chars' | 'likes' | 'chats';
+  targetCount: number;
+  endsAt: string;
+  actionNav: string;
+}
+
+const DEFAULT_GIFT_CODES: ServerGiftCodeRecord[] = [
+  { id: 'gc-1', code: 'SUBLIMEWELCOME', rewardType: 'gems', amount: 50, maxUses: 1000, usedCount: 342, active: true, usedBy: [] },
+  { id: 'gc-2', code: 'SUBLIMEVIP12', rewardType: 'gems', amount: 80, maxUses: 500, usedCount: 112, active: true, usedBy: [] },
+  { id: 'gc-3', code: 'SUBLIME2026', rewardType: 'gems', amount: 100, maxUses: 500, usedCount: 48, active: true, usedBy: [] },
+  { id: 'gc-4', code: 'CHAOXU2026', rewardType: 'coins', amount: 200, maxUses: 2000, usedCount: 840, active: true, usedBy: [] },
+];
+
+const DEFAULT_EVENTS: ServerEventRecord[] = [
+  {
+    id: 'ev-1',
+    title: 'Lễ hội Sáng tạo Nhân vật HTML Mùa Đông',
+    subtitle: 'Tạo 1 thẻ nhân vật HTML an toàn để nhận thưởng sự kiện & huy hiệu giới hạn',
+    detail: 'Tạo một nhân vật có giao diện thẻ HTML an toàn tại mục Tạo nhân vật → Thẻ HTML Sandbox. Ban tổ chức chấm điểm dựa trên bố cục sạch đẹp trên di động, màu sắc hài hòa và độ sáng tạo trong hội thoại.',
+    bannerUrl: './assets/images/hero_event_banner_1797736505888.jpg',
+    rewardText: '+120 Kim cương · +250 Xu · Huy hiệu Mùa Đông',
+    rewardGems: 120,
+    rewardCoins: 250,
+    rewardXp: 80,
+    badge: 'Sáng tạo Mùa Đông',
+    metricType: 'html_chars',
+    targetCount: 1,
+    endsAt: '2026-12-31',
+    actionNav: 'create',
+  },
+  {
+    id: 'ev-2',
+    title: 'Tuần lễ Đề xuất Cộng đồng',
+    subtitle: 'Thích hoặc đề cử nhân vật bạn yêu thích để nhận thưởng cộng đồng',
+    detail: 'Mở trang Chi tiết bất kỳ nhân vật công khai nào và nhấn nút Thích hoặc Đề cử. Đạt đủ mốc để nhận thưởng Xu, Kim cương và XP Lộ trình 1–100.',
+    bannerUrl: './assets/images/couple_banner_1797736507526.jpg',
+    rewardText: '+40 Kim cương · +180 Xu',
+    rewardGems: 40,
+    rewardCoins: 180,
+    rewardXp: 50,
+    badge: 'Người Đề Cử',
+    metricType: 'likes',
+    targetCount: 2,
+    endsAt: '2026-12-28',
+    actionNav: 'explore',
+  },
+  {
+    id: 'ev-3',
+    title: 'Thử thách Trò chuyện Tri kỷ',
+    subtitle: 'Gửi tin nhắn với nhân vật AI để mở khóa danh hiệu Tri kỷ & thưởng lớn',
+    detail: 'Trò chuyện cùng các nhân vật AI bất kỳ. Khi tổng số tin nhắn bạn đã gửi đạt 5 tin, bạn có thể nhận ngay gói thưởng sự kiện trực tiếp trên Trang chủ.',
+    bannerUrl: './assets/images/char_elena_1797736506220.jpg',
+    rewardText: '+60 Kim cương · +200 Xu · +60 XP',
+    rewardGems: 60,
+    rewardCoins: 200,
+    rewardXp: 60,
+    badge: 'Tri kỷ Sublime',
+    metricType: 'chats',
+    targetCount: 5,
+    endsAt: '2027-01-10',
+    actionNav: 'explore',
+  },
+];
+
+const SERVER_CHECKIN_REWARDS = [
+  { day: 1, coins: 40, gems: 0, xp: 15, label: '40 Xu' },
+  { day: 2, coins: 60, gems: 0, xp: 20, label: '60 Xu' },
+  { day: 3, coins: 40, gems: 10, xp: 25, label: '10 KC' },
+  { day: 4, coins: 100, gems: 0, xp: 30, label: '100 Xu' },
+  { day: 5, coins: 60, gems: 15, xp: 35, label: '15 KC' },
+  { day: 6, coins: 150, gems: 0, xp: 40, label: '150 Xu' },
+  { day: 7, coins: 200, gems: 40, xp: 80, label: '40 KC + 200 Xu' },
+];
+
+const SERVER_MISSIONS: Record<string, { id: string; title: string; cycle: 'daily' | 'weekly' | 'one_time'; rewardType: 'coins' | 'gems'; rewardAmount: number; xp: number }> = {
+  'ms-d1': { id: 'ms-d1', title: 'Trò chuyện 5 tin nhắn', cycle: 'daily', rewardType: 'coins', rewardAmount: 50, xp: 45 },
+  'ms-d2': { id: 'ms-d2', title: 'Thích 3 nhân vật', cycle: 'daily', rewardType: 'gems', rewardAmount: 15, xp: 40 },
+  'ms-w1': { id: 'ms-w1', title: 'Tạo 1 nhân vật mới', cycle: 'weekly', rewardType: 'gems', rewardAmount: 40, xp: 80 },
+  'ms-o1': { id: 'ms-o1', title: 'Đổi 1 mã quà tặng', cycle: 'one_time', rewardType: 'coins', rewardAmount: 120, xp: 60 },
+};
+
+const SERVER_SHOP_ITEMS: Record<string, { id: string; category: 'exchange' | 'item'; name: string; desc: string; priceCurrency: 'coins' | 'gems'; price: number; grantCurrency?: 'coins' | 'gems'; grantAmount?: number; badge?: string }> = {
+  'ex-c2g-1': { id: 'ex-c2g-1', category: 'exchange', name: 'Đổi 500 Xu → 25 Kim cương', desc: 'Quy đổi nhanh Xu kiếm được từ nhiệm vụ sang Kim cương.', priceCurrency: 'coins', price: 500, grantCurrency: 'gems', grantAmount: 25 },
+  'ex-c2g-2': { id: 'ex-c2g-2', category: 'exchange', name: 'Đổi 1.000 Xu → 55 Kim cương', desc: 'Gói quy đổi ưu đãi thêm 5 Kim cương khi đổi số lượng lớn.', priceCurrency: 'coins', price: 1000, grantCurrency: 'gems', grantAmount: 55 },
+  'ex-g2c-1': { id: 'ex-g2c-1', category: 'exchange', name: 'Đổi 20 Kim cương → 300 Xu', desc: 'Bổ sung nhanh Xu để mua quà tặng trong phòng chat AI.', priceCurrency: 'gems', price: 20, grantCurrency: 'coins', grantAmount: 300 },
+  'ex-g2c-2': { id: 'ex-g2c-2', category: 'exchange', name: 'Đổi 50 Kim cương → 800 Xu', desc: 'Gói đổi Kim cương sang Xu tiết kiệm hơn.', priceCurrency: 'gems', price: 50, grantCurrency: 'coins', grantAmount: 800 },
+  'it-gift-box': { id: 'it-gift-box', category: 'item', name: 'Hộp quà Bí ẩn', desc: 'Mở trong Túi đồ để nhận ngẫu nhiên Xu, Kim cương và +20 XP.', priceCurrency: 'coins', price: 100 },
+  'it-coffee': { id: 'it-coffee', category: 'item', name: 'Cà phê ấm', desc: 'Quà tặng thân thiện — dùng trong Túi đồ để tặng nhân vật (+20 thiện cảm).', priceCurrency: 'coins', price: 50 },
+  'it-rose': { id: 'it-rose', category: 'item', name: 'Hoa hồng pha lê', desc: 'Món quà sang trọng — dùng trong Túi đồ để tặng nhân vật (+35 thiện cảm).', priceCurrency: 'coins', price: 80 },
+  'it-xp-boost': { id: 'it-xp-boost', category: 'item', name: 'Vé tăng tốc XP ×2', desc: 'Dùng trong Túi đồ để kích hoạt 10 lượt nhận XP nhân đôi ×2.', priceCurrency: 'gems', price: 60 },
+  'it-frame-blue': { id: 'it-frame-blue', category: 'item', name: 'Khung hồ sơ Xanh dương', desc: 'Phụ kiện trang trí tối giản cho hồ sơ cá nhân Sublime.', priceCurrency: 'gems', price: 120, badge: 'Khung Xanh dương' },
+  'it-badge-art': { id: 'it-badge-art', category: 'item', name: 'Huy hiệu Sáng tạo', desc: 'Gắn thêm huy hiệu Sáng tạo vào bộ sưu tập cá nhân của bạn.', priceCurrency: 'coins', price: 200, badge: 'Nhà Sáng tạo' },
+};
+
+const SERVER_GIFTS: Record<string, { id: string; name: string; cost: number; currency: 'coins' | 'gems'; aff: number }> = {
+  tea: { id: 'tea', name: 'Trà hoa nhài ấm', cost: 20, currency: 'coins', aff: 12 },
+  flower: { id: 'flower', name: 'Bó hoa xanh', cost: 60, currency: 'coins', aff: 25 },
+  star: { id: 'star', name: 'Ngôi sao thủy tinh', cost: 15, currency: 'gems', aff: 50 },
+};
+
+const serverGiftCodes: ServerGiftCodeRecord[] = DEFAULT_GIFT_CODES.map((g) => ({ ...g, usedBy: [...g.usedBy] }));
+const serverEvents: ServerEventRecord[] = DEFAULT_EVENTS.map((e) => ({ ...e }));
+
+function loadPersistedGiftCodes() {
+  try {
+    if (!fs.existsSync(GIFT_CODES_DATA_FILE)) return;
+    const raw = fs.readFileSync(GIFT_CODES_DATA_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    serverGiftCodes.length = 0;
+    for (const item of parsed) {
+      if (item && typeof item.code === 'string') serverGiftCodes.push(item as ServerGiftCodeRecord);
+    }
+  } catch (err) {
+    console.warn('Could not load gift codes:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistGiftCodes() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${GIFT_CODES_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(serverGiftCodes, null, 2), 'utf8');
+    fs.renameSync(tmp, GIFT_CODES_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist gift codes:', err instanceof Error ? err.message : err);
+  }
+}
+
+function loadPersistedEvents() {
+  try {
+    if (!fs.existsSync(EVENTS_DATA_FILE)) return;
+    const raw = fs.readFileSync(EVENTS_DATA_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    serverEvents.length = 0;
+    for (const item of parsed) {
+      if (item && typeof item.id === 'string' && typeof item.title === 'string') {
+        serverEvents.push(item as ServerEventRecord);
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load events:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistEvents() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${EVENTS_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(serverEvents, null, 2), 'utf8');
+    fs.renameSync(tmp, EVENTS_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist events:', err instanceof Error ? err.message : err);
+  }
+}
+
+function applyAccountXp(account: RegisteredAccount, baseXp: number): { addedXp: number; leveledUp: boolean; previousLevel: number; newLevel: number } {
+  const safeBase = Math.max(1, Math.min(200, Math.floor(Number(baseXp) || 0)));
+  let add = safeBase;
+  if ((account.xpBoostCharges || 0) > 0) {
+    add = Math.min(400, safeBase * 2);
+    account.xpBoostCharges = Math.max(0, (account.xpBoostCharges || 0) - 1);
+  }
+  const current = reconcileLevelAndXp(account.level, account.xp);
+  const nextXp = clampXp(current.xp + add);
+  const nextLevel = getLevelFromXp(nextXp);
+  account.xp = nextXp;
+  account.level = Math.max(current.level, nextLevel);
+  return {
+    addedXp: add,
+    leveledUp: account.level > current.level,
+    previousLevel: current.level,
+    newLevel: account.level,
+  };
+}
+
+function getVnDateKey(nowMs = Date.now()): string {
+  const vn = new Date(nowMs + 7 * 3600_000);
+  return vn.toISOString().slice(0, 10);
+}
+
+function getVnWeekKey(nowMs = Date.now()): string {
+  const vn = new Date(nowMs + 7 * 3600_000);
+  const startOfYear = new Date(Date.UTC(vn.getUTCFullYear(), 0, 1));
+  const diffDays = Math.floor((vn.getTime() - startOfYear.getTime()) / 86_400_000);
+  const week = Math.floor(diffDays / 7) + 1;
+  return `${vn.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
 loadPersistedAccounts();
 loadPersistedVipOrders();
+loadPersistedGiftCodes();
+loadPersistedEvents();
 
 // 24/24 Bot Worker Loop: heartbeat & expired OTP/token/quota cleanup (uninterrupted)
 const botWorkerTimer = setInterval(() => {
@@ -1199,22 +1442,388 @@ async function verifyFirebaseIdToken(
   }
 }
 
-async function checkFirestoreAdminRole(uid: string, idToken: string): Promise<string | null> {
+type FirestoreValue =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { doubleValue: number }
+  | { booleanValue: boolean }
+  | { timestampValue: string }
+  | { nullValue: null }
+  | { arrayValue: { values?: FirestoreValue[] } }
+  | { mapValue: { fields?: Record<string, FirestoreValue> } };
+
+function toFirestoreValue(val: unknown): FirestoreValue {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    if (Number.isInteger(val)) return { integerValue: String(Math.trunc(val)) };
+    return { doubleValue: val };
+  }
+  if (typeof val === 'string') return { stringValue: val };
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map((item) => toFirestoreValue(item)) } };
+  }
+  if (typeof val === 'object') {
+    const fields: Record<string, FirestoreValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) fields[k] = toFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+
+function fromFirestoreValue(fv: FirestoreValue | undefined): unknown {
+  if (!fv || typeof fv !== 'object') return undefined;
+  if ('stringValue' in fv) return fv.stringValue;
+  if ('timestampValue' in fv) return fv.timestampValue;
+  if ('booleanValue' in fv) return fv.booleanValue;
+  if ('integerValue' in fv) return Number(fv.integerValue);
+  if ('doubleValue' in fv) return Number(fv.doubleValue);
+  if ('nullValue' in fv) return null;
+  if ('arrayValue' in fv) {
+    return Array.isArray(fv.arrayValue?.values) ? fv.arrayValue.values.map((v) => fromFirestoreValue(v)) : [];
+  }
+  if ('mapValue' in fv) {
+    return fromFirestoreFields(fv.mapValue?.fields);
+  }
+  return undefined;
+}
+
+function fromFirestoreFields(fields?: Record<string, FirestoreValue>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!fields) return out;
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = fromFirestoreValue(v);
+  }
+  return out;
+}
+
+function getFirestoreBaseUrl(): { projectId: string; databaseId: string; docPrefix: string; baseUrl: string } | null {
   const projectId = firebasePublicConfig.projectId;
-  const databaseId = firebasePublicConfig.firestoreDatabaseId || '(default)';
   if (!projectId) return null;
+  const databaseId = firebasePublicConfig.firestoreDatabaseId || '(default)';
+  const docPrefix = `projects/${projectId}/databases/${databaseId}/documents`;
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+  return { projectId, databaseId, docPrefix, baseUrl };
+}
+
+async function firestoreGetDoc(docPath: string, idToken: string): Promise<Record<string, unknown> | null> {
+  const cfg = getFirestoreBaseUrl();
+  if (!cfg || !idToken) return null;
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(uid)}`;
-    const resp = await fetch(url, {
+    const cleanPath = docPath.split('/').map(encodeURIComponent).join('/');
+    const resp = await fetch(`${cfg.baseUrl}/${cleanPath}`, {
       headers: { Authorization: `Bearer ${idToken}` },
       signal: AbortSignal.timeout(5000),
     });
     if (!resp.ok) return null;
-    const docData = (await resp.json()) as { fields?: { role?: { stringValue?: string } } };
-    return docData.fields?.role?.stringValue || null;
+    const raw = (await resp.json()) as { fields?: Record<string, FirestoreValue> };
+    return fromFirestoreFields(raw.fields);
   } catch {
     return null;
   }
+}
+
+async function firestoreCommitWrite(
+  docPath: string,
+  plainFields: Record<string, unknown>,
+  idToken: string,
+  opts: { updateMask?: string[]; touchCreatedAt?: boolean; touchUpdatedAt?: boolean; exists?: boolean } = {}
+): Promise<boolean> {
+  const cfg = getFirestoreBaseUrl();
+  if (!cfg || !idToken) return false;
+  try {
+    const fields: Record<string, FirestoreValue> = {};
+    for (const [k, v] of Object.entries(plainFields)) {
+      if (v !== undefined) fields[k] = toFirestoreValue(v);
+    }
+    const updateTransforms: Array<{ fieldPath: string; setToServerValue: 'REQUEST_TIME' }> = [];
+    if (opts.touchCreatedAt) updateTransforms.push({ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' });
+    if (opts.touchUpdatedAt) updateTransforms.push({ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' });
+
+    const write: Record<string, unknown> = {
+      update: {
+        name: `${cfg.docPrefix}/${docPath}`,
+        fields,
+      },
+      ...(opts.updateMask && opts.updateMask.length > 0 ? { updateMask: { fieldPaths: opts.updateMask } } : {}),
+      ...(updateTransforms.length > 0 ? { updateTransforms } : {}),
+      ...(typeof opts.exists === 'boolean' ? { currentDocument: { exists: opts.exists } } : {}),
+    };
+    const resp = await fetch(`${cfg.baseUrl}:commit`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ writes: [write] }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => '');
+      console.warn(`[Firestore commit ${docPath}] HTTP ${resp.status}:`, errBody.slice(0, 300));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[Firestore commit ${docPath}] error:`, err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
+async function firestoreDeleteDoc(docPath: string, idToken: string): Promise<boolean> {
+  const cfg = getFirestoreBaseUrl();
+  if (!cfg || !idToken) return false;
+  try {
+    const cleanPath = docPath.split('/').map(encodeURIComponent).join('/');
+    const resp = await fetch(`${cfg.baseUrl}/${cleanPath}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    return resp.ok || resp.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+async function firestoreListUserProfiles(idToken: string): Promise<Array<Record<string, unknown>>> {
+  const cfg = getFirestoreBaseUrl();
+  if (!cfg || !idToken) return [];
+  try {
+    const resp = await fetch(`${cfg.baseUrl}:runQuery`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'userProfiles' }],
+          limit: 200,
+        },
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!resp.ok) return [];
+    const rows = (await resp.json()) as Array<{ document?: { fields?: Record<string, FirestoreValue> } }>;
+    const list: Array<Record<string, unknown>> = [];
+    for (const row of rows) {
+      if (row.document?.fields) {
+        list.push(fromFirestoreFields(row.document.fields));
+      }
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+function safeFirestoreAvatarUrl(url: string | undefined): string {
+  const raw = typeof url === 'string' ? url.trim() : '';
+  if (!raw || raw.startsWith('data:') || raw.length > 500) return '';
+  return raw;
+}
+
+async function syncAccountFromFirestore(
+  uid: string,
+  email: string,
+  idToken: string,
+  hints: { displayName?: string; avatarUrl?: string } = {}
+): Promise<RegisteredAccount | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  const isOwner = cleanEmail === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+  const [fsProfile, fsAdmin, fsPrivate] = await Promise.all([
+    firestoreGetDoc(`userProfiles/${uid}`, idToken),
+    firestoreGetDoc(`admins/${uid}`, idToken),
+    firestoreGetDoc(`users/${uid}/private/info`, idToken),
+  ]);
+
+  let local = serverAccounts.get(cleanEmail) || findServerAccountByUid(uid);
+  const nowIso = new Date().toISOString();
+
+  if (fsProfile) {
+    const remoteRole =
+      typeof fsAdmin?.role === 'string' && ['moderator', 'admin', 'super_admin', 'owner'].includes(fsAdmin.role)
+        ? (fsAdmin.role as RegisteredAccount['staffRole'])
+        : typeof fsProfile.staffRole === 'string' && ['none', 'moderator', 'admin', 'super_admin', 'owner'].includes(fsProfile.staffRole)
+          ? (fsProfile.staffRole as RegisteredAccount['staffRole'])
+          : 'none';
+    const effectiveRole: RegisteredAccount['staffRole'] = isOwner ? 'owner' : remoteRole;
+    const remoteTier =
+      typeof fsProfile.tier === 'string' && ['user', 'vip', 'creator', 'vip_creator'].includes(fsProfile.tier)
+        ? (fsProfile.tier as RegisteredAccount['tier'])
+        : isOwner
+          ? 'vip_creator'
+          : 'user';
+    const remoteCreatorLv =
+      typeof fsProfile.creatorLevel === 'string' && ['none', 'new', 'official', 'featured'].includes(fsProfile.creatorLevel)
+        ? (fsProfile.creatorLevel as RegisteredAccount['creatorLevel'])
+        : isOwner
+          ? 'featured'
+          : 'none';
+
+    const localUpdatedMs = local?.updatedAt ? Date.parse(local.updatedAt) : 0;
+    const fsUpdatedMs = typeof fsProfile.updatedAt === 'string' ? Date.parse(fsProfile.updatedAt) : 0;
+    const preferLocalEconomy = Boolean(
+      local && Number.isFinite(localUpdatedMs) && localUpdatedMs > (Number.isFinite(fsUpdatedMs) ? fsUpdatedMs : 0) + 2000
+    );
+
+    const merged = createDefaultAccount({
+      uid,
+      email: (typeof fsPrivate?.email === 'string' && fsPrivate.email) || local?.email || cleanEmail,
+      displayName:
+        (typeof fsProfile.displayName === 'string' && fsProfile.displayName) ||
+        local?.displayName ||
+        hints.displayName ||
+        cleanEmail.split('@')[0],
+      avatarUrl:
+        typeof fsProfile.avatarUrl === 'string' && fsProfile.avatarUrl
+          ? fsProfile.avatarUrl
+          : local?.avatarUrl || safeFirestoreAvatarUrl(hints.avatarUrl),
+      bio: typeof fsProfile.bio === 'string' ? fsProfile.bio : local?.bio || '',
+      staffRole: effectiveRole,
+      tier: effectiveRole === 'owner' ? 'vip_creator' : remoteTier,
+      creatorLevel: effectiveRole === 'owner' ? 'featured' : remoteCreatorLv,
+      gems: preferLocalEconomy
+        ? local!.gems
+        : typeof fsProfile.gems === 'number' && Number.isFinite(fsProfile.gems)
+          ? Math.max(0, Math.floor(fsProfile.gems))
+          : local?.gems ?? 50,
+      coins: preferLocalEconomy
+        ? local!.coins
+        : typeof fsProfile.coins === 'number' && Number.isFinite(fsProfile.coins)
+          ? Math.max(0, Math.floor(fsProfile.coins))
+          : local?.coins ?? 200,
+      level: preferLocalEconomy
+        ? local!.level
+        : typeof fsProfile.level === 'number' && Number.isFinite(fsProfile.level)
+          ? clampLevel(fsProfile.level)
+          : local?.level ?? 1,
+      xp: preferLocalEconomy
+        ? local!.xp
+        : typeof fsProfile.xp === 'number' && Number.isFinite(fsProfile.xp)
+          ? clampXp(fsProfile.xp)
+          : local?.xp ?? 0,
+      claimedLevelRewards: preferLocalEconomy
+        ? local!.claimedLevelRewards
+        : Array.isArray(fsProfile.claimedLevelRewards)
+          ? normalizeClaimedLevels(fsProfile.claimedLevelRewards)
+          : local?.claimedLevelRewards || [],
+      isBanned: typeof fsProfile.isBanned === 'boolean' ? fsProfile.isBanned : Boolean(local?.isBanned),
+      passwordSalt: local?.passwordSalt,
+      passwordHash: local?.passwordHash,
+      authSource: 'google',
+      joinedAt:
+        typeof fsProfile.createdAt === 'string'
+          ? fsProfile.createdAt.slice(0, 10)
+          : local?.joinedAt || nowIso.slice(0, 10),
+      nowIso: preferLocalEconomy
+        ? local!.updatedAt
+        : typeof fsProfile.updatedAt === 'string'
+          ? fsProfile.updatedAt
+          : nowIso,
+    });
+    if (preferLocalEconomy && Array.isArray(local?.badges)) {
+      merged.badges = local!.badges;
+    } else if (Array.isArray(fsProfile.badges)) {
+      merged.badges = fsProfile.badges.filter((b): b is string => typeof b === 'string').slice(0, 30);
+    } else if (local?.badges) {
+      merged.badges = local.badges;
+    }
+    if (typeof fsProfile.vipExpiresAt === 'string' && fsProfile.vipExpiresAt) merged.vipExpiresAt = fsProfile.vipExpiresAt;
+    else if (local?.vipExpiresAt) merged.vipExpiresAt = local.vipExpiresAt;
+    if (typeof fsProfile.inviteCode === 'string' && fsProfile.inviteCode) merged.inviteCode = fsProfile.inviteCode;
+    else if (local?.inviteCode) merged.inviteCode = local.inviteCode;
+    if (typeof fsProfile.invitedByCode === 'string' && fsProfile.invitedByCode) merged.invitedByCode = fsProfile.invitedByCode;
+    else if (local?.invitedByCode) merged.invitedByCode = local.invitedByCode;
+    if (typeof fsProfile.invitedCount === 'number') merged.invitedCount = Math.max(0, Math.floor(fsProfile.invitedCount));
+    else if (local?.invitedCount) merged.invitedCount = local.invitedCount;
+    if (local?.checkin) merged.checkin = local.checkin;
+    if (local?.claimedMissions) merged.claimedMissions = local.claimedMissions;
+    if (local?.claimedEvents) merged.claimedEvents = local.claimedEvents;
+    if (local?.unlockedChars) merged.unlockedChars = local.unlockedChars;
+    if (local?.inventory) merged.inventory = local.inventory;
+    if (typeof local?.xpBoostCharges === 'number') merged.xpBoostCharges = local.xpBoostCharges;
+    if (local?.inviteRewardsEarned) merged.inviteRewardsEarned = local.inviteRewardsEarned;
+    if (local?.invitedByUid) merged.invitedByUid = local.invitedByUid;
+
+    serverAccounts.set(cleanEmail, merged);
+    persistServerAccounts();
+    return merged;
+  }
+
+  // No Firestore profile doc yet — create baseline profile in Firestore using caller's idToken
+  if (!local) {
+    local = createDefaultAccount({
+      uid,
+      email: cleanEmail,
+      displayName: sanitizeText(hints.displayName, 80) || cleanEmail.split('@')[0] || 'Thành viên Sublime',
+      avatarUrl: safeFirestoreAvatarUrl(hints.avatarUrl),
+      bio: '',
+      authSource: 'google',
+      nowIso,
+    });
+  } else {
+    local.uid = uid;
+    if (fsAdmin && typeof fsAdmin.role === 'string' && ['moderator', 'admin', 'super_admin', 'owner'].includes(fsAdmin.role)) {
+      local.staffRole = fsAdmin.role as RegisteredAccount['staffRole'];
+    }
+    if (isOwner) {
+      local.staffRole = 'owner';
+      local.tier = 'vip_creator';
+      local.creatorLevel = 'featured';
+    }
+  }
+  ensureAccountInviteCode(local);
+  serverAccounts.set(cleanEmail, local);
+  persistServerAccounts();
+
+  const starterProfileFields: Record<string, unknown> = {
+    uid,
+    displayName: (local.displayName || cleanEmail.split('@')[0] || 'User').slice(0, 80),
+    bio: (local.bio || '').slice(0, 500),
+    avatarUrl: safeFirestoreAvatarUrl(local.avatarUrl),
+    bannerUrl: '',
+    staffRole: isOwner ? 'owner' : 'none',
+    tier: isOwner ? local.tier : 'user',
+    creatorLevel: isOwner ? (local.creatorLevel || 'featured') : 'none',
+    gems: isOwner ? local.gems : 50,
+    coins: isOwner ? local.coins : 200,
+    level: isOwner ? (local.level || 28) : 1,
+    xp: isOwner ? (local.xp || getTotalXpForLevel(28)) : 0,
+    inviteCode: local.inviteCode,
+    isBanned: false,
+    isPublic: true,
+  };
+  await firestoreCommitWrite(`userProfiles/${uid}`, starterProfileFields, idToken, {
+    exists: false,
+    touchCreatedAt: true,
+    touchUpdatedAt: true,
+  });
+  await firestoreCommitWrite(
+    `users/${uid}/private/info`,
+    {
+      uid,
+      email: cleanEmail.slice(0, 200),
+      ageVerified18: true,
+      onboardingCompleted: true,
+    },
+    idToken,
+    { touchUpdatedAt: true }
+  );
+  return local;
+}
+
+async function checkFirestoreAdminRole(uid: string, idToken: string): Promise<string | null> {
+  const docData = await firestoreGetDoc(`admins/${uid}`, idToken);
+  if (docData && typeof docData.role === 'string') return docData.role;
+  const profData = await firestoreGetDoc(`userProfiles/${uid}`, idToken);
+  if (profData && typeof profData.staffRole === 'string' && profData.staffRole !== 'none') {
+    return profData.staffRole;
+  }
+  return null;
 }
 
 const SERVER_STAFF_RANK: Record<RegisteredAccount['staffRole'], number> = {
@@ -1229,6 +1838,7 @@ interface AdminCallerInfo {
   uid: string;
   email: string;
   staffRole: RegisteredAccount['staffRole'];
+  idToken?: string;
 }
 
 interface AdminAuthedRequest extends express.Request {
@@ -1259,6 +1869,7 @@ async function requireAdminCaller(req: express.Request, res: express.Response, n
         uid: fbClaims.uid,
         email: fbClaims.email,
         staffRole: 'owner',
+        idToken: token,
       };
       return next();
     }
@@ -1268,6 +1879,7 @@ async function requireAdminCaller(req: express.Request, res: express.Response, n
         uid: fbClaims.uid,
         email: fbClaims.email,
         staffRole: remoteRole as RegisteredAccount['staffRole'],
+        idToken: token,
       };
       return next();
     }
@@ -1277,6 +1889,7 @@ async function requireAdminCaller(req: express.Request, res: express.Response, n
         uid: fbClaims.uid,
         email: fbClaims.email,
         staffRole: syncedAcc.staffRole,
+        idToken: token,
       };
       return next();
     }
@@ -1898,16 +2511,17 @@ async function createServer() {
       }
 
       const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+      if (!hasResend) {
+        return res.status(503).json({
+          error: 'Gửi mã OTP qua Email yêu cầu cấu hình RESEND_API_KEY trên máy chủ. Vui lòng đăng nhập bằng Google hoặc liên hệ quản trị viên.',
+        });
+      }
+
       if (otpPurpose === 'register') {
         if (cleanEmail === BOOTSTRAP_OWNER_EMAIL.toLowerCase() || serverAccounts.has(cleanEmail)) {
           return res.status(409).json({ error: 'Email này đã được sử dụng hoặc đăng ký.' });
         }
       } else {
-        if (!hasResend) {
-          return res.status(503).json({
-            error: 'Đặt lại mật khẩu qua OTP yêu cầu cấu hình dịch vụ email (RESEND_API_KEY) trên máy chủ. Vui lòng đăng nhập bằng Google hoặc liên hệ quản trị viên.',
-          });
-        }
         const existingResetAcc = serverAccounts.get(cleanEmail);
         if (!existingResetAcc || !existingResetAcc.passwordHash || !existingResetAcc.passwordSalt) {
           return res.status(404).json({ error: 'Không tìm thấy tài khoản Email đã đăng ký mật khẩu trong hệ thống.' });
@@ -1928,17 +2542,13 @@ async function createServer() {
       const maxAttempts = Math.max(3, Math.min(10, otpBot.maxAttempts || 5));
       const logId = `otp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
-      let deliveryChannel: 'email' | 'bot_inbox' = 'bot_inbox';
-      if (hasResend) {
-        const sent = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
-        if (sent) {
-          deliveryChannel = 'email';
-        } else if (otpPurpose === 'reset') {
-          return res.status(502).json({
-            error: 'Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau.',
-          });
-        }
+      const sent = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
+      if (!sent) {
+        return res.status(502).json({
+          error: 'Không thể gửi email mã OTP lúc này. Vui lòng kiểm tra lại cấu hình email hoặc thử lại sau.',
+        });
       }
+      const deliveryChannel: 'email' = 'email';
 
       otpStore.set(storeKey, {
         digest: hashOtpDigest(cleanEmail, otpPurpose, code),
@@ -1969,8 +2579,7 @@ async function createServer() {
         deliveryChannel,
         expiresInSec: ttlMinutes * 60,
         cooldownSec,
-        // Never expose OTP codes in API responses for password-reset requests
-        ...(otpPurpose === 'register' && deliveryChannel === 'bot_inbox' ? { botOtpCode: code } : {}),
+        message: 'Mã OTP đã được gửi tới email của bạn.',
       });
     } catch {
       return res.status(500).json({ error: 'Không thể gửi mã OTP lúc này.' });
@@ -2189,6 +2798,13 @@ async function createServer() {
       if (!caller || !caller.emailVerified) {
         return res.status(401).json({ error: 'Chưa đăng nhập.' });
       }
+      if (caller.source === 'firebase' && caller.idToken) {
+        const synced = await syncAccountFromFirestore(caller.uid, caller.email, caller.idToken);
+        if (synced) {
+          if (synced.isBanned) return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+          return res.json({ user: toPublicServerUser(synced) });
+        }
+      }
       const existing = serverAccounts.get(caller.email);
       if (!existing && caller.source === 'firebase') {
         const nowIso = new Date().toISOString();
@@ -2206,6 +2822,7 @@ async function createServer() {
         return res.json({ user: toPublicServerUser(created) });
       }
       if (!existing) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+      if (existing.isBanned) return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
       return res.json({
         user: toPublicServerUser(existing),
       });
@@ -2216,7 +2833,7 @@ async function createServer() {
 
   async function resolveAuthenticatedCaller(
     req: express.Request
-  ): Promise<{ uid: string; email: string; source: 'local' | 'firebase'; emailVerified: boolean } | null> {
+  ): Promise<{ uid: string; email: string; source: 'local' | 'firebase'; emailVerified: boolean; idToken?: string } | null> {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!token) return null;
@@ -2238,9 +2855,43 @@ async function createServer() {
         email: fbClaims.email.toLowerCase(),
         source: 'firebase',
         emailVerified: fbClaims.emailVerified,
+        idToken: token,
       };
     }
     return null;
+  }
+
+  async function requireVerifiedAccountCaller(
+    req: express.Request,
+    res: express.Response
+  ): Promise<{ caller: NonNullable<Awaited<ReturnType<typeof resolveAuthenticatedCaller>>>; account: RegisteredAccount } | null> {
+    const caller = await resolveAuthenticatedCaller(req);
+    if (!caller || !caller.emailVerified) {
+      res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản đã xác thực để thực hiện thao tác này.' });
+      return null;
+    }
+    let account = serverAccounts.get(caller.email) || null;
+    if (!account && caller.source === 'firebase' && caller.idToken) {
+      account = await syncAccountFromFirestore(caller.uid, caller.email, caller.idToken);
+    }
+    if (!account && caller.source === 'firebase') {
+      account = createDefaultAccount({
+        uid: caller.uid,
+        email: caller.email,
+        authSource: 'google',
+      });
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+    }
+    if (!account) {
+      res.status(404).json({ error: 'Không tìm thấy hồ sơ tài khoản.' });
+      return null;
+    }
+    if (account.isBanned) {
+      res.status(403).json({ error: 'Tài khoản hiện đang bị khóa.' });
+      return null;
+    }
+    return { caller, account };
   }
 
   app.post('/api/auth/sync-profile', authLimiter, async (req, res) => {
@@ -2255,11 +2906,20 @@ async function createServer() {
         typeof body.avatarUrl === 'string' && /^https?:\/\/|^\/assets\/|^\/src\/assets\//i.test(body.avatarUrl.trim())
           ? body.avatarUrl.trim().slice(0, 500)
           : undefined;
-      const cleanBio = sanitizeText(body.bio, 500);
+      const hasBioField = typeof body.bio === 'string';
+      const cleanBio = hasBioField ? String(body.bio).replace(/\s+/g, ' ').trim().slice(0, 500) : undefined;
       const isOwner = caller.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
       const nowIso = new Date().toISOString();
 
-      const existing = serverAccounts.get(caller.email);
+      let existing = serverAccounts.get(caller.email);
+      if (caller.source === 'firebase' && caller.idToken) {
+        const syncedFs = await syncAccountFromFirestore(caller.uid, caller.email, caller.idToken, {
+          displayName: cleanName,
+          avatarUrl: safeAvatar,
+        });
+        if (syncedFs) existing = syncedFs;
+      }
+
       if (existing) {
         existing.uid = caller.uid;
         if (cleanName) existing.displayName = cleanName;
@@ -2271,7 +2931,32 @@ async function createServer() {
           existing.creatorLevel = 'featured';
         }
         existing.updatedAt = nowIso;
+        serverAccounts.set(caller.email, existing);
         persistServerAccounts();
+
+        if (caller.source === 'firebase' && caller.idToken) {
+          const updateFields: Record<string, unknown> = {};
+          const updateMask: string[] = [];
+          if (cleanName) {
+            updateFields.displayName = existing.displayName;
+            updateMask.push('displayName');
+          }
+          if (cleanBio !== undefined) {
+            updateFields.bio = existing.bio || '';
+            updateMask.push('bio');
+          }
+          if (safeAvatar !== undefined) {
+            updateFields.avatarUrl = safeFirestoreAvatarUrl(existing.avatarUrl);
+            updateMask.push('avatarUrl');
+          }
+          if (updateMask.length > 0) {
+            await firestoreCommitWrite(`userProfiles/${caller.uid}`, updateFields, caller.idToken, {
+              updateMask,
+              exists: true,
+              touchUpdatedAt: true,
+            });
+          }
+        }
         return res.json({ user: toPublicServerUser(existing) });
       }
 
@@ -2382,7 +3067,74 @@ async function createServer() {
   });
 
   // --- ADMIN USER DIRECTORY ROUTES ---
-  app.get('/api/admin/users', apiLimiter, requireAdminCaller, (_req, res) => {
+  app.get('/api/admin/users', apiLimiter, requireAdminCaller, async (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    if (caller.idToken) {
+      const fsProfiles = await firestoreListUserProfiles(caller.idToken);
+      for (const prof of fsProfiles) {
+        const uid = typeof prof.uid === 'string' ? prof.uid : '';
+        if (!uid) continue;
+        let existing = findServerAccountByUid(uid);
+        const fsPriv = await firestoreGetDoc(`users/${uid}/private/info`, caller.idToken);
+        const fsEmail =
+          typeof fsPriv?.email === 'string' && fsPriv.email
+            ? fsPriv.email.trim().toLowerCase()
+            : existing?.email || `${uid}@firebase.sublime.local`;
+        if (!existing) existing = serverAccounts.get(fsEmail) || null;
+
+        const staffRole =
+          typeof prof.staffRole === 'string' && ['none', 'moderator', 'admin', 'super_admin', 'owner'].includes(prof.staffRole)
+            ? (prof.staffRole as RegisteredAccount['staffRole'])
+            : existing?.staffRole || 'none';
+        const tier =
+          typeof prof.tier === 'string' && ['user', 'vip', 'creator', 'vip_creator'].includes(prof.tier)
+            ? (prof.tier as RegisteredAccount['tier'])
+            : existing?.tier || 'user';
+        const creatorLevel =
+          typeof prof.creatorLevel === 'string' && ['none', 'new', 'official', 'featured'].includes(prof.creatorLevel)
+            ? (prof.creatorLevel as RegisteredAccount['creatorLevel'])
+            : existing?.creatorLevel || 'none';
+
+        const merged = createDefaultAccount({
+          uid,
+          email: fsEmail,
+          displayName: (typeof prof.displayName === 'string' && prof.displayName) || existing?.displayName || fsEmail.split('@')[0],
+          avatarUrl: typeof prof.avatarUrl === 'string' ? prof.avatarUrl : existing?.avatarUrl || '',
+          bio: typeof prof.bio === 'string' ? prof.bio : existing?.bio || '',
+          staffRole,
+          tier,
+          creatorLevel,
+          gems: typeof prof.gems === 'number' ? Math.max(0, Math.floor(prof.gems)) : existing?.gems ?? 50,
+          coins: typeof prof.coins === 'number' ? Math.max(0, Math.floor(prof.coins)) : existing?.coins ?? 200,
+          level: typeof prof.level === 'number' ? clampLevel(prof.level) : existing?.level ?? 1,
+          xp: typeof prof.xp === 'number' ? clampXp(prof.xp) : existing?.xp ?? 0,
+          claimedLevelRewards: Array.isArray(prof.claimedLevelRewards)
+            ? normalizeClaimedLevels(prof.claimedLevelRewards)
+            : existing?.claimedLevelRewards || [],
+          isBanned: typeof prof.isBanned === 'boolean' ? prof.isBanned : Boolean(existing?.isBanned),
+          passwordSalt: existing?.passwordSalt,
+          passwordHash: existing?.passwordHash,
+          authSource: existing?.authSource || 'google',
+          joinedAt: typeof prof.createdAt === 'string' ? prof.createdAt.slice(0, 10) : existing?.joinedAt,
+          nowIso: typeof prof.updatedAt === 'string' ? prof.updatedAt : existing?.updatedAt,
+        });
+        if (Array.isArray(prof.badges)) merged.badges = prof.badges.filter((b): b is string => typeof b === 'string');
+        else if (existing?.badges) merged.badges = existing.badges;
+        if (typeof prof.vipExpiresAt === 'string') merged.vipExpiresAt = prof.vipExpiresAt;
+        if (typeof prof.inviteCode === 'string') merged.inviteCode = prof.inviteCode;
+        if (typeof prof.invitedByCode === 'string') merged.invitedByCode = prof.invitedByCode;
+        if (typeof prof.invitedCount === 'number') merged.invitedCount = prof.invitedCount;
+        if (existing?.checkin) merged.checkin = existing.checkin;
+        if (existing?.claimedMissions) merged.claimedMissions = existing.claimedMissions;
+        if (existing?.claimedEvents) merged.claimedEvents = existing.claimedEvents;
+        if (existing?.unlockedChars) merged.unlockedChars = existing.unlockedChars;
+        if (existing?.inventory) merged.inventory = existing.inventory;
+        if (typeof existing?.xpBoostCharges === 'number') merged.xpBoostCharges = existing.xpBoostCharges;
+        serverAccounts.set(fsEmail.toLowerCase(), merged);
+      }
+      persistServerAccounts();
+    }
+
     const list = Array.from(serverAccounts.values())
       .sort((a, b) => (b.updatedAt || b.joinedAt).localeCompare(a.updatedAt || a.joinedAt))
       .map(toPublicServerUser);
@@ -2449,7 +3201,7 @@ async function createServer() {
     return res.status(201).json({ user: toPublicServerUser(created) });
   });
 
-  app.patch('/api/admin/users/:uid', apiLimiter, requireAdminCaller, (req, res) => {
+  app.patch('/api/admin/users/:uid', apiLimiter, requireAdminCaller, async (req, res) => {
     const caller = (req as AdminAuthedRequest).adminCaller!;
     const targetUid = String(req.params.uid || '').trim();
     const body = (req.body || {}) as {
@@ -2472,14 +3224,13 @@ async function createServer() {
     const oldEmailKey = target?.email.toLowerCase() || '';
 
     if (!target) {
-      // Allow persisting admin updates even for users initially seeded or loaded via Firestore without a prior server row
       const fallbackName = sanitizeText(body.displayName, 80);
       const fallbackEmail = sanitizeText(body.email, 200)?.toLowerCase() || '';
       if (!fallbackName || !fallbackEmail) {
         return res.status(404).json({ error: 'Không tìm thấy người dùng để cập nhật.' });
       }
       const nowIso = new Date().toISOString();
-      target = {
+      target = createDefaultAccount({
         uid: targetUid,
         displayName: fallbackName,
         email: fallbackEmail,
@@ -2488,11 +3239,10 @@ async function createServer() {
         creatorLevel: 'none',
         gems: 50,
         coins: 200,
-        isBanned: false,
         authSource: 'admin',
         joinedAt: nowIso.slice(0, 10),
-        updatedAt: nowIso,
-      };
+        nowIso,
+      });
     }
 
     if (SERVER_STAFF_RANK[target.staffRole] > SERVER_STAFF_RANK[caller.staffRole]) {
@@ -2513,15 +3263,18 @@ async function createServer() {
         target.email = cleanEmail;
       }
     }
+    let roleChanged = false;
     if (typeof body.staffRole === 'string' && allowedRoles.includes(body.staffRole as RegisteredAccount['staffRole'])) {
       const nextRole = body.staffRole as RegisteredAccount['staffRole'];
       const canAssignStaff = SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin;
       if (
         canAssignStaff &&
         target.uid !== caller.uid &&
-        SERVER_STAFF_RANK[nextRole] <= SERVER_STAFF_RANK[caller.staffRole]
+        SERVER_STAFF_RANK[nextRole] <= SERVER_STAFF_RANK[caller.staffRole] &&
+        nextRole !== target.staffRole
       ) {
         target.staffRole = nextRole;
+        roleChanged = true;
       }
     }
     if (typeof body.tier === 'string' && allowedTiers.includes(body.tier as RegisteredAccount['tier'])) {
@@ -2564,10 +3317,55 @@ async function createServer() {
     }
     serverAccounts.set(target.email.toLowerCase(), target);
     persistServerAccounts();
+
+    if (caller.idToken) {
+      const existingFs = await firestoreGetDoc(`userProfiles/${target.uid}`, caller.idToken);
+      if (existingFs) {
+        const fsFields: Record<string, unknown> = {
+          displayName: target.displayName.slice(0, 80),
+          staffRole: target.staffRole,
+          tier: target.tier,
+          creatorLevel: target.creatorLevel || 'none',
+          gems: target.gems,
+          coins: target.coins,
+          level: target.level || 1,
+          xp: target.xp || 0,
+          isBanned: Boolean(target.isBanned),
+        };
+        await firestoreCommitWrite(`userProfiles/${target.uid}`, fsFields, caller.idToken, {
+          updateMask: Object.keys(fsFields),
+          exists: true,
+          touchUpdatedAt: true,
+        });
+      }
+      if (roleChanged && SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin) {
+        if (target.staffRole === 'none') {
+          await firestoreDeleteDoc(`admins/${target.uid}`, caller.idToken);
+        } else {
+          const existingAdmin = await firestoreGetDoc(`admins/${target.uid}`, caller.idToken);
+          if (existingAdmin) {
+            await firestoreCommitWrite(
+              `admins/${target.uid}`,
+              { uid: target.uid, role: target.staffRole, assignedBy: caller.uid },
+              caller.idToken,
+              { updateMask: ['role', 'assignedBy'], exists: true }
+            );
+          } else {
+            await firestoreCommitWrite(
+              `admins/${target.uid}`,
+              { uid: target.uid, role: target.staffRole, assignedBy: caller.uid },
+              caller.idToken,
+              { exists: false, touchCreatedAt: true }
+            );
+          }
+        }
+      }
+    }
+
     return res.json({ user: toPublicServerUser(target) });
   });
 
-  app.delete('/api/admin/users/:uid', apiLimiter, requireAdminCaller, (req, res) => {
+  app.delete('/api/admin/users/:uid', apiLimiter, requireAdminCaller, async (req, res) => {
     const caller = (req as AdminAuthedRequest).adminCaller!;
     const targetUid = String(req.params.uid || '').trim();
     if (targetUid === caller.uid) {
@@ -2575,6 +3373,10 @@ async function createServer() {
     }
     const target = findServerAccountByUid(targetUid);
     if (!target) {
+      if (caller.idToken && SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin) {
+        await firestoreDeleteDoc(`admins/${targetUid}`, caller.idToken);
+        await firestoreDeleteDoc(`userProfiles/${targetUid}`, caller.idToken);
+      }
       return res.json({ ok: true });
     }
     if (SERVER_STAFF_RANK[target.staffRole] > SERVER_STAFF_RANK[caller.staffRole]) {
@@ -2582,6 +3384,10 @@ async function createServer() {
     }
     serverAccounts.delete(target.email.toLowerCase());
     persistServerAccounts();
+    if (caller.idToken && SERVER_STAFF_RANK[caller.staffRole] >= SERVER_STAFF_RANK.super_admin) {
+      await firestoreDeleteDoc(`admins/${targetUid}`, caller.idToken);
+      await firestoreDeleteDoc(`userProfiles/${targetUid}`, caller.idToken);
+    }
     return res.json({ ok: true });
   });
 
@@ -2701,7 +3507,7 @@ async function createServer() {
     });
   });
 
-  app.post('/api/admin/vip-orders/:id/approve', apiLimiter, requireAdminCaller, (req, res) => {
+  app.post('/api/admin/vip-orders/:id/approve', apiLimiter, requireAdminCaller, async (req, res) => {
     const caller = (req as AdminAuthedRequest).adminCaller!;
     const orderId = String(req.params.id || '').trim();
     const order = vipOrders.find((o) => o.id === orderId);
@@ -2747,6 +3553,24 @@ async function createServer() {
 
     serverAccounts.set(target.email.toLowerCase(), target);
     persistServerAccounts();
+
+    if (caller.idToken) {
+      const existingFs = await firestoreGetDoc(`userProfiles/${target.uid}`, caller.idToken);
+      if (existingFs) {
+        const fsFields: Record<string, unknown> = {
+          tier: target.tier,
+          creatorLevel: target.creatorLevel || 'none',
+          gems: target.gems,
+          badges: target.badges.slice(0, 30),
+          vipExpiresAt: target.vipExpiresAt,
+        };
+        await firestoreCommitWrite(`userProfiles/${target.uid}`, fsFields, caller.idToken, {
+          updateMask: Object.keys(fsFields),
+          exists: true,
+          touchUpdatedAt: true,
+        });
+      }
+    }
 
     const body = (req.body || {}) as { adminNote?: unknown };
     order.status = 'approved';
@@ -3032,6 +3856,428 @@ async function createServer() {
       });
     } catch {
       return res.status(500).json({ error: 'Không thể áp dụng mã mời lúc này.' });
+    }
+  });
+
+  // --- AUTHORITATIVE WALLET, SHOP, CHECK-IN, MISSIONS, EVENTS & GIFT CODES ---
+  app.get('/api/events', (_req, res) => {
+    return res.json({ events: serverEvents });
+  });
+
+  app.post('/api/admin/events', apiLimiter, requireAdminCaller, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const title = sanitizeText(body.title, 100);
+    if (!title) return res.status(400).json({ error: 'Vui lòng nhập tên sự kiện.' });
+    const subtitle = sanitizeText(body.subtitle, 180) || 'Sự kiện mới từ Ban Quản trị Sublime';
+    const rewardGems = clampCurrency(body.rewardGems, 0);
+    const rewardCoins = clampCurrency(body.rewardCoins, 0);
+    const rewardText = sanitizeText(body.rewardText, 100) || `+${rewardGems} KC · +${rewardCoins} Xu`;
+    const metricType =
+      body.metricType === 'html_chars' || body.metricType === 'likes' || body.metricType === 'chats'
+        ? body.metricType
+        : 'chats';
+    const targetCount = Math.max(1, Math.min(100, Math.floor(Number(body.targetCount) || 3)));
+    const endsAt = sanitizeText(body.endsAt, 20) || '2027-01-15';
+    const created: ServerEventRecord = {
+      id: `ev-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      title,
+      subtitle,
+      detail: subtitle,
+      bannerUrl: './assets/images/hero_event_banner_1797736505888.jpg',
+      rewardText,
+      rewardGems: Math.min(5000, rewardGems),
+      rewardCoins: Math.min(50000, rewardCoins),
+      rewardXp: 50,
+      metricType,
+      targetCount,
+      endsAt,
+      actionNav: metricType === 'html_chars' ? 'create' : 'explore',
+    };
+    serverEvents.unshift(created);
+    persistEvents();
+    return res.status(201).json({ event: created, events: serverEvents });
+  });
+
+  app.post('/api/admin/events/reset', apiLimiter, requireAdminCaller, (_req, res) => {
+    serverEvents.length = 0;
+    for (const ev of DEFAULT_EVENTS) serverEvents.push({ ...ev });
+    persistEvents();
+    return res.json({ events: serverEvents });
+  });
+
+  app.delete('/api/admin/events/:id', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const idx = serverEvents.findIndex((e) => e.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Không tìm thấy sự kiện.' });
+    serverEvents.splice(idx, 1);
+    persistEvents();
+    return res.json({ ok: true, events: serverEvents });
+  });
+
+  app.get('/api/admin/gift-codes', apiLimiter, requireAdminCaller, (_req, res) => {
+    return res.json({ giftCodes: serverGiftCodes });
+  });
+
+  app.post('/api/admin/gift-codes', apiLimiter, requireAdminCaller, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const code = sanitizeText(body.code, 40)?.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!code || code.length < 3) return res.status(400).json({ error: 'Mã quà tặng không hợp lệ.' });
+    if (serverGiftCodes.some((g) => g.code.toUpperCase() === code)) {
+      return res.status(409).json({ error: 'Mã quà tặng này đã tồn tại.' });
+    }
+    const rewardType = body.rewardType === 'coins' ? 'coins' : 'gems';
+    const amount = Math.max(1, Math.min(50000, Math.floor(Number(body.amount) || 50)));
+    const created: ServerGiftCodeRecord = {
+      id: `gc-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      code,
+      rewardType,
+      amount,
+      maxUses: Math.max(1, Math.min(100000, Math.floor(Number(body.maxUses) || 500))),
+      usedCount: 0,
+      active: true,
+      usedBy: [],
+    };
+    serverGiftCodes.unshift(created);
+    persistGiftCodes();
+    return res.status(201).json({ giftCode: created, giftCodes: serverGiftCodes });
+  });
+
+  app.patch('/api/admin/gift-codes/:id', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const gc = serverGiftCodes.find((g) => g.id === id);
+    if (!gc) return res.status(404).json({ error: 'Không tìm thấy mã quà tặng.' });
+    const body = (req.body || {}) as { active?: unknown };
+    if (typeof body.active === 'boolean') gc.active = body.active;
+    persistGiftCodes();
+    return res.json({ giftCode: gc, giftCodes: serverGiftCodes });
+  });
+
+  app.delete('/api/admin/gift-codes/:id', apiLimiter, requireAdminCaller, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const idx = serverGiftCodes.findIndex((g) => g.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Không tìm thấy mã quà tặng.' });
+    serverGiftCodes.splice(idx, 1);
+    persistGiftCodes();
+    return res.json({ ok: true, giftCodes: serverGiftCodes });
+  });
+
+  app.post('/api/wallet/checkin', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const today = getVnDateKey();
+      const ck = account.checkin || { streak: 0, lastDate: '' };
+      if (ck.lastDate === today) {
+        return res.status(409).json({ error: 'Hôm nay bạn đã điểm danh rồi! Quay lại vào ngày mai nhé.' });
+      }
+      const nextDay = ((Number(ck.streak) || 0) % 7) + 1;
+      const rw = SERVER_CHECKIN_REWARDS[nextDay - 1] || SERVER_CHECKIN_REWARDS[0];
+      account.checkin = { streak: nextDay, lastDate: today };
+      if (rw.coins) account.coins = (Number(account.coins) || 0) + rw.coins;
+      if (rw.gems) account.gems = (Number(account.gems) || 0) + rw.gems;
+      const xpRes = applyAccountXp(account, rw.xp);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({
+        user: toPublicServerUser(account),
+        day: nextDay,
+        reward: rw,
+        xpResult: xpRes,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể điểm danh lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/redeem-code', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const codeStr = String((req.body || {}).code || '').trim().toUpperCase();
+      if (!codeStr) return res.status(400).json({ error: 'Vui lòng nhập mã quà tặng.' });
+      const found = serverGiftCodes.find((g) => g.code.toUpperCase() === codeStr && g.active);
+      if (!found) return res.status(404).json({ error: 'Mã quà tặng không hợp lệ hoặc đã hết hạn.' });
+      if ((found.usedCount || 0) >= (found.maxUses || 1)) {
+        return res.status(409).json({ error: 'Mã quà tặng đã hết lượt sử dụng.' });
+      }
+      const usedSet = new Set(found.usedBy || []);
+      if (usedSet.has(account.uid) || usedSet.has(caller.email)) {
+        return res.status(409).json({ error: 'Bạn đã sử dụng mã này rồi.' });
+      }
+      found.usedBy.push(account.uid);
+      found.usedCount = (found.usedCount || 0) + 1;
+      persistGiftCodes();
+
+      if (found.rewardType === 'gems') account.gems = (Number(account.gems) || 0) + found.amount;
+      else account.coins = (Number(account.coins) || 0) + found.amount;
+      applyAccountXp(account, 25);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({
+        user: toPublicServerUser(account),
+        rewardType: found.rewardType,
+        amount: found.amount,
+        code: found.code,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể đổi mã quà tặng lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/claim-mission', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const missionId = String((req.body || {}).missionId || '').trim();
+      const def = SERVER_MISSIONS[missionId];
+      if (!def) return res.status(404).json({ error: 'Không tìm thấy nhiệm vụ hợp lệ.' });
+
+      const marker =
+        def.cycle === 'daily' ? `day:${getVnDateKey()}` : def.cycle === 'weekly' ? `week:${getVnWeekKey()}` : 'once';
+      const claimedMap = account.claimedMissions || {};
+      if (claimedMap[missionId] === marker) {
+        return res.status(409).json({ error: 'Bạn đã nhận thưởng nhiệm vụ này trong chu kỳ hiện tại.' });
+      }
+      claimedMap[missionId] = marker;
+      account.claimedMissions = claimedMap;
+      if (def.rewardType === 'gems') account.gems = (Number(account.gems) || 0) + def.rewardAmount;
+      else account.coins = (Number(account.coins) || 0) + def.rewardAmount;
+      const xpRes = applyAccountXp(account, def.xp);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({
+        user: toPublicServerUser(account),
+        mission: def,
+        xpResult: xpRes,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể nhận thưởng nhiệm vụ lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/claim-event', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const eventId = String((req.body || {}).eventId || '').trim();
+      const ev = serverEvents.find((item) => item.id === eventId);
+      if (!ev) return res.status(404).json({ error: 'Không tìm thấy sự kiện hợp lệ.' });
+      const claimed = Array.isArray(account.claimedEvents) ? account.claimedEvents : [];
+      if (claimed.includes(eventId)) {
+        return res.status(409).json({ error: 'Bạn đã nhận thưởng sự kiện này rồi.' });
+      }
+      claimed.push(eventId);
+      account.claimedEvents = claimed;
+      if (ev.rewardGems) account.gems = (Number(account.gems) || 0) + ev.rewardGems;
+      if (ev.rewardCoins) account.coins = (Number(account.coins) || 0) + ev.rewardCoins;
+      if (ev.badge) {
+        const nextBadges = Array.isArray(account.badges) ? account.badges.slice() : ['Thành viên mới'];
+        if (!nextBadges.includes(ev.badge)) nextBadges.push(ev.badge);
+        account.badges = nextBadges;
+      }
+      const xpRes = applyAccountXp(account, ev.rewardXp || 50);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({
+        user: toPublicServerUser(account),
+        event: ev,
+        xpResult: xpRes,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể nhận thưởng sự kiện lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/shop-buy', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const itemId = String((req.body || {}).itemId || '').trim();
+      const shopItem = SERVER_SHOP_ITEMS[itemId];
+      if (!shopItem) return res.status(404).json({ error: 'Vật phẩm cửa hàng không hợp lệ.' });
+
+      const curBal = shopItem.priceCurrency === 'gems' ? Number(account.gems || 0) : Number(account.coins || 0);
+      const unitLabel = shopItem.priceCurrency === 'gems' ? 'Kim cương' : 'Xu';
+      if (curBal < shopItem.price) {
+        return res.status(402).json({ error: `Không đủ ${unitLabel} (cần ${shopItem.price} ${unitLabel}).` });
+      }
+      if (shopItem.priceCurrency === 'gems') account.gems = curBal - shopItem.price;
+      else account.coins = curBal - shopItem.price;
+
+      if (shopItem.category === 'exchange' && shopItem.grantCurrency && shopItem.grantAmount) {
+        if (shopItem.grantCurrency === 'gems') account.gems = (Number(account.gems) || 0) + shopItem.grantAmount;
+        else account.coins = (Number(account.coins) || 0) + shopItem.grantAmount;
+      } else {
+        if (shopItem.badge) {
+          const nextBadges = Array.isArray(account.badges) ? account.badges.slice() : ['Thành viên mới'];
+          if (!nextBadges.includes(shopItem.badge)) nextBadges.push(shopItem.badge);
+          account.badges = nextBadges;
+        }
+        const inv = Array.isArray(account.inventory) ? account.inventory : [];
+        const existingInv = inv.find((x) => x.itemId === shopItem.id);
+        if (existingInv) {
+          existingInv.qty = (existingInv.qty || 1) + 1;
+        } else {
+          inv.unshift({
+            id: `inv-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            itemId: shopItem.id,
+            name: shopItem.name,
+            desc: shopItem.desc,
+            qty: 1,
+            acquiredAt: new Date().toISOString().slice(0, 10),
+          });
+        }
+        account.inventory = inv;
+      }
+      applyAccountXp(account, 15);
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({ user: toPublicServerUser(account), item: shopItem });
+    } catch {
+      return res.status(500).json({ error: 'Không thể giao dịch cửa hàng lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/inventory-use', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const invId = String((req.body || {}).invId || '').trim();
+      const inv = Array.isArray(account.inventory) ? account.inventory : [];
+      const invObj = inv.find((x) => x.id === invId);
+      if (!invObj || (invObj.qty || 0) <= 0) {
+        return res.status(404).json({ error: 'Không tìm thấy vật phẩm trong túi đồ.' });
+      }
+
+      const consumeOne = () => {
+        invObj.qty = (invObj.qty || 1) - 1;
+        if (invObj.qty <= 0) {
+          account.inventory = inv.filter((x) => x.id !== invObj.id);
+        }
+      };
+
+      if (invObj.itemId === 'it-xp-boost') {
+        consumeOne();
+        account.xpBoostCharges = (Number(account.xpBoostCharges) || 0) + 10;
+        account.updatedAt = new Date().toISOString();
+        serverAccounts.set(caller.email, account);
+        persistServerAccounts();
+        return res.json({
+          user: toPublicServerUser(account),
+          effect: 'xp_boost',
+          message: 'Đã kích hoạt Vé tăng tốc ×2 XP cho 10 lượt nhận XP tiếp theo!',
+        });
+      }
+      if (invObj.itemId === 'it-gift-box') {
+        consumeOne();
+        const winGems = crypto.randomInt(0, 100) < 45 ? crypto.randomInt(15, 40) : 0;
+        const winCoins = winGems ? 80 : crypto.randomInt(120, 260);
+        if (winGems) account.gems = (Number(account.gems) || 0) + winGems;
+        account.coins = (Number(account.coins) || 0) + winCoins;
+        applyAccountXp(account, 20);
+        account.updatedAt = new Date().toISOString();
+        serverAccounts.set(caller.email, account);
+        persistServerAccounts();
+        return res.json({
+          user: toPublicServerUser(account),
+          effect: 'gift_box',
+          winGems,
+          winCoins,
+          message: `Mở Hộp quà Bí ẩn nhận ${winGems ? `+${winGems} KC và ` : ''}+${winCoins} Xu!`,
+        });
+      }
+      if (invObj.itemId === 'it-coffee' || invObj.itemId === 'it-rose') {
+        const affDelta = invObj.itemId === 'it-rose' ? 35 : 20;
+        consumeOne();
+        account.updatedAt = new Date().toISOString();
+        serverAccounts.set(caller.email, account);
+        persistServerAccounts();
+        return res.json({
+          user: toPublicServerUser(account),
+          effect: 'affection_gift',
+          affectionDelta: affDelta,
+          itemName: invObj.name,
+        });
+      }
+      const nextBadges = Array.isArray(account.badges) ? account.badges.slice() : ['Thành viên mới'];
+      const badgeLabel = invObj.name.replace('Khung hồ sơ ', 'Khung ');
+      if (!nextBadges.includes(badgeLabel)) nextBadges.push(badgeLabel);
+      account.badges = nextBadges;
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({
+        user: toPublicServerUser(account),
+        effect: 'badge',
+        message: `Đã gắn "${badgeLabel}" lên hồ sơ cá nhân!`,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể sử dụng vật phẩm lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/send-gift', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const giftId = String((req.body || {}).giftId || '').trim();
+      const gift = SERVER_GIFTS[giftId];
+      if (!gift) return res.status(400).json({ error: 'Món quà không hợp lệ.' });
+      const curBal = gift.currency === 'gems' ? Number(account.gems || 0) : Number(account.coins || 0);
+      if (curBal < gift.cost) {
+        return res.status(402).json({ error: `Không đủ ${gift.currency === 'gems' ? 'Kim cương' : 'Xu'}.` });
+      }
+      if (gift.currency === 'gems') account.gems = curBal - gift.cost;
+      else account.coins = curBal - gift.cost;
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({ user: toPublicServerUser(account), gift });
+    } catch {
+      return res.status(500).json({ error: 'Không thể gửi quà lúc này.' });
+    }
+  });
+
+  app.post('/api/wallet/unlock-character', apiLimiter, async (req, res) => {
+    try {
+      const authed = await requireVerifiedAccountCaller(req, res);
+      if (!authed) return;
+      const { caller, account } = authed;
+      const body = (req.body || {}) as { charId?: unknown; tokenPrice?: unknown };
+      const charId = sanitizeText(body.charId, 128);
+      const tokenPrice = Math.floor(Number(body.tokenPrice));
+      if (!charId || !Number.isFinite(tokenPrice) || tokenPrice < 1 || tokenPrice > 50000) {
+        return res.status(400).json({ error: 'Thông tin mở khóa nhân vật không hợp lệ.' });
+      }
+      const unlocked = Array.isArray(account.unlockedChars) ? account.unlockedChars : [];
+      if (unlocked.includes(charId)) {
+        return res.json({ user: toPublicServerUser(account), unlocked: true });
+      }
+      const curGems = Number(account.gems || 0);
+      if (curGems < tokenPrice) {
+        return res.status(402).json({ error: `Bạn cần ${tokenPrice} Kim cương để mở khóa nhân vật này.` });
+      }
+      account.gems = curGems - tokenPrice;
+      unlocked.push(charId);
+      account.unlockedChars = unlocked;
+      account.updatedAt = new Date().toISOString();
+      serverAccounts.set(caller.email, account);
+      persistServerAccounts();
+      return res.json({ user: toPublicServerUser(account), unlocked: true, charId });
+    } catch {
+      return res.status(500).json({ error: 'Không thể mở khóa nhân vật lúc này.' });
     }
   });
 
@@ -3555,6 +4801,54 @@ async function createServer() {
         return res.status(400).json({ error: 'Thiếu thông tin nhân vật hoặc tin nhắn.' });
       }
 
+      // Server-side authoritative module fee verification
+      let billingCallerEmail = '';
+      let billingAccount: RegisteredAccount | null = null;
+      let chargeCurrency: 'gems' | 'coins' | null = null;
+      let chargeAmount = 0;
+
+      if (activeModule && (activeModule.gemsCost > 0 || activeModule.goldCost > 0)) {
+        const caller = await resolveAuthenticatedCaller(req);
+        if (!caller || !caller.emailVerified) {
+          return res.status(401).json({ error: 'Mô-đun trả phí yêu cầu đăng nhập tài khoản để sử dụng.' });
+        }
+        let account = serverAccounts.get(caller.email) || null;
+        if (!account && caller.source === 'firebase' && caller.idToken) {
+          account = await syncAccountFromFirestore(caller.uid, caller.email, caller.idToken);
+        }
+        if (!account) {
+          return res.status(404).json({ error: 'Không tìm thấy hồ sơ tài khoản.' });
+        }
+        if (account.isBanned) {
+          return res.status(403).json({ error: 'Tài khoản hiện đang bị khóa.' });
+        }
+        const isVipAccount =
+          account.tier === 'vip' ||
+          account.tier === 'vip_creator' ||
+          ['moderator', 'admin', 'super_admin', 'owner'].includes(account.staffRole);
+        if (!(activeModule.freeForVip && isVipAccount)) {
+          if (activeModule.gemsCost > 0) {
+            if ((Number(account.gems) || 0) < activeModule.gemsCost) {
+              return res.status(402).json({
+                error: `Không đủ ${activeModule.gemsCost} Kim cương cho mô-đun ${activeModule.name}.`,
+              });
+            }
+            chargeCurrency = 'gems';
+            chargeAmount = activeModule.gemsCost;
+          } else if (activeModule.goldCost > 0) {
+            if ((Number(account.coins) || 0) < activeModule.goldCost) {
+              return res.status(402).json({
+                error: `Không đủ ${activeModule.goldCost} Xu cho mô-đun ${activeModule.name}.`,
+              });
+            }
+            chargeCurrency = 'coins';
+            chargeAmount = activeModule.goldCost;
+          }
+          billingCallerEmail = caller.email;
+          billingAccount = account;
+        }
+      }
+
       if (!process.env.GEMINI_API_KEY) {
         return res.status(503).json({
           error: 'Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets.',
@@ -3724,6 +5018,19 @@ async function createServer() {
         return res.status(400).json({ error: 'Tin nhắn không có nội dung, ảnh hoặc video hợp lệ.' });
       }
 
+      const commitChatModuleCharge = () => {
+        if (!billingAccount || !chargeCurrency || chargeAmount <= 0) return null;
+        if (chargeCurrency === 'gems') {
+          billingAccount.gems = Math.max(0, Number(billingAccount.gems || 0) - chargeAmount);
+        } else {
+          billingAccount.coins = Math.max(0, Number(billingAccount.coins || 0) - chargeAmount);
+        }
+        billingAccount.updatedAt = new Date().toISOString();
+        serverAccounts.set(billingCallerEmail, billingAccount);
+        persistServerAccounts();
+        return toPublicServerUser(billingAccount);
+      };
+
       if (stream) {
         let clientClosed = false;
         req.on('close', () => {
@@ -3751,8 +5058,9 @@ async function createServer() {
           }
         }
         if (activeModule) activeModule.usageCount += 1;
+        const updatedUser = commitChatModuleCharge();
         if (!clientClosed) {
-          res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+          res.write(`data: ${JSON.stringify({ done: true, ...(updatedUser ? { user: updatedUser } : {}) })}\n\n`);
           res.end();
         }
         return;
@@ -3773,6 +5081,7 @@ async function createServer() {
         activeModule.usageCount += 1;
         activeModule.updatedAt = new Date().toISOString();
       }
+      const updatedUser = commitChatModuleCharge();
       return res.json({
         reply,
         moduleId: activeModule?.id || 'mod-sublime-std',
@@ -3780,6 +5089,7 @@ async function createServer() {
         moduleName: activeModule?.name || 'Sublime Standard',
         gemsCost: activeModule?.gemsCost ?? 0,
         goldCost: activeModule?.goldCost ?? 0,
+        ...(updatedUser ? { user: updatedUser } : {}),
       });
     } catch (error) {
       const classified = classifyAiHttpError(error, 'Không thể xử lý yêu cầu trò chuyện lúc này.');

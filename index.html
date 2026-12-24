@@ -154,9 +154,6 @@
       <!-- Không gian làm việc chính -->
       <div class="workspace">
         <header class="topbar">
-          <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only-btn" title="Mở menu trang" aria-label="Mở menu trang">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-          </button>
           <button type="button" class="brand brand--mobile" data-nav="home">
             <span class="brand-mark">S</span>
             <span class="brand-text">Sublime</span>
@@ -196,31 +193,6 @@
         <main id="main-content" class="main-content" tabindex="-1">
           <!-- 1. VIEW: TRANG CHỦ -->
           <section id="view-home" class="view-section">
-            <div class="hero-spotlight">
-              <div class="hero-spotlight-copy">
-                <h1 class="hero-title">Gặp gỡ &amp; trò chuyện với nhân vật AI</h1>
-                <p class="hero-desc">
-                  Khám phá nhân vật sống động, sáng tạo thẻ HTML riêng và lưu dấu từng cuộc trò chuyện.
-                </p>
-                <div class="row">
-                  <button type="button" class="btn btn-primary" data-nav="create">Tạo nhân vật</button>
-                  <button type="button" class="btn hero-secondary-btn" data-nav="explore">Khám phá</button>
-                </div>
-                <div class="hero-inline-meta tabular">
-                  <span id="home-metric-chars">0</span> nhân vật
-                  <span aria-hidden="true">·</span>
-                  <span id="home-metric-creators">0</span> tác giả
-                  <span aria-hidden="true">·</span>
-                  Cấp 1–100
-                  <span aria-hidden="true">·</span>
-                  <span id="home-metric-modules">1 mô-đun</span>
-                </div>
-              </div>
-              <div class="hero-spotlight-media">
-                <img id="hero-banner-img" data-asset="heroEvent" data-fallback="S" alt="Không gian sáng tạo Sublime" referrerpolicy="no-referrer" />
-              </div>
-            </div>
-
             <div id="home-recent-section" class="home-strip-section hidden">
               <div class="section-head">
                 <div>
@@ -233,16 +205,6 @@
             </div>
 
             <div id="home-events-section" class="home-strip-section">
-              <div class="section-head">
-                <div>
-                  <h2 class="section-title-lg">Sự kiện cộng đồng</h2>
-                  <p id="home-events-sub" class="page-sub">Hoạt động đang diễn ra &amp; quà giới hạn</p>
-                </div>
-                <div class="row">
-                  <button type="button" id="home-restore-events-btn" class="btn btn-ghost btn-sm hidden">Hiện lại tất cả</button>
-                  <button type="button" id="home-manage-events-btn" class="btn btn-ghost btn-sm hidden">Quản lý sự kiện</button>
-                </div>
-              </div>
               <div id="home-events-grid" class="home-events-scroll"></div>
             </div>
 
@@ -582,8 +544,11 @@
                 <img id="detail-cover-img" class="hidden" alt="Ảnh bìa nhân vật" referrerpolicy="no-referrer" />
               </div>
 
-              <div class="detail-hero-head">
+              <div class="detail-hero-avatar-row">
                 <div id="detail-avatar-box" class="avatar-xl">S</div>
+              </div>
+
+              <div class="detail-hero-head">
                 <div class="detail-headline-wrap">
                   <h1 id="detail-name" class="page-title">Tên nhân vật</h1>
                   <div id="detail-meta" class="meta-line">Thể loại · Tác giả · Lượt chat</div>
@@ -806,6 +771,8 @@
               <div class="profile-hero-body">
                 <div class="avatar-overlap profile-avatar-row">
                   <div id="profile-avatar-box" class="avatar-lg">S</div>
+                </div>
+                <div class="profile-headline-row">
                   <div class="detail-headline-wrap">
                     <h1 id="profile-name" class="page-title">Người dùng Sublime</h1>
                     <div id="profile-meta" class="meta-line">user@sublime.example · Thành viên</div>
