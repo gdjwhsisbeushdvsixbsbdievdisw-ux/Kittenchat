@@ -3,10 +3,12 @@ services:
     name: sublime-ai
     runtime: node
     plan: free
-    buildCommand: npm install --no-audit --no-fund && npm run build
+    buildCommand: npm install --include=dev --legacy-peer-deps --no-audit --no-fund && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: GEMINI_API_KEY
