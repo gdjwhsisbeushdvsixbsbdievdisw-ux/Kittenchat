@@ -648,6 +648,13 @@ interface RegisteredAccount {
   isBanned?: boolean;
   avatarUrl?: string;
   bio?: string;
+  badges?: string[];
+  vipExpiresAt?: string;
+  inviteCode?: string;
+  invitedByCode?: string;
+  invitedByUid?: string;
+  invitedCount?: number;
+  inviteRewardsEarned?: { gems: number; coins: number };
   authSource?: AuthSource;
   joinedAt: string;
   updatedAt?: string;
@@ -655,6 +662,129 @@ interface RegisteredAccount {
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const USERS_DATA_FILE = path.join(DATA_DIR, 'users.json');
+const VIP_ORDERS_DATA_FILE = path.join(DATA_DIR, 'vip-orders.json');
+
+interface VipPlanConfig {
+  id: 'vip-7d' | 'vip-30d' | 'creator-pro';
+  name: string;
+  desc: string;
+  priceVnd: number;
+  bonusGems: number;
+  durationDays: number;
+  grantTier: 'vip' | 'vip_creator';
+  badge: string;
+}
+
+const VIP_PLANS: VipPlanConfig[] = [
+  {
+    id: 'vip-7d',
+    name: 'Gói VIP 7 Ngày',
+    desc: 'Mở khóa nhân vật VIP trong 7 ngày, tặng kèm 120 Kim cương và ưu tiên mô-đun chat tiêu chuẩn.',
+    priceVnd: 29000,
+    bonusGems: 120,
+    durationDays: 7,
+    grantTier: 'vip',
+    badge: 'VIP Tiên phong',
+  },
+  {
+    id: 'vip-30d',
+    name: 'Gói VIP 30 Ngày',
+    desc: 'Trải nghiệm VIP đầy đủ 30 ngày, tặng kèm 360 Kim cương cùng huy hiệu nổi bật trên hồ sơ.',
+    priceVnd: 79000,
+    bonusGems: 360,
+    durationDays: 30,
+    grantTier: 'vip',
+    badge: 'VIP Thành viên',
+  },
+  {
+    id: 'creator-pro',
+    name: 'Gói Creator Pro',
+    desc: 'Nâng hạng VIP · Creator trong 30 ngày, tặng kèm 500 Kim cương và gắn huy hiệu Creator Pro.',
+    priceVnd: 149000,
+    bonusGems: 500,
+    durationDays: 30,
+    grantTier: 'vip_creator',
+    badge: 'Creator Pro',
+  },
+];
+
+interface VipOrderRecord {
+  id: string;
+  planId: VipPlanConfig['id'];
+  planName: string;
+  amountVnd: number;
+  bonusGems: number;
+  durationDays: number;
+  grantTier: VipPlanConfig['grantTier'];
+  badge: string;
+  buyerUid: string;
+  buyerEmail: string;
+  buyerName: string;
+  transferMemo: string;
+  buyerNote?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+const vipOrders: VipOrderRecord[] = [];
+
+function getVietQrConfig() {
+  const rawBin = String(process.env.VIETQR_BANK_BIN || '').trim();
+  const rawAccNo = String(process.env.VIETQR_ACCOUNT_NO || '').trim();
+  const rawAccName = String(process.env.VIETQR_ACCOUNT_NAME || '').trim();
+  const validBin = /^(?:\d{6}|[A-Za-z]{2,10})$/.test(rawBin);
+  const validAccNo = /^\d{6,20}$/.test(rawAccNo);
+  const validAccName = !rawAccName || /^[A-Za-zÀ-ỹ\s]{2,80}$/.test(rawAccName);
+  const configured = validBin && validAccNo && validAccName;
+  return {
+    configured,
+    bankBin: configured ? rawBin.toUpperCase() : '',
+    accountNo: configured ? rawAccNo : '',
+    accountName: configured ? rawAccName : '',
+  };
+}
+
+function buildVietQrImageUrl(amountVnd: number, transferMemo: string): string {
+  const cfg = getVietQrConfig();
+  if (!cfg.configured) return '';
+  const qs = new URLSearchParams({
+    amount: String(Math.max(0, Math.floor(amountVnd))),
+    addInfo: transferMemo,
+  });
+  if (cfg.accountName) qs.set('accountName', cfg.accountName);
+  return `https://img.vietqr.io/image/${encodeURIComponent(cfg.bankBin)}-${encodeURIComponent(cfg.accountNo)}-compact2.png?${qs.toString()}`;
+}
+
+function loadPersistedVipOrders() {
+  try {
+    if (!fs.existsSync(VIP_ORDERS_DATA_FILE)) return;
+    const raw = fs.readFileSync(VIP_ORDERS_DATA_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    vipOrders.length = 0;
+    for (const item of parsed) {
+      if (item && typeof item === 'object' && typeof item.id === 'string' && typeof item.buyerEmail === 'string') {
+        vipOrders.push(item as VipOrderRecord);
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load persisted VIP orders:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistVipOrders() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpFile = `${VIP_ORDERS_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(vipOrders, null, 2), 'utf8');
+    fs.renameSync(tmpFile, VIP_ORDERS_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist VIP orders:', err instanceof Error ? err.message : err);
+  }
+}
 
 const systemBots: SystemBotRecord[] = [
   {
@@ -823,9 +953,53 @@ function findServerAccountByUid(uid: string): RegisteredAccount | null {
   return null;
 }
 
+const INVITE_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_REFERRER_REWARD = { gems: 30, coins: 150, xp: 40 };
+const INVITE_REFEREE_REWARD = { gems: 20, coins: 100, xp: 30 };
+const MAX_INVITE_REWARDS_PER_USER = 50;
+
+function generateInviteCodeCandidate(): string {
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += INVITE_CODE_CHARS[crypto.randomInt(0, INVITE_CODE_CHARS.length)];
+  }
+  return `SUB-${suffix}`;
+}
+
+function findServerAccountByInviteCode(code: string): RegisteredAccount | null {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return null;
+  for (const acc of serverAccounts.values()) {
+    if (typeof acc.inviteCode === 'string' && acc.inviteCode.trim().toUpperCase() === normalized) {
+      return acc;
+    }
+  }
+  return null;
+}
+
+function ensureAccountInviteCode(acc: RegisteredAccount): { code: string; changed: boolean } {
+  if (typeof acc.inviteCode === 'string' && /^[A-Z0-9-]{4,24}$/.test(acc.inviteCode.trim().toUpperCase())) {
+    const clean = acc.inviteCode.trim().toUpperCase();
+    const changed = acc.inviteCode !== clean;
+    acc.inviteCode = clean;
+    return { code: clean, changed };
+  }
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const candidate = generateInviteCodeCandidate();
+    if (!findServerAccountByInviteCode(candidate)) {
+      acc.inviteCode = candidate;
+      return { code: candidate, changed: true };
+    }
+  }
+  const fallback = `SUB-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  acc.inviteCode = fallback;
+  return { code: fallback, changed: true };
+}
+
 function toPublicServerUser(acc: RegisteredAccount) {
   const reconciled = reconcileLevelAndXp(acc.level, acc.xp);
   const claimedLevelRewards = normalizeClaimedLevels(acc.claimedLevelRewards, reconciled.level);
+  const ensuredInvite = ensureAccountInviteCode(acc);
   return {
     uid: acc.uid,
     displayName: acc.displayName,
@@ -841,6 +1015,15 @@ function toPublicServerUser(acc: RegisteredAccount) {
     isBanned: Boolean(acc.isBanned),
     avatarUrl: acc.avatarUrl || '',
     bio: acc.bio || '',
+    ...(Array.isArray(acc.badges) && acc.badges.length > 0 ? { badges: acc.badges } : {}),
+    ...(acc.vipExpiresAt ? { vipExpiresAt: acc.vipExpiresAt } : {}),
+    inviteCode: ensuredInvite.code,
+    ...(acc.invitedByCode ? { invitedByCode: acc.invitedByCode } : {}),
+    invitedCount: Number(acc.invitedCount) || 0,
+    inviteRewardsEarned: {
+      gems: Number(acc.inviteRewardsEarned?.gems) || 0,
+      coins: Number(acc.inviteRewardsEarned?.coins) || 0,
+    },
     authSource: acc.authSource || 'otp_email',
     joinedAt: acc.joinedAt,
     updatedAt: acc.updatedAt || acc.joinedAt,
@@ -848,6 +1031,7 @@ function toPublicServerUser(acc: RegisteredAccount) {
 }
 
 loadPersistedAccounts();
+loadPersistedVipOrders();
 
 // 24/24 Bot Worker Loop: heartbeat & expired OTP/token/quota cleanup (uninterrupted)
 const botWorkerTimer = setInterval(() => {
@@ -2401,6 +2585,199 @@ async function createServer() {
     return res.json({ ok: true });
   });
 
+  // --- VIP VND (₫) REAL-MONEY ORDER ROUTES ---
+  app.get('/api/vip/plans', (_req, res) => {
+    const qrCfg = getVietQrConfig();
+    return res.json({
+      currency: 'VND',
+      plans: VIP_PLANS,
+      payment: {
+        configured: qrCfg.configured,
+        bankBin: qrCfg.configured ? qrCfg.bankBin : '',
+        accountNo: qrCfg.configured ? qrCfg.accountNo : '',
+        accountName: qrCfg.configured ? qrCfg.accountName : '',
+      },
+    });
+  });
+
+  app.post('/api/vip/orders', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản đã xác thực để tạo đơn VIP.' });
+      }
+      const body = (req.body || {}) as { planId?: unknown; buyerNote?: unknown };
+      const planId = typeof body.planId === 'string' ? body.planId.trim() : '';
+      const plan = VIP_PLANS.find((p) => p.id === planId);
+      if (!plan) {
+        return res.status(400).json({ error: 'Gói VIP không hợp lệ.' });
+      }
+      const pendingCount = vipOrders.filter(
+        (o) => o.buyerEmail === caller.email && o.status === 'pending'
+      ).length;
+      if (pendingCount >= 5) {
+        return res.status(429).json({
+          error: 'Bạn đang có quá nhiều đơn VIP chờ duyệt (tối đa 5 đơn). Vui lòng chờ Admin xác nhận.',
+        });
+      }
+
+      const acc = serverAccounts.get(caller.email);
+      const buyerNote = sanitizeText(body.buyerNote, 200) || '';
+      const shortCode = crypto.randomBytes(3).toString('hex').toUpperCase();
+      const orderId = `vip-${Date.now()}-${shortCode.toLowerCase()}`;
+      const transferMemo = `SUBLIME ${shortCode}`;
+      const nowIso = new Date().toISOString();
+
+      const order: VipOrderRecord = {
+        id: orderId,
+        planId: plan.id,
+        planName: plan.name,
+        amountVnd: plan.priceVnd,
+        bonusGems: plan.bonusGems,
+        durationDays: plan.durationDays,
+        grantTier: plan.grantTier,
+        badge: plan.badge,
+        buyerUid: caller.uid,
+        buyerEmail: caller.email,
+        buyerName: acc?.displayName || caller.email.split('@')[0] || 'Thành viên',
+        transferMemo,
+        buyerNote,
+        status: 'pending',
+        createdAt: nowIso,
+      };
+      vipOrders.unshift(order);
+      if (vipOrders.length > 500) vipOrders.length = 500;
+      persistVipOrders();
+
+      const qrCfg = getVietQrConfig();
+      return res.status(201).json({
+        order,
+        payment: {
+          configured: qrCfg.configured,
+          bankBin: qrCfg.configured ? qrCfg.bankBin : '',
+          accountNo: qrCfg.configured ? qrCfg.accountNo : '',
+          accountName: qrCfg.configured ? qrCfg.accountName : '',
+          qrUrl: qrCfg.configured ? buildVietQrImageUrl(order.amountVnd, order.transferMemo) : '',
+        },
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể tạo đơn VIP lúc này.' });
+    }
+  });
+
+  app.get('/api/vip/orders/my', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để xem đơn VIP của bạn.' });
+      }
+      const qrCfg = getVietQrConfig();
+      const mine = vipOrders
+        .filter((o) => o.buyerEmail === caller.email || o.buyerUid === caller.uid)
+        .slice(0, 20)
+        .map((o) => ({
+          ...o,
+          qrUrl: o.status === 'pending' && qrCfg.configured ? buildVietQrImageUrl(o.amountVnd, o.transferMemo) : '',
+        }));
+      return res.json({
+        orders: mine,
+        payment: {
+          configured: qrCfg.configured,
+          bankBin: qrCfg.configured ? qrCfg.bankBin : '',
+          accountNo: qrCfg.configured ? qrCfg.accountNo : '',
+          accountName: qrCfg.configured ? qrCfg.accountName : '',
+        },
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể tải danh sách đơn VIP.' });
+    }
+  });
+
+  app.get('/api/admin/vip-orders', apiLimiter, requireAdminCaller, (_req, res) => {
+    const qrCfg = getVietQrConfig();
+    return res.json({
+      orders: vipOrders,
+      paymentConfigured: qrCfg.configured,
+    });
+  });
+
+  app.post('/api/admin/vip-orders/:id/approve', apiLimiter, requireAdminCaller, (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    const orderId = String(req.params.id || '').trim();
+    const order = vipOrders.find((o) => o.id === orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Không tìm thấy đơn VIP.' });
+    }
+    if (order.status !== 'pending') {
+      return res.status(409).json({ error: 'Đơn này đã được xử lý trước đó.' });
+    }
+    const now = new Date();
+    const nowIso = now.toISOString();
+    let target = serverAccounts.get(order.buyerEmail.toLowerCase());
+    if (!target) {
+      target = createDefaultAccount({
+        uid: order.buyerUid,
+        displayName: order.buyerName,
+        email: order.buyerEmail,
+        authSource: 'otp_email',
+        nowIso,
+      });
+    }
+    const nextTier: RegisteredAccount['tier'] =
+      target.tier === 'vip_creator' || order.grantTier === 'vip_creator'
+        ? 'vip_creator'
+        : target.tier === 'creator'
+          ? 'vip_creator'
+          : 'vip';
+    target.tier = nextTier;
+    if (nextTier === 'vip_creator' && (!target.creatorLevel || target.creatorLevel === 'none')) {
+      target.creatorLevel = 'new';
+    }
+    const prevExpiryMs = target.vipExpiresAt ? Date.parse(target.vipExpiresAt) : 0;
+    const baseMs = Number.isFinite(prevExpiryMs) && prevExpiryMs > now.getTime() ? prevExpiryMs : now.getTime();
+    target.vipExpiresAt = new Date(baseMs + order.durationDays * 86_400_000).toISOString();
+    const nextBadges = Array.isArray(target.badges) ? target.badges.slice() : ['Thành viên mới'];
+    if (order.badge && !nextBadges.includes(order.badge)) nextBadges.push(order.badge);
+    target.badges = nextBadges;
+    const bonusGems = Math.max(0, Math.floor(Number(order.bonusGems || 0)));
+    if (bonusGems > 0) {
+      target.gems = Math.max(0, Math.floor(Number(target.gems || 0))) + bonusGems;
+    }
+    target.updatedAt = nowIso;
+
+    serverAccounts.set(target.email.toLowerCase(), target);
+    persistServerAccounts();
+
+    const body = (req.body || {}) as { adminNote?: unknown };
+    order.status = 'approved';
+    order.adminNote = sanitizeText(body.adminNote, 240) || '';
+    order.reviewedAt = nowIso;
+    order.reviewedBy = caller.email;
+    persistVipOrders();
+
+    return res.json({ order, user: toPublicServerUser(target) });
+  });
+
+  app.post('/api/admin/vip-orders/:id/reject', apiLimiter, requireAdminCaller, (req, res) => {
+    const caller = (req as AdminAuthedRequest).adminCaller!;
+    const orderId = String(req.params.id || '').trim();
+    const order = vipOrders.find((o) => o.id === orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Không tìm thấy đơn VIP.' });
+    }
+    if (order.status !== 'pending') {
+      return res.status(409).json({ error: 'Đơn này đã được xử lý trước đó.' });
+    }
+    const body = (req.body || {}) as { adminNote?: unknown };
+    order.status = 'rejected';
+    order.adminNote = sanitizeText(body.adminNote, 240) || 'Chưa nhận được chuyển khoản hợp lệ.';
+    order.reviewedAt = new Date().toISOString();
+    order.reviewedBy = caller.email;
+    persistVipOrders();
+
+    return res.json({ order });
+  });
+
   // --- LEVEL 1-100 XP & REWARD ROUTES ---
   app.post('/api/levels/award-xp', apiLimiter, async (req, res) => {
     try {
@@ -2543,6 +2920,118 @@ async function createServer() {
       });
     } catch {
       return res.status(500).json({ error: 'Không thể nhận thưởng cấp độ lúc này.' });
+    }
+  });
+
+  // --- FRIEND REFERRAL / INVITE CODE ROUTES ---
+  app.get('/api/referrals/me', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để xem mã mời bạn bè.' });
+      }
+      const account = serverAccounts.get(caller.email);
+      if (!account) {
+        return res.status(404).json({ error: 'Không tìm thấy hồ sơ tài khoản.' });
+      }
+      const { code, changed } = ensureAccountInviteCode(account);
+      if (changed) {
+        account.updatedAt = new Date().toISOString();
+        serverAccounts.set(caller.email, account);
+        persistServerAccounts();
+      }
+      return res.json({
+        inviteCode: code,
+        invitedByCode: account.invitedByCode || '',
+        invitedCount: Number(account.invitedCount) || 0,
+        inviteRewardsEarned: {
+          gems: Number(account.inviteRewardsEarned?.gems) || 0,
+          coins: Number(account.inviteRewardsEarned?.coins) || 0,
+        },
+        rewards: {
+          referrer: INVITE_REFERRER_REWARD,
+          referee: INVITE_REFEREE_REWARD,
+        },
+        maxRewardedInvites: MAX_INVITE_REWARDS_PER_USER,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể tải thông tin mã mời lúc này.' });
+    }
+  });
+
+  app.post('/api/referrals/redeem', apiLimiter, async (req, res) => {
+    try {
+      const caller = await resolveAuthenticatedCaller(req);
+      if (!caller || !caller.emailVerified) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để nhập mã mời bạn bè.' });
+      }
+      const account = serverAccounts.get(caller.email);
+      if (!account) {
+        return res.status(404).json({ error: 'Không tìm thấy hồ sơ tài khoản.' });
+      }
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản đang bị tạm khóa.' });
+      }
+      if (account.invitedByCode) {
+        return res.status(409).json({ error: `Bạn đã nhập mã mời ${account.invitedByCode} trước đó rồi.` });
+      }
+
+      const rawCode = String((req.body || {}).code || '').trim().toUpperCase();
+      if (!rawCode || !/^[A-Z0-9-]{4,24}$/.test(rawCode)) {
+        return res.status(400).json({ error: 'Mã mời bạn bè không hợp lệ (ví dụ: SUB-AB12CD).' });
+      }
+
+      ensureAccountInviteCode(account);
+      if (account.inviteCode === rawCode) {
+        return res.status(400).json({ error: 'Bạn không thể tự nhập mã mời của chính mình.' });
+      }
+
+      const inviter = findServerAccountByInviteCode(rawCode);
+      if (!inviter) {
+        return res.status(404).json({ error: 'Không tìm thấy mã mời này. Hãy kiểm tra lại hoặc nhờ bạn gửi đúng mã.' });
+      }
+      if (inviter.uid === account.uid || inviter.email.trim().toLowerCase() === account.email.trim().toLowerCase()) {
+        return res.status(400).json({ error: 'Bạn không thể tự nhập mã mời của chính mình.' });
+      }
+
+      const nowIso = new Date().toISOString();
+      account.invitedByCode = inviter.inviteCode;
+      account.invitedByUid = inviter.uid;
+      account.gems = (Number(account.gems) || 0) + INVITE_REFEREE_REWARD.gems;
+      account.coins = (Number(account.coins) || 0) + INVITE_REFEREE_REWARD.coins;
+      const callerProg = reconcileLevelAndXp(account.level, (Number(account.xp) || 0) + INVITE_REFEREE_REWARD.xp);
+      account.level = callerProg.level;
+      account.xp = callerProg.xp;
+      account.updatedAt = nowIso;
+
+      const prevCount = Number(inviter.invitedCount) || 0;
+      const inviterRewarded = prevCount < MAX_INVITE_REWARDS_PER_USER;
+      inviter.invitedCount = prevCount + 1;
+      if (inviterRewarded) {
+        inviter.gems = (Number(inviter.gems) || 0) + INVITE_REFERRER_REWARD.gems;
+        inviter.coins = (Number(inviter.coins) || 0) + INVITE_REFERRER_REWARD.coins;
+        const inviterProg = reconcileLevelAndXp(inviter.level, (Number(inviter.xp) || 0) + INVITE_REFERRER_REWARD.xp);
+        inviter.level = inviterProg.level;
+        inviter.xp = inviterProg.xp;
+        inviter.inviteRewardsEarned = {
+          gems: (Number(inviter.inviteRewardsEarned?.gems) || 0) + INVITE_REFERRER_REWARD.gems,
+          coins: (Number(inviter.inviteRewardsEarned?.coins) || 0) + INVITE_REFERRER_REWARD.coins,
+        };
+      }
+      inviter.updatedAt = nowIso;
+
+      serverAccounts.set(caller.email, account);
+      serverAccounts.set(inviter.email.trim().toLowerCase(), inviter);
+      persistServerAccounts();
+
+      return res.json({
+        user: toPublicServerUser(account),
+        inviterName: inviter.displayName,
+        reward: INVITE_REFEREE_REWARD,
+        inviterRewarded,
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể áp dụng mã mời lúc này.' });
     }
   });
 

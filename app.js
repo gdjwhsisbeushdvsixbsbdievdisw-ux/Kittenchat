@@ -38,13 +38,14 @@
     activePersonaId: 'sublime_active_persona_v1',
     xpBoostCharges: 'sublime_xp_boost_charges_v1',
     apiBase: 'sublime_api_base_v1',
-    localAuth: 'sublime_local_auth_v1'
+    localAuth: 'sublime_local_auth_v1',
+    pendingRefCode: 'sublime_pending_ref_v1'
   };
 
   var SHOP_CATALOG = [
-    { id: 'vip-7d', category: 'vip', name: 'Gói VIP 7 Ngày', desc: 'Mở khóa nhân vật VIP và sử dụng mô-đun chat tiêu chuẩn ưu tiên.', priceCurrency: 'gems', price: 120, grantTier: 'vip', badge: 'VIP Tiên phong' },
-    { id: 'vip-30d', category: 'vip', name: 'Gói VIP 30 Ngày', desc: 'Trải nghiệm VIP đầy đủ một tháng cùng huy hiệu nổi bật trên hồ sơ.', priceCurrency: 'gems', price: 360, grantTier: 'vip', badge: 'VIP Thành viên' },
-    { id: 'creator-pro', category: 'vip', name: 'Gói Creator Pro', desc: 'Nâng hạng VIP · Creator và gắn huy hiệu Creator Pro.', priceCurrency: 'gems', price: 500, grantTier: 'vip_creator', badge: 'Creator Pro' },
+    { id: 'vip-7d', category: 'vip', name: 'Gói VIP 7 Ngày', desc: 'Mở khóa nhân vật VIP trong 7 ngày, tặng kèm 120 Kim cương và ưu tiên mô-đun chat tiêu chuẩn.', priceCurrency: 'vnd', price: 29000, bonusGems: 120, durationDays: 7, grantTier: 'vip', badge: 'VIP Tiên phong' },
+    { id: 'vip-30d', category: 'vip', name: 'Gói VIP 30 Ngày', desc: 'Trải nghiệm VIP đầy đủ 30 ngày, tặng kèm 360 Kim cương cùng huy hiệu nổi bật trên hồ sơ.', priceCurrency: 'vnd', price: 79000, bonusGems: 360, durationDays: 30, grantTier: 'vip', badge: 'VIP Thành viên' },
+    { id: 'creator-pro', category: 'vip', name: 'Gói Creator Pro', desc: 'Nâng hạng VIP · Creator trong 30 ngày, tặng kèm 500 Kim cương và gắn huy hiệu Creator Pro.', priceCurrency: 'vnd', price: 149000, bonusGems: 500, durationDays: 30, grantTier: 'vip_creator', badge: 'Creator Pro' },
     { id: 'ex-c2g-1', category: 'exchange', name: 'Đổi 500 Xu → 25 Kim cương', desc: 'Quy đổi nhanh Xu kiếm được từ nhiệm vụ sang Kim cương.', priceCurrency: 'coins', price: 500, grantCurrency: 'gems', grantAmount: 25 },
     { id: 'ex-c2g-2', category: 'exchange', name: 'Đổi 1.000 Xu → 55 Kim cương', desc: 'Gói quy đổi ưu đãi thêm 5 Kim cương khi đổi số lượng lớn.', priceCurrency: 'coins', price: 1000, grantCurrency: 'gems', grantAmount: 55 },
     { id: 'ex-g2c-1', category: 'exchange', name: 'Đổi 20 Kim cương → 300 Xu', desc: 'Bổ sung nhanh Xu để mua quà tặng trong phòng chat AI.', priceCurrency: 'gems', price: 20, grantCurrency: 'coins', grantAmount: 300 },
@@ -516,8 +517,32 @@
   ];
 
   var SEED_NOTIFICATIONS = [
-    { id: 'nt-1', title: 'Hệ thống Cấp độ 1–100 đã mở', message: 'Mỗi cấp độ từ 1 đến 100 mang lại Kim cương và Xu riêng biệt. Hãy kiểm tra tại mục Hồ sơ!', read: false, createdAt: 'Vừa xong' },
-    { id: 'nt-2', title: 'Lễ hội Sáng tạo HTML Mùa Đông', message: 'Gửi mẫu thẻ HTML của bạn để nhận tới 2.000 Kim cương.', read: false, createdAt: '2 giờ trước' }
+    {
+      id: 'nt-1',
+      title: 'Hệ thống Cấp độ 1–100 đã mở',
+      message: 'Mỗi cấp độ từ 1 đến 100 mang lại Kim cương và Xu riêng biệt. Hãy kiểm tra tại mục Hồ sơ!',
+      read: false,
+      createdAt: 'Vừa xong',
+      images: [{ url: ASSETS.heroEvent, name: 'Banner sự kiện' }],
+      videos: [],
+      files: [],
+      allowComments: true,
+      comments: [
+        { id: 'nc-1', authorName: 'Trần Hà My', content: 'Quà mốc cấp 100 xịn quá luôn!', createdAt: '10 phút trước' }
+      ]
+    },
+    {
+      id: 'nt-2',
+      title: 'Lễ hội Sáng tạo HTML Mùa Đông',
+      message: 'Gửi mẫu thẻ HTML của bạn để nhận tới 2.000 Kim cương.',
+      read: false,
+      createdAt: '2 giờ trước',
+      images: [],
+      videos: [],
+      files: [],
+      allowComments: true,
+      comments: []
+    }
   ];
 
   var SEED_DMS = [
@@ -672,6 +697,21 @@
 
   function formatNumber(n) {
     return Number(n || 0).toLocaleString('vi-VN');
+  }
+
+  function formatVnd(n) {
+    return formatNumber(n) + ' ₫';
+  }
+
+  function getSafeVietQrUrl(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    try {
+      var parsed = new URL(raw);
+      if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'img.vietqr.io') return '';
+      return parsed.href;
+    } catch (_e) {
+      return '';
+    }
   }
 
   function renderAvatarHtml(url, name, altText) {
@@ -1056,6 +1096,7 @@
     activeDmId: 'dm-1',
     activeGroupId: 'grp-1',
     profileTab: 'chars',
+    notifSubTab: 'notifications',
     profileShopSubTab: 'shop',
     adminTab: 'overview',
     authTab: 'login',
@@ -1114,6 +1155,9 @@
     adminOtpLogs: [],
     adminApiKeys: [],
     adminChatModules: [],
+    adminVipOrders: [],
+    adminVipPaymentConfigured: false,
+    myVipOrders: [],
     serverOnline: false,
     otpCooldownTimer: null
   };
@@ -1331,8 +1375,8 @@
     }, 1000);
   }
 
-  // --- Navigation, Hash URL Routing & Breadcrumbs ---
-  var VALID_VIEWS = ['home', 'explore', 'create', 'character', 'messages', 'chat', 'missions', 'shop', 'levels', 'profile', 'author', 'admin'];
+  // --- Navigation & Hash URL Routing ---
+  var VALID_VIEWS = ['home', 'explore', 'create', 'character', 'messages', 'chat', 'missions', 'shop', 'levels', 'profile', 'author', 'admin', 'notifications'];
   var VIEW_TITLES = {
     home: 'Trang chủ',
     explore: 'Khám phá',
@@ -1345,7 +1389,8 @@
     levels: 'Lộ trình Cấp độ 1–100',
     profile: 'Hồ sơ cá nhân',
     author: 'Hồ sơ tác giả',
-    admin: 'Quản trị hệ thống'
+    admin: 'Quản trị hệ thống',
+    notifications: 'Thông báo & Hoạt động'
   };
 
   function buildRouteHash(view, param) {
@@ -1389,43 +1434,6 @@
     document.title = state.view === 'home'
       ? 'Sublime — Nền tảng Nhân vật AI & Cộng đồng Sáng tạo'
       : label + ' — Sublime';
-  }
-
-  function renderBreadcrumb() {
-    var el = document.getElementById('page-breadcrumb');
-    if (!el) return;
-    if (state.view === 'home') {
-      el.classList.add('hidden');
-      el.innerHTML = '';
-      return;
-    }
-    var trail = [{ label: 'Trang chủ', nav: 'home' }];
-    if (state.view === 'character') {
-      var ch = getChar(state.activeCharId);
-      trail.push({ label: 'Khám phá', nav: 'explore' });
-      trail.push({ label: ch ? ch.name : 'Không tìm thấy', current: true });
-    } else if (state.view === 'chat') {
-      var cChat = getChar(state.activeCharId);
-      trail.push({ label: 'Tin nhắn', nav: 'messages' });
-      trail.push({ label: cChat ? cChat.name : 'Phòng chat', current: true });
-    } else if (state.view === 'author') {
-      var au = state.users.find(function (u) { return u.uid === state.activeAuthorId; });
-      trail.push({ label: 'Khám phá', nav: 'explore' });
-      trail.push({ label: au ? au.displayName : 'Tác giả', current: true });
-    } else if (state.view === 'profile' && state.profileTab === 'shop') {
-      trail.push({ label: 'Hồ sơ', nav: 'profile' });
-      trail.push({ label: getActiveRouteLabel(), current: true });
-    } else {
-      trail.push({ label: getActiveRouteLabel(), current: true });
-    }
-    el.innerHTML = trail.map(function (step, idx) {
-      var sep = idx > 0 ? '<span class="breadcrumb-sep" aria-hidden="true">›</span>' : '';
-      if (step.current) {
-        return sep + '<span class="breadcrumb-current" aria-current="page">' + escapeHtml(step.label) + '</span>';
-      }
-      return sep + '<button type="button" class="breadcrumb-link" data-nav="' + escapeHtml(step.nav) + '">' + escapeHtml(step.label) + '</button>';
-    }).join('');
-    el.classList.remove('hidden');
   }
 
   function navigate(view, param, opts) {
@@ -1478,7 +1486,6 @@
     });
     renderAll();
     updateDocumentTitle();
-    renderBreadcrumb();
     if (opts && opts.scrollToProfileTabs) {
       var profSection = document.getElementById('profile-content-section');
       if (profSection) {
@@ -1510,12 +1517,11 @@
 
     var unreadNotifs = state.notifications.filter(function (n) { return !n.read; }).length;
     var unreadDms = state.dms.reduce(function (s, d) { return s + (d.unread || 0); }, 0);
-    var totalUnread = unreadNotifs + unreadDms;
 
     var sideUnread = document.getElementById('sidebar-unread-count');
     if (sideUnread) {
-      sideUnread.textContent = String(totalUnread);
-      sideUnread.classList.toggle('hidden', totalUnread <= 0);
+      sideUnread.textContent = String(unreadDms);
+      sideUnread.classList.toggle('hidden', unreadDms <= 0);
     }
 
     var adminBtn = document.getElementById('sidebar-admin-btn');
@@ -1759,40 +1765,7 @@
       }).join('');
     }
 
-    // 2. Điểm danh 7 ngày
-    var ckStrip = document.getElementById('home-checkin-strip');
-    var ckBtn = document.getElementById('home-checkin-claim-btn');
-    var ckSub = document.getElementById('home-checkin-sub');
-    var today = getLocalDateKey();
-    var ck = state.checkin || { streak: 0, lastDate: '' };
-    var claimedToday = ck.lastDate === today;
-    var activeStreak = Number(ck.streak) || 0;
-    var nextDayNum = claimedToday ? activeStreak : ((activeStreak % 7) + 1);
-    if (ckBtn) {
-      ckBtn.disabled = claimedToday;
-      ckBtn.textContent = claimedToday ? '✓ Đã điểm danh hôm nay' : 'Điểm danh Ngày ' + nextDayNum;
-    }
-    if (ckSub) {
-      ckSub.textContent = claimedToday
-        ? 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Quay lại vào ngày mai để nhận tiếp'
-        : 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Chạm Ngày ' + nextDayNum + ' để nhận thưởng';
-    }
-    if (ckStrip) {
-      ckStrip.innerHTML = CHECKIN_REWARDS.map(function (rw) {
-        var isDone = rw.day <= activeStreak && (claimedToday || activeStreak < 7);
-        var isToday = !claimedToday && rw.day === nextDayNum;
-        var cls = 'checkin-day' + (isDone ? ' is-claimed' : isToday ? ' is-today pointer' : '');
-        return (
-          '<button type="button" class="' + cls + '"' + (isToday ? ' data-checkin-day="' + rw.day + '"' : ' disabled') + '>' +
-          '<span class="checkin-day-title">Ngày ' + rw.day + '</span>' +
-          '<span class="checkin-day-reward">' + escapeHtml(rw.label) + '</span>' +
-          '<span class="checkin-day-status">' + (isDone ? 'Đã nhận' : isToday ? 'Nhận ngay' : 'Chờ mở') + '</span>' +
-          '</button>'
-        );
-      }).join('');
-    }
-
-    // 3. Sự kiện cộng đồng (Top of Home)
+    // 2. Sự kiện cộng đồng (Top of Home)
     var hiddenSet = new Set(state.hiddenEvents || []);
     var visibleEvents = (state.events || []).filter(function (ev) { return !hiddenSet.has(ev.id); });
     var restoreEvBtn = document.getElementById('home-restore-events-btn');
@@ -2242,6 +2215,7 @@
       msgSection.classList.toggle('is-mobile-thread-open', Boolean(state.mobileThreadOpen && hasActiveThread));
     }
 
+    if (state.msgTab === 'notifications') state.msgTab = 'bots';
     document.querySelectorAll('[data-msg-tab]').forEach(function (b) {
       var active = b.getAttribute('data-msg-tab') === state.msgTab;
       b.classList.toggle('is-active', active);
@@ -2250,7 +2224,6 @@
     document.getElementById('messages-bots-panel').classList.toggle('hidden', state.msgTab !== 'bots');
     document.getElementById('messages-dms-panel').classList.toggle('hidden', state.msgTab !== 'dms');
     document.getElementById('messages-groups-panel').classList.toggle('hidden', state.msgTab !== 'groups');
-    document.getElementById('messages-notifications-panel').classList.toggle('hidden', state.msgTab !== 'notifications');
 
     if (state.msgTab === 'bots') {
       var botIds = Object.keys(state.chats || {}).filter(function (cid) {
@@ -2398,23 +2371,380 @@
         document.getElementById('group-active-meta').textContent = 'Nhóm cộng đồng';
         document.getElementById('group-chat-log').innerHTML = '<div class="inbox-empty"><span>Chưa có nhóm chat nào được chọn.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-group="1">+ Tạo nhóm chat</button></div>';
       }
-    } else if (state.msgTab === 'notifications') {
-      document.getElementById('messages-notifications-panel').innerHTML =
-        '<div class="notif-head"><strong>Thông báo hệ thống</strong><div class="row">' +
-        '<button type="button" class="btn btn-sm" id="mark-all-notifs-btn">Đánh dấu đã đọc</button>' +
-        (state.notifications.length ? '<button type="button" class="btn btn-sm btn-danger" id="clear-all-notifs-btn">Xóa tất cả</button>' : '') +
-        '</div></div>' +
-        (state.notifications.length
-          ? state.notifications.map(function (n) {
+    }
+  }
+
+  function formatFileSize(bytes) {
+    var b = Number(bytes) || 0;
+    if (b <= 0) return '';
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(b / 1024)) + ' KB';
+  }
+
+  function getSafeMediaUrl(raw, kind) {
+    if (!raw || typeof raw !== 'string') return '';
+    var s = raw.trim();
+    if (!s) return '';
+    if (s.indexOf('./assets/') === 0 || s.indexOf('/assets/') === 0 || s.indexOf('assets/') === 0) return s;
+    if (kind === 'image' && /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(s)) return s;
+    if (kind === 'video' && /^data:video\/(?:mp4|webm|ogg|quicktime);base64,/i.test(s)) return s;
+    if (kind === 'file' && /^data:(?:application\/pdf|text\/plain|text\/csv|application\/zip|application\/json|application\/msword|application\/vnd\.openxmlformats-[a-z0-9.+-]+);base64,/i.test(s)) return s;
+    try {
+      var parsed = new URL(s);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch (_e) {}
+    return '';
+  }
+
+  function normalizeNotification(n) {
+    var src = n && typeof n === 'object' ? n : {};
+    return {
+      id: src.id || uid('nt'),
+      title: String(src.title || 'Thông báo'),
+      message: String(src.message || ''),
+      read: Boolean(src.read),
+      createdAt: String(src.createdAt || 'Vừa xong'),
+      authorId: src.authorId || '',
+      images: Array.isArray(src.images) ? src.images : [],
+      videos: Array.isArray(src.videos) ? src.videos : [],
+      files: Array.isArray(src.files) ? src.files : [],
+      allowComments: src.allowComments !== false,
+      comments: Array.isArray(src.comments) ? src.comments : []
+    };
+  }
+
+  function collectCommentsActivity() {
+    var items = [];
+    (state.characters || []).forEach(function (c) {
+      (c.comments || []).forEach(function (cm) {
+        items.push({
+          id: cm.id || uid('cm'),
+          kind: 'character',
+          targetId: c.id,
+          targetName: c.name,
+          authorName: cm.authorName || 'Thành viên',
+          content: cm.content || '',
+          createdAt: cm.createdAt || 'Gần đây'
+        });
+      });
+    });
+    (state.forumPosts || []).forEach(function (p) {
+      items.push({
+        id: p.id,
+        kind: 'forum',
+        targetId: p.id,
+        targetName: p.title || 'Bài viết cộng đồng',
+        authorName: p.authorName || 'Thành viên',
+        content: p.content || '',
+        createdAt: p.createdAt || 'Gần đây'
+      });
+    });
+    (state.notifications || []).forEach(function (rawN) {
+      var n = normalizeNotification(rawN);
+      n.comments.forEach(function (cm) {
+        items.push({
+          id: cm.id || uid('nc'),
+          kind: 'notification',
+          targetId: n.id,
+          targetName: n.title,
+          authorName: cm.authorName || 'Thành viên',
+          content: cm.content || '',
+          createdAt: cm.createdAt || 'Vừa xong'
+        });
+      });
+    });
+    return items;
+  }
+
+  function renderNotificationCardHtml(rawN) {
+    var n = normalizeNotification(rawN);
+    var canManage = isAdminCaller() || (n.authorId && state.currentUser && n.authorId === state.currentUser.uid);
+    var safeImgs = n.images.map(function (im) {
+      var url = getSafeMediaUrl(typeof im === 'string' ? im : (im && im.url), 'image');
+      var name = typeof im === 'string' ? 'Ảnh thông báo' : (im && im.name) || 'Ảnh thông báo';
+      return url ? { url: url, name: name } : null;
+    }).filter(Boolean);
+    var safeVids = n.videos.map(function (v) {
+      var url = getSafeMediaUrl(typeof v === 'string' ? v : (v && v.url), 'video');
+      var name = typeof v === 'string' ? 'Video thông báo' : (v && v.name) || 'Video thông báo';
+      return url ? { url: url, name: name } : null;
+    }).filter(Boolean);
+    var safeFiles = n.files.map(function (f) {
+      var url = getSafeMediaUrl(f && f.url, 'file');
+      return url ? { url: url, name: (f && f.name) || 'Tệp đính kèm', sizeLabel: (f && f.sizeLabel) || '' } : null;
+    }).filter(Boolean);
+
+    var mediaHtml = '';
+    if (safeImgs.length) {
+      mediaHtml += '<div class="notif-media-grid">' + safeImgs.map(function (im) {
+        return '<img src="' + escapeHtml(im.url) + '" alt="' + escapeHtml(im.name) + '" class="notif-media-img" data-open-notif-img="' + escapeHtml(im.url) + '" referrerpolicy="no-referrer" />';
+      }).join('') + '</div>';
+    }
+    if (safeVids.length) {
+      mediaHtml += safeVids.map(function (v) {
+        return '<video src="' + escapeHtml(v.url) + '" class="notif-video" controls playsinline preload="metadata"></video>';
+      }).join('');
+    }
+    if (safeFiles.length) {
+      mediaHtml += '<div class="stack-sm">' + safeFiles.map(function (f) {
+        return (
+          '<div class="notif-file-card">' +
+          '<div class="min-w-0"><strong class="truncate block">' + escapeHtml(f.name) + '</strong>' +
+          (f.sizeLabel ? '<span class="meta-line">' + escapeHtml(f.sizeLabel) + '</span>' : '') + '</div>' +
+          '<a class="btn btn-sm shrink-0" href="' + escapeHtml(f.url) + '" download="' + escapeHtml(f.name) + '" target="_blank" rel="noopener noreferrer">Tải về</a>' +
+          '</div>'
+        );
+      }).join('') + '</div>';
+    }
+
+    var commentsHtml = '';
+    if (n.allowComments) {
+      commentsHtml =
+        '<div class="notif-comments">' +
+        '<div class="row-between"><span class="meta-line">Bình luận (' + n.comments.length + ')</span></div>' +
+        (n.comments.length
+          ? n.comments.map(function (cm) {
+              var canDelCm = isAdminCaller() || (state.currentUser && cm.authorName === state.currentUser.displayName);
               return (
-                '<div class="card-soft stack-sm notif-item ' + (n.read ? 'is-read' : 'is-unread') + '">' +
-                '<div class="row-between"><strong>' + escapeHtml(n.title) + '</strong>' +
-                '<div class="row"><span class="page-sub no-margin">' + escapeHtml(n.createdAt) + '</span>' +
-                '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-notif="' + escapeHtml(n.id) + '">Xóa</button></div></div>' +
-                '<div class="text-sm">' + escapeHtml(n.message) + '</div></div>'
+                '<div class="notif-comment-item">' +
+                '<div class="min-w-0"><strong>' + escapeHtml(cm.authorName || 'Thành viên') + '</strong>' +
+                '<span class="meta-line"> · ' + escapeHtml(cm.createdAt || '') + '</span>' +
+                '<div class="text-sm">' + escapeHtml(cm.content || '') + '</div></div>' +
+                (canDelCm ? '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle shrink-0" data-del-notif-comment="' + escapeHtml(n.id) + '|' + escapeHtml(cm.id) + '">Xóa</button>' : '') +
+                '</div>'
               );
             }).join('')
-          : '<div class="empty-state">Chưa có thông báo nào.</div>');
+          : '<div class="meta-line">Chưa có bình luận nào.</div>') +
+        '<div class="row"><input class="input flex-input" maxlength="300" data-notif-comment-input="' + escapeHtml(n.id) + '" placeholder="Viết bình luận..." />' +
+        '<button type="button" class="btn btn-primary btn-sm shrink-0" data-submit-notif-comment="' + escapeHtml(n.id) + '">Gửi</button></div>' +
+        '</div>';
+    } else {
+      commentsHtml = '<div class="notif-comments"><span class="meta-line">Bình luận đã tắt cho thông báo này.</span></div>';
+    }
+
+    return (
+      '<article class="card-soft stack-sm notif-item ' + (n.read ? 'is-read' : 'is-unread') + '">' +
+      '<div class="row-between"><div class="min-w-0"><strong class="truncate block">' + escapeHtml(n.title) + '</strong>' +
+      '<span class="meta-line">' + escapeHtml(n.createdAt) + (n.read ? '' : ' · Mới') + '</span></div>' +
+      '<div class="row shrink-0">' +
+      (canManage ? '<button type="button" class="btn btn-sm" data-toggle-notif-comments="' + escapeHtml(n.id) + '">' + (n.allowComments ? 'Tắt BL' : 'Bật BL') + '</button>' : '') +
+      (!n.read ? '<button type="button" class="btn btn-sm" data-notif-mark-read="' + escapeHtml(n.id) + '">Đã đọc</button>' : '') +
+      '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-del-notif="' + escapeHtml(n.id) + '">Xóa</button>' +
+      '</div></div>' +
+      '<div class="text-sm">' + escapeHtml(n.message) + '</div>' +
+      mediaHtml +
+      commentsHtml +
+      '</article>'
+    );
+  }
+
+  function renderNotifActivityBody(tab, limit) {
+    var safeTab = ['notifications', 'follows', 'comments', 'likes', 'saves'].indexOf(tab) !== -1 ? tab : 'notifications';
+    if (safeTab === 'notifications') {
+      var list = state.notifications || [];
+      var shown = limit > 0 ? list.slice(0, limit) : list;
+      return (
+        '<div class="notif-head"><strong>Thông báo (' + list.length + ')</strong><div class="row">' +
+        (isAdminCaller() ? '<button type="button" class="btn btn-primary btn-sm" data-open-notif-compose="1">+ Đăng</button>' : '') +
+        (list.length ? '<button type="button" class="btn btn-sm" id="mark-all-notifs-btn">Đánh dấu đã đọc</button>' : '') +
+        (list.length ? '<button type="button" class="btn btn-sm btn-danger" id="clear-all-notifs-btn">Xóa tất cả</button>' : '') +
+        '</div></div>' +
+        (shown.length
+          ? '<div class="stack-sm">' + shown.map(renderNotificationCardHtml).join('') + '</div>'
+          : '<div class="empty-state">Chưa có thông báo nào.</div>')
+      );
+    }
+    if (safeTab === 'follows') {
+      var followedUsers = (state.follows || []).map(function (uidVal) {
+        return state.users.find(function (u) { return u.uid === uidVal; }) || null;
+      }).filter(Boolean);
+      var shownF = limit > 0 ? followedUsers.slice(0, limit) : followedUsers;
+      return shownF.length
+        ? '<div class="stack-sm">' + shownF.map(function (au) {
+            var count = state.characters.filter(function (c) { return c.authorId === au.uid; }).length;
+            return (
+              '<div class="card-soft row-between">' +
+              '<div class="row min-w-0"><div class="avatar-sm shrink-0">' + renderAvatarHtml(au.avatarUrl, au.displayName, au.displayName) + '</div>' +
+              '<div class="min-w-0"><strong class="truncate block">' + escapeHtml(au.displayName) + '</strong>' +
+              '<div class="meta-line">' + escapeHtml(TIER_LABEL[au.tier] || 'Creator') + ' · ' + count + ' nhân vật</div></div></div>' +
+              '<div class="row shrink-0"><button type="button" class="btn btn-sm" data-open-author="' + escapeHtml(au.uid) + '">Xem</button>' +
+              '<button type="button" class="btn btn-sm" data-unfollow-uid="' + escapeHtml(au.uid) + '">Bỏ theo dõi</button></div>' +
+              '</div>'
+            );
+          }).join('') + '</div>'
+        : '<div class="empty-state">Bạn chưa theo dõi tác giả nào.</div>';
+    }
+    if (safeTab === 'comments') {
+      var cms = collectCommentsActivity();
+      var shownC = limit > 0 ? cms.slice(0, limit) : cms;
+      return shownC.length
+        ? '<div class="stack-sm">' + shownC.map(function (cm) {
+            var actionBtn = cm.kind === 'character'
+              ? '<button type="button" class="btn btn-sm shrink-0" data-open-char="' + escapeHtml(cm.targetId) + '">Xem</button>'
+              : (cm.kind === 'forum'
+                ? '<button type="button" class="btn btn-sm shrink-0" data-nav="explore">Xem</button>'
+                : '<button type="button" class="btn btn-sm shrink-0" data-open-notif-page="notifications">Xem</button>');
+            return (
+              '<div class="card-soft row-between">' +
+              '<div class="min-w-0"><strong>' + escapeHtml(cm.authorName) + '</strong>' +
+              '<span class="meta-line"> bình luận tại <em>' + escapeHtml(cm.targetName) + '</em> · ' + escapeHtml(cm.createdAt) + '</span>' +
+              '<div class="text-sm">' + escapeHtml(cm.content) + '</div></div>' +
+              actionBtn +
+              '</div>'
+            );
+          }).join('') + '</div>'
+        : '<div class="empty-state">Chưa có bình luận nào.</div>';
+    }
+    if (safeTab === 'likes') {
+      var likedChars = (state.likes || []).map(getChar).filter(Boolean);
+      var shownL = limit > 0 ? likedChars.slice(0, limit) : likedChars;
+      return shownL.length
+        ? '<div class="grid-chars">' + shownL.map(function (lc) { return renderCharacterCardHtml(lc); }).join('') + '</div>'
+        : '<div class="empty-state">Bạn chưa thả tim nhân vật nào.</div>';
+    }
+    var savedChars = (state.saves || []).map(getChar).filter(Boolean);
+    var shownS = limit > 0 ? savedChars.slice(0, limit) : savedChars;
+    return shownS.length
+      ? '<div class="grid-chars">' + shownS.map(function (sc) { return renderCharacterCardHtml(sc, 'saved'); }).join('') + '</div>'
+      : '<div class="empty-state">Chưa có nhân vật nào được lưu.</div>';
+  }
+
+  function renderNotificationsPage() {
+    var sub = ['notifications', 'follows', 'comments', 'likes', 'saves'].indexOf(state.notifSubTab) !== -1
+      ? state.notifSubTab
+      : 'notifications';
+    state.notifSubTab = sub;
+    var composeBtn = document.getElementById('notif-page-compose-btn');
+    if (composeBtn) composeBtn.classList.toggle('hidden', !isAdminCaller());
+    document.querySelectorAll('#notif-page-tabs [data-notif-subtab]').forEach(function (b) {
+      var act = b.getAttribute('data-notif-subtab') === sub;
+      b.classList.toggle('is-active', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+    var body = document.getElementById('notif-page-body');
+    if (body) body.innerHTML = renderNotifActivityBody(sub, 0);
+  }
+
+  function openCreateNotificationModal() {
+    var staged = { images: [], videos: [], files: [] };
+    openGenericModal(
+      'Đăng thông báo mới',
+      '<div class="stack-sm">' +
+      '<input id="nc-title" class="input" maxlength="120" placeholder="Tiêu đề thông báo..." />' +
+      '<textarea id="nc-msg" class="textarea" maxlength="2000" placeholder="Nội dung thông báo..."></textarea>' +
+      '<div class="two-col">' +
+      '<label class="btn btn-sm pointer">Chọn ảnh<input id="nc-img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" /></label>' +
+      '<label class="btn btn-sm pointer">Chọn video<input id="nc-vid-file" type="file" accept="video/mp4,video/webm,video/ogg" class="hidden" /></label>' +
+      '</div>' +
+      '<div class="two-col">' +
+      '<label class="btn btn-sm pointer">Đính kèm file<input id="nc-any-file" type="file" accept=".pdf,.txt,.csv,.zip,.json,.doc,.docx,.xls,.xlsx" class="hidden" /></label>' +
+      '<input id="nc-media-url" class="input" type="url" placeholder="Hoặc dán link ảnh/video/file https://..." />' +
+      '</div>' +
+      '<div class="row"><button type="button" id="nc-add-url-btn" class="btn btn-sm">Thêm link URL</button>' +
+      '<label class="check-line"><input id="nc-allow-comments" type="checkbox" checked /> Cho phép bình luận</label></div>' +
+      '<div id="nc-staged-list" class="notif-compose-list"></div>' +
+      '</div>',
+      '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Hủy</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="nc-submit-btn">Đăng thông báo</button>'
+    );
+
+    function renderStaged() {
+      var listEl = document.getElementById('nc-staged-list');
+      if (!listEl) return;
+      var chips = [];
+      staged.images.forEach(function (it, i) { chips.push({ kind: 'images', idx: i, label: 'Ảnh: ' + it.name }); });
+      staged.videos.forEach(function (it, i) { chips.push({ kind: 'videos', idx: i, label: 'Video: ' + it.name }); });
+      staged.files.forEach(function (it, i) { chips.push({ kind: 'files', idx: i, label: 'File: ' + it.name }); });
+      listEl.innerHTML = chips.map(function (c) {
+        return '<span class="notif-attach-chip">' + escapeHtml(c.label) + ' <button type="button" class="btn-ghost" data-rm-staged="' + c.kind + ':' + c.idx + '">×</button></span>';
+      }).join('');
+      listEl.querySelectorAll('[data-rm-staged]').forEach(function (btn) {
+        btn.onclick = function () {
+          var parts = btn.getAttribute('data-rm-staged').split(':');
+          staged[parts[0]].splice(Number(parts[1]), 1);
+          renderStaged();
+        };
+      });
+    }
+
+    function readLocalAttach(file, bucket, kind, maxBytes) {
+      if (!file) return;
+      if (file.size > maxBytes) {
+        toast('Tệp quá lớn cho bộ nhớ trình duyệt (tối đa ' + formatFileSize(maxBytes) + '). Hãy dán link https://!', 'error');
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var safe = getSafeMediaUrl(String(reader.result || ''), kind);
+        if (!safe) {
+          toast('Định dạng tệp không được hỗ trợ.', 'error');
+          return;
+        }
+        staged[bucket].push({ url: safe, name: file.name, sizeLabel: formatFileSize(file.size) });
+        renderStaged();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    var imgInput = document.getElementById('nc-img-file');
+    var vidInput = document.getElementById('nc-vid-file');
+    var fileInput = document.getElementById('nc-any-file');
+    if (imgInput) imgInput.onchange = function (e) { readLocalAttach(e.target.files[0], 'images', 'image', 1.5 * 1024 * 1024); e.target.value = ''; };
+    if (vidInput) vidInput.onchange = function (e) { readLocalAttach(e.target.files[0], 'videos', 'video', 2.5 * 1024 * 1024); e.target.value = ''; };
+    if (fileInput) fileInput.onchange = function (e) { readLocalAttach(e.target.files[0], 'files', 'file', 2 * 1024 * 1024); e.target.value = ''; };
+
+    var addUrlBtn = document.getElementById('nc-add-url-btn');
+    if (addUrlBtn) {
+      addUrlBtn.onclick = function () {
+        var urlEl = document.getElementById('nc-media-url');
+        var raw = urlEl ? urlEl.value.trim() : '';
+        if (!raw) return;
+        var lower = raw.toLowerCase();
+        var isImg = /\.(png|jpe?g|webp|gif)(\?|#|$)/.test(lower);
+        var isVid = /\.(mp4|webm|ogg|mov)(\?|#|$)/.test(lower);
+        var kind = isImg ? 'image' : (isVid ? 'video' : 'file');
+        var safe = getSafeMediaUrl(raw, kind);
+        if (!safe) {
+          toast('URL không hợp lệ (chỉ hỗ trợ http/https).', 'error');
+          return;
+        }
+        var label = raw.split('/').pop().split('?')[0] || 'Tệp đính kèm';
+        if (isImg) staged.images.push({ url: safe, name: label });
+        else if (isVid) staged.videos.push({ url: safe, name: label });
+        else staged.files.push({ url: safe, name: label, sizeLabel: 'Liên kết ngoài' });
+        urlEl.value = '';
+        renderStaged();
+      };
+    }
+
+    var submitBtn = document.getElementById('nc-submit-btn');
+    if (submitBtn) {
+      submitBtn.onclick = function () {
+        var title = (document.getElementById('nc-title').value || '').trim();
+        var msg = (document.getElementById('nc-msg').value || '').trim();
+        var allow = Boolean(document.getElementById('nc-allow-comments').checked);
+        if (!title || !msg) {
+          toast('Vui lòng nhập đầy đủ tiêu đề và nội dung.', 'error');
+          return;
+        }
+        state.notifications.unshift({
+          id: uid('nt'),
+          title: title,
+          message: msg,
+          read: false,
+          createdAt: 'Vừa xong',
+          authorId: state.currentUser ? state.currentUser.uid : '',
+          images: staged.images.slice(),
+          videos: staged.videos.slice(),
+          files: staged.files.slice(),
+          allowComments: allow,
+          comments: []
+        });
+        persistAll();
+        closeModal('generic-modal');
+        toast('Đã đăng thông báo mới!', 'success');
+        renderAll();
+      };
     }
   }
 
@@ -2557,7 +2887,151 @@
       }).join('');
   }
 
+  function renderDailyCheckin() {
+    var ckStrip = document.getElementById('checkin-strip');
+    var ckBtn = document.getElementById('checkin-claim-btn');
+    var ckSub = document.getElementById('checkin-sub');
+    var today = getLocalDateKey();
+    var ck = state.checkin || { streak: 0, lastDate: '' };
+    var claimedToday = ck.lastDate === today;
+    var activeStreak = Number(ck.streak) || 0;
+    var nextDayNum = claimedToday ? activeStreak : ((activeStreak % 7) + 1);
+    if (ckBtn) {
+      ckBtn.disabled = claimedToday;
+      ckBtn.textContent = claimedToday ? '✓ Đã điểm danh hôm nay' : 'Điểm danh Ngày ' + nextDayNum;
+    }
+    if (ckSub) {
+      ckSub.textContent = claimedToday
+        ? 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Quay lại vào ngày mai để nhận tiếp'
+        : 'Chuỗi hiện tại: ' + activeStreak + '/7 ngày · Chạm Ngày ' + nextDayNum + ' để nhận thưởng';
+    }
+    if (ckStrip) {
+      ckStrip.innerHTML = CHECKIN_REWARDS.map(function (rw) {
+        var isDone = rw.day <= activeStreak && (claimedToday || activeStreak < 7);
+        var isToday = !claimedToday && rw.day === nextDayNum;
+        var cls = 'checkin-day' + (isDone ? ' is-claimed' : isToday ? ' is-today pointer' : '');
+        return (
+          '<button type="button" class="' + cls + '"' + (isToday ? ' data-checkin-day="' + rw.day + '"' : ' disabled') + '>' +
+          '<span class="checkin-day-title">Ngày ' + rw.day + '</span>' +
+          '<span class="checkin-day-reward">' + escapeHtml(rw.label) + '</span>' +
+          '<span class="checkin-day-status">' + (isDone ? 'Đã nhận' : isToday ? 'Nhận ngay' : 'Chờ mở') + '</span>' +
+          '</button>'
+        );
+      }).join('');
+    }
+  }
+
+  function makeDeterministicInviteCode(seedStr) {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var h = 2166136261;
+    var s = String(seedStr || 'sublime-guest');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    var out = '';
+    for (var k = 0; k < 6; k++) {
+      var idx = Math.abs((h >>> (k * 4)) + k * 7) % chars.length;
+      out += chars.charAt(idx);
+    }
+    return 'SUB-' + out;
+  }
+
+  function ensureLocalInviteCode(user) {
+    if (!user) return 'SUB-GUEST1';
+    if (user.inviteCode && /^[A-Z0-9-]{4,24}$/i.test(user.inviteCode)) {
+      var clean = user.inviteCode.trim().toUpperCase();
+      user.inviteCode = clean;
+      return clean;
+    }
+    var code = makeDeterministicInviteCode(user.uid || user.email || user.displayName || 'guest');
+    user.inviteCode = code;
+    return code;
+  }
+
+  function getInviteShareLink(code) {
+    try {
+      var base = location.origin + location.pathname;
+      return base + '?ref=' + encodeURIComponent(code);
+    } catch (_e) {
+      return '?ref=' + encodeURIComponent(code);
+    }
+  }
+
+  function copyPlainText(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast(okMsg, 'success');
+      }).catch(function () {
+        toast('Không thể sao chép tự động. Mã: ' + text, 'info');
+      });
+    } else {
+      toast('Hãy sao chép thủ công: ' + text, 'info');
+    }
+  }
+
+  var inviteSyncInFlightUid = '';
+  async function syncInviteInfoFromServer() {
+    var u = state.currentUser;
+    if (!u || u.isGuest || !isHttpOrigin() || !state.authToken || isLocalDemoAccount()) return;
+    if (inviteSyncInFlightUid === u.uid) return;
+    inviteSyncInFlightUid = u.uid;
+    try {
+      var data = await apiFetch('/api/referrals/me', { method: 'GET' });
+      if (data && data.inviteCode && state.currentUser && state.currentUser.uid === u.uid) {
+        state.currentUser.inviteCode = data.inviteCode;
+        state.currentUser.invitedByCode = data.invitedByCode || '';
+        state.currentUser.invitedCount = Number(data.invitedCount) || 0;
+        if (data.inviteRewardsEarned) state.currentUser.inviteRewardsEarned = data.inviteRewardsEarned;
+        persistAll();
+        updateInvitePanelDom();
+      }
+    } catch (_e) {
+      // Keep local fallback display cleanly
+    } finally {
+      if (inviteSyncInFlightUid === u.uid) inviteSyncInFlightUid = '';
+    }
+  }
+
+  function updateInvitePanelDom() {
+    var u = state.currentUser || guestAccount;
+    var isGuestUser = Boolean(!u || u.isGuest);
+    var code = isGuestUser ? '' : ensureLocalInviteCode(u);
+    var codeEl = document.getElementById('my-invite-code');
+    var countEl = document.getElementById('invite-count-badge');
+    var redeemArea = document.getElementById('invite-redeem-area');
+    var redeemedNote = document.getElementById('invite-redeemed-note');
+    var inputEl = document.getElementById('invite-code-input');
+
+    if (codeEl) codeEl.textContent = isGuestUser ? 'Đăng nhập để nhận mã' : code;
+    if (countEl) {
+      var cnt = isGuestUser ? 0 : (Number(u.invitedCount) || 0);
+      countEl.textContent = 'Đã mời: ' + formatNumber(cnt) + ' bạn';
+    }
+    var alreadyUsed = !isGuestUser && Boolean(u.invitedByCode);
+    if (redeemArea) redeemArea.classList.toggle('hidden', alreadyUsed);
+    if (redeemedNote) {
+      redeemedNote.classList.toggle('hidden', !alreadyUsed);
+      if (alreadyUsed) {
+        redeemedNote.textContent = 'Bạn đã áp dụng mã mời ' + u.invitedByCode + '. Cảm ơn bạn đã tham gia cộng đồng!';
+      }
+    }
+    if (!alreadyUsed && inputEl && !inputEl.value.trim()) {
+      try {
+        var pendingRef = (localStorage.getItem(STORAGE_KEYS.pendingRefCode) || '').trim().toUpperCase();
+        if (pendingRef && pendingRef !== code) inputEl.value = pendingRef;
+      } catch (_e) {}
+    }
+  }
+
+  function renderInvitePanel() {
+    updateInvitePanelDom();
+    syncInviteInfoFromServer();
+  }
+
   function renderMissions() {
+    renderDailyCheckin();
+    renderInvitePanel();
     var listEl = document.getElementById('missions-list');
     if (!listEl) return;
     if (!state.missions.length) {
@@ -2634,25 +3108,29 @@
       return;
     }
 
-    var catLabels = { vip: 'Gói VIP', exchange: 'Đổi tiền tệ', item: 'Vật phẩm & Quà' };
+    var catLabels = { vip: 'Gói VIP · Tiền thật (₫)', exchange: 'Đổi tiền tệ', item: 'Vật phẩm & Quà' };
     var list = activeTab === 'all'
       ? SHOP_CATALOG
       : SHOP_CATALOG.filter(function (it) { return it.category === activeTab; });
 
     gridEl.innerHTML = list.map(function (it) {
+      var isVnd = it.priceCurrency === 'vnd';
       var unitName = it.priceCurrency === 'gems' ? 'Kim cương' : 'Xu';
-      var balance = Number(u[it.priceCurrency] || 0);
-      var canAfford = balance >= it.price;
+      var balance = isVnd ? 0 : Number(u[it.priceCurrency] || 0);
+      var canAfford = isVnd ? true : balance >= it.price;
       var owned = (state.inventory || []).find(function (x) { return x.itemId === it.id; });
-      var actionLabel = it.category === 'exchange' ? 'Đổi ngay' : 'Mua ngay';
+      var priceLabel = isVnd ? formatVnd(it.price) : (formatNumber(it.price) + ' ' + unitName);
+      var actionLabel = isVnd ? ('Mua ' + formatVnd(it.price)) : (it.category === 'exchange' ? 'Đổi ngay' : 'Mua ngay');
       return (
         '<article class="shop-card">' +
         '<div class="row-between"><span class="meta-line">' + escapeHtml(catLabels[it.category] || 'Cửa hàng') + '</span>' +
-        (owned ? '<span class="meta-line tabular">Đang có: ' + formatNumber(owned.qty || 1) + '</span>' : '') + '</div>' +
+        (isVnd && it.durationDays
+          ? '<span class="meta-line tabular">' + it.durationDays + ' ngày' + (it.bonusGems ? ' · Tặng ' + formatNumber(it.bonusGems) + ' KC' : '') + '</span>'
+          : (owned ? '<span class="meta-line tabular">Đang có: ' + formatNumber(owned.qty || 1) + '</span>' : '')) + '</div>' +
         '<strong>' + escapeHtml(it.name) + '</strong>' +
         '<p class="page-sub no-margin">' + escapeHtml(it.desc) + '</p>' +
-        '<div class="row-between"><span class="shop-card-price tabular">' + formatNumber(it.price) + ' ' + unitName + '</span>' +
-        '<button type="button" class="btn btn-sm ' + (canAfford ? 'btn-primary' : '') + '" data-buy-shop="' + escapeHtml(it.id) + '">' + actionLabel + '</button></div>' +
+        '<div class="row-between"><span class="shop-card-price tabular">' + escapeHtml(priceLabel) + '</span>' +
+        '<button type="button" class="btn btn-sm shrink-0 ' + (canAfford ? 'btn-primary' : '') + '" data-buy-shop="' + escapeHtml(it.id) + '">' + escapeHtml(actionLabel) + '</button></div>' +
         '</article>'
       );
     }).join('');
@@ -2843,16 +3321,18 @@
     if (state.adminTab === 'overview') {
       var totalChats = state.characters.reduce(function (s, c) { return s + (c.chatCount || 0); }, 0);
       var pendingCount = state.characters.filter(function (c) { return c.status === 'pending'; }).length;
+      var vipPendingCount = (state.adminVipOrders || []).filter(function (o) { return o.status === 'pending'; }).length;
       var openTickets = state.tickets.filter(function (t) { return t.status !== 'resolved'; }).length;
       body.innerHTML =
         '<div class="stat-grid">' +
         '<div class="stat-card"><div class="stat-label">Tổng tài khoản</div><div class="stat-value">' + formatNumber(state.users.length) + '</div></div>' +
         '<div class="stat-card"><div class="stat-label">Tổng nhân vật</div><div class="stat-value">' + formatNumber(state.characters.length) + '</div></div>' +
         '<div class="stat-card"><div class="stat-label">Chờ kiểm duyệt</div><div class="stat-value">' + formatNumber(pendingCount) + '</div></div>' +
+        '<div class="stat-card"><div class="stat-label">Đơn VIP chờ duyệt</div><div class="stat-value">' + formatNumber(vipPendingCount) + '</div></div>' +
         '<div class="stat-card"><div class="stat-label">Yêu cầu hỗ trợ mở</div><div class="stat-value">' + formatNumber(openTickets) + '</div></div>' +
         '<div class="stat-card"><div class="stat-label">Tổng lượt chat</div><div class="stat-value">' + formatNumber(totalChats) + '</div></div>' +
         '</div>' +
-        '<div class="card-soft">Nhấn <strong>Đồng bộ Server</strong> để tải danh sách tài khoản, Bot 24/24 và Mô-đun Chat mới nhất từ máy chủ Express, hoặc xuất báo cáo Excel <code>.xls</code> / <code>.csv</code>.' +
+        '<div class="card-soft">Nhấn <strong>Đồng bộ Server</strong> để tải danh sách tài khoản, đơn VIP (₫), Bot 24/24 và Mô-đun Chat mới nhất từ máy chủ Express, hoặc xuất báo cáo Excel <code>.xls</code> / <code>.csv</code>.' +
         (isLocalDemoAccount() ? ' <strong>Chế độ demo, chưa kết nối máy chủ.</strong>' : '') + '</div>';
     } else if (state.adminTab === 'users') {
       var q = state.adminUserSearch.trim().toLowerCase();
@@ -2916,6 +3396,29 @@
             );
           }).join('')
         : '<div class="empty-state">Không có nhân vật nào đang chờ duyệt.</div>';
+    } else if (state.adminTab === 'vip_orders') {
+      var vipOrdersList = state.adminVipOrders || [];
+      var vipStatusLabel = { pending: 'Chờ xác nhận', approved: 'Đã duyệt', rejected: 'Đã từ chối' };
+      var bankNotice = state.adminVipPaymentConfigured
+        ? '<div class="card-soft">Đã cấu hình VietQR trên máy chủ. Đối chiếu đúng <strong>số tiền (₫)</strong> và <strong>nội dung chuyển khoản</strong> trong ngân hàng trước khi bấm duyệt.</div>'
+        : '<div class="card-soft">Chưa cấu hình tài khoản ngân hàng nhận tiền trên máy chủ. Thêm 3 biến môi trường <code>VIETQR_BANK_BIN</code>, <code>VIETQR_ACCOUNT_NO</code>, <code>VIETQR_ACCOUNT_NAME</code> trên Render/Settings để tự hiện mã QR.</div>';
+      body.innerHTML = bankNotice + (vipOrdersList.length
+        ? vipOrdersList.map(function (o) {
+            return (
+              '<div class="card stack-sm">' +
+              '<div class="row-between"><div><strong>' + escapeHtml(o.planName) + ' · ' + escapeHtml(formatVnd(o.amountVnd)) + (o.bonusGems ? ' · +' + formatNumber(o.bonusGems) + ' KC' : '') + '</strong>' +
+              '<div class="meta-line">' + escapeHtml(o.buyerName || '') + ' (' + escapeHtml(o.buyerEmail || '') + ') · ' + escapeHtml(vipStatusLabel[o.status] || o.status) + '</div></div>' +
+              '<span class="meta-line mono">' + escapeHtml(o.transferMemo || '') + '</span></div>' +
+              (o.buyerNote ? '<div class="page-sub no-margin">Ghi chú người mua: ' + escapeHtml(o.buyerNote) + '</div>' : '') +
+              (o.adminNote ? '<div class="page-sub no-margin">Ghi chú Admin: ' + escapeHtml(o.adminNote) + '</div>' : '') +
+              (o.status === 'pending'
+                ? '<div class="row"><button type="button" class="btn btn-primary btn-sm" data-approve-vip-order="' + escapeHtml(o.id) + '">Duyệt &amp; mở VIP</button>' +
+                  '<button type="button" class="btn btn-danger btn-sm" data-reject-vip-order="' + escapeHtml(o.id) + '">Từ chối</button></div>'
+                : '<div class="meta-line">Xử lý lúc ' + escapeHtml(String(o.reviewedAt || '').slice(0, 19).replace('T', ' ')) + (o.reviewedBy ? ' bởi ' + escapeHtml(o.reviewedBy) : '') + '</div>') +
+              '</div>'
+            );
+          }).join('')
+        : '<div class="empty-state">Chưa có đơn mua VIP (₫) nào.</div>');
     } else if (state.adminTab === 'reports') {
       body.innerHTML = state.reports.length
         ? state.reports.map(function (r) {
@@ -3019,6 +3522,41 @@
               );
             }).join('')
           : '<div class="empty-state">Chưa có sự kiện nào.</div>');
+    } else if (state.adminTab === 'notifications') {
+      var adminNotifs = (state.notifications || []).map(normalizeNotification);
+      body.innerHTML =
+        '<div class="card-soft row-between">' +
+        '<div><strong>Quản lý thông báo hệ thống</strong>' +
+        '<div class="meta-line">Đăng thông báo kèm ảnh, video, file đính kèm và bật/tắt bình luận</div></div>' +
+        '<div class="row">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-open-notif-compose="1">+ Đăng thông báo</button>' +
+        '<button type="button" class="btn btn-sm" data-open-notif-page="notifications">Xem trang Thông báo</button>' +
+        (adminNotifs.length ? '<button type="button" id="clear-all-notifs-btn" class="btn btn-sm btn-danger">Xóa tất cả</button>' : '') +
+        '</div></div>' +
+        (adminNotifs.length
+          ? adminNotifs.map(function (n) {
+              var mediaParts = [];
+              if (n.images.length) mediaParts.push(n.images.length + ' ảnh');
+              if (n.videos.length) mediaParts.push(n.videos.length + ' video');
+              if (n.files.length) mediaParts.push(n.files.length + ' file');
+              var allowCm = n.allowComments !== false;
+              var metaLine = (n.createdAt || 'Gần đây') +
+                (mediaParts.length ? ' · ' + mediaParts.join(', ') : '') +
+                ' · ' + n.comments.length + ' bình luận' +
+                ' · ' + (allowCm ? 'Mở BL' : 'Đã tắt BL');
+              return (
+                '<div class="card stack-sm">' +
+                '<div class="row-between"><div class="min-w-0"><strong>' + escapeHtml(n.title) + '</strong>' +
+                '<div class="meta-line">' + escapeHtml(metaLine) + '</div></div>' +
+                '<div class="row shrink-0">' +
+                '<button type="button" class="btn btn-sm" data-toggle-notif-comments="' + escapeHtml(n.id) + '">' + (allowCm ? 'Tắt BL' : 'Bật BL') + '</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-del-notif="' + escapeHtml(n.id) + '">Xóa</button>' +
+                '</div></div>' +
+                '<div class="page-sub no-margin">' + escapeHtml(n.message) + '</div>' +
+                '</div>'
+              );
+            }).join('')
+          : '<div class="empty-state">Chưa có thông báo nào. Bấm <strong>+ Đăng thông báo</strong> để tạo mới.</div>');
     } else if (state.adminTab === 'codes') {
       body.innerHTML =
         '<div class="card-soft row"><input id="admin-new-code-str" class="input flex-input" placeholder="Mã mới (VD: SUBLIME100)" />' +
@@ -3049,6 +3587,7 @@
     else if (state.view === 'profile' || state.view === 'shop' || state.view === 'missions' || state.view === 'levels') renderProfile();
     else if (state.view === 'author') renderAuthor();
     else if (state.view === 'admin') renderAdmin();
+    else if (state.view === 'notifications') renderNotificationsPage();
   }
 
   // --- Modals & Actions ---
@@ -3080,6 +3619,123 @@
       foot.classList.add('hidden');
     }
     openModal('generic-modal');
+  }
+
+  function renderVipOrderReceiptHtml(order, payment) {
+    var safeQr = payment && payment.qrUrl ? getSafeVietQrUrl(payment.qrUrl) : '';
+    var hasBank = Boolean(payment && payment.configured && payment.accountNo && payment.bankBin);
+    var statusLabel = { pending: 'Chờ Admin xác nhận', approved: 'Đã duyệt', rejected: 'Đã từ chối' };
+    return (
+      '<div class="stack-sm">' +
+      '<div class="card-soft stack-sm">' +
+      '<div class="row-between"><strong>' + escapeHtml(order.planName) + (order.bonusGems ? ' · +' + formatNumber(order.bonusGems) + ' KC' : '') + '</strong>' +
+      '<span class="shop-card-price tabular">' + escapeHtml(formatVnd(order.amountVnd)) + '</span></div>' +
+      '<div class="meta-line">Mã đơn: <span class="mono">' + escapeHtml(order.id) + '</span> · Trạng thái: <strong>' + escapeHtml(statusLabel[order.status] || order.status) + '</strong></div>' +
+      '<div class="row-between"><span class="meta-line">Nội dung CK: <strong class="mono">' + escapeHtml(order.transferMemo) + '</strong></span>' +
+      '<button type="button" class="btn btn-sm" data-copy-text="' + escapeHtml(order.transferMemo) + '">Sao chép</button></div>' +
+      '</div>' +
+      (hasBank
+        ? '<div class="card stack-sm">' +
+          (safeQr ? '<img src="' + escapeHtml(safeQr) + '" alt="Mã VietQR thanh toán VIP" class="vip-qr-img" referrerpolicy="no-referrer" />' : '') +
+          '<div class="row-between"><span class="meta-line">Ngân hàng: <strong>' + escapeHtml(payment.bankBin) + '</strong></span>' +
+          '<button type="button" class="btn btn-sm" data-copy-text="' + escapeHtml(String(order.amountVnd)) + '">Copy số tiền</button></div>' +
+          '<div class="row-between"><span class="meta-line">Số TK: <strong class="mono">' + escapeHtml(payment.accountNo) + '</strong></span>' +
+          '<button type="button" class="btn btn-sm" data-copy-text="' + escapeHtml(payment.accountNo) + '">Copy số TK</button></div>' +
+          (payment.accountName ? '<div class="meta-line">Chủ TK: <strong>' + escapeHtml(payment.accountName) + '</strong></div>' : '') +
+          '</div>'
+        : '<div class="card-soft">Đơn đã được ghi nhận ở trạng thái <strong>Chờ xác nhận</strong>. Máy chủ chưa cấu hình tài khoản ngân hàng nhận tiền (<code>VIETQR_BANK_BIN</code>, <code>VIETQR_ACCOUNT_NO</code>, <code>VIETQR_ACCOUNT_NAME</code>).</div>') +
+      '<div class="meta-line">Gói VIP sẽ <strong>tự động kích hoạt sau khi Admin kiểm tra chuyển khoản thật</strong> và bấm duyệt trong mục Quản trị → Đơn VIP (₫).</div>' +
+      '</div>'
+    );
+  }
+
+  async function openVipCheckoutModal(shopItem) {
+    if (!shopItem) return;
+    var u = state.currentUser;
+    if (!isHttpOrigin() || !state.authToken || !u || u.isGuest || u.authSource === 'local_web') {
+      openGenericModal(
+        'Mua ' + shopItem.name + ' (' + formatVnd(shopItem.price) + ')',
+        '<div class="stack-sm">' +
+        '<div class="card-soft">Thanh toán gói VIP bằng tiền thật (<strong>₫</strong>) cần kết nối máy chủ và đăng nhập tài khoản đã xác thực.</div>' +
+        '<div class="meta-line">Gói đã chọn: <strong>' + escapeHtml(shopItem.name) + '</strong> · ' + escapeHtml(formatVnd(shopItem.price)) + ' / ' + (shopItem.durationDays || 30) + ' ngày.</div>' +
+        '</div>',
+        '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="vip-checkout-login-btn">Đăng nhập ngay</button>'
+      );
+      var loginBtn = document.getElementById('vip-checkout-login-btn');
+      if (loginBtn) {
+        loginBtn.onclick = function () {
+          closeModal('generic-modal');
+          switchAuthTab('login');
+          openModal('auth-modal');
+        };
+      }
+      return;
+    }
+
+    openGenericModal(
+      'Thanh toán VIP · ' + formatVnd(shopItem.price),
+      '<div id="vip-checkout-content" class="stack-sm">' +
+      '<div class="card-soft stack-sm">' +
+      '<div class="row-between"><strong>' + escapeHtml(shopItem.name) + '</strong>' +
+      '<span class="shop-card-price tabular">' + escapeHtml(formatVnd(shopItem.price)) + '</span></div>' +
+      '<div class="meta-line">Thời hạn: <strong>' + (shopItem.durationDays || 30) + ' ngày</strong>' + (shopItem.bonusGems ? ' · Tặng kèm: <strong>+' + formatNumber(shopItem.bonusGems) + ' Kim cương</strong>' : '') + ' · ' + escapeHtml(shopItem.desc) + '</div>' +
+      '</div>' +
+      '<label class="meta-line" for="vip-buyer-note">Ghi chú cho Admin (tùy chọn — VD: tên người chuyển)</label>' +
+      '<input id="vip-buyer-note" class="input" maxlength="200" placeholder="Nhập ghi chú nếu có..." />' +
+      '<div class="meta-line">Đơn sẽ tạo ở trạng thái <strong>Chờ Admin xác nhận</strong>. Không trừ Xu/Kim cương.</div>' +
+      '<div id="vip-my-orders-box" class="stack-sm mt-8"></div>' +
+      '</div>',
+      '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="vip-create-order-btn">Tạo đơn ' + escapeHtml(formatVnd(shopItem.price)) + '</button>'
+    );
+
+    var myOrdersBox = document.getElementById('vip-my-orders-box');
+    try {
+      var myRes = await apiFetch('/api/vip/orders/my');
+      if (myRes && Array.isArray(myRes.orders) && myRes.orders.length && myOrdersBox) {
+        state.myVipOrders = myRes.orders;
+        var stLabel = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
+        myOrdersBox.innerHTML =
+          '<strong class="meta-line">Đơn VIP gần đây của bạn</strong>' +
+          myRes.orders.slice(0, 3).map(function (o) {
+            return (
+              '<div class="card-soft row-between">' +
+              '<span class="meta-line">' + escapeHtml(o.planName) + ' · ' + escapeHtml(formatVnd(o.amountVnd)) + ' · <span class="mono">' + escapeHtml(o.transferMemo) + '</span></span>' +
+              '<span class="meta-line"><strong>' + escapeHtml(stLabel[o.status] || o.status) + '</strong></span>' +
+              '</div>'
+            );
+          }).join('');
+      }
+    } catch (_e) {}
+
+    var createBtn = document.getElementById('vip-create-order-btn');
+    if (createBtn) {
+      createBtn.onclick = async function () {
+        var noteEl = document.getElementById('vip-buyer-note');
+        var buyerNote = noteEl ? noteEl.value.trim() : '';
+        createBtn.disabled = true;
+        createBtn.textContent = 'Đang tạo đơn...';
+        try {
+          var created = await apiFetch('/api/vip/orders', {
+            method: 'POST',
+            body: JSON.stringify({ planId: shopItem.id, buyerNote: buyerNote })
+          });
+          if (created && created.order) {
+            openGenericModal(
+              'Hướng dẫn chuyển khoản · ' + formatVnd(created.order.amountVnd),
+              renderVipOrderReceiptHtml(created.order, created.payment),
+              '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đã hiểu</button>'
+            );
+            toast('Đã tạo đơn VIP ' + created.order.transferMemo + '!', 'success');
+          }
+        } catch (err) {
+          toast((err && err.message) || 'Không thể tạo đơn VIP.', 'error');
+          createBtn.disabled = false;
+          createBtn.textContent = 'Tạo đơn ' + formatVnd(shopItem.price);
+        }
+      };
+    }
   }
 
   function openConfirmModal(opts) {
@@ -3974,6 +4630,11 @@
         state.adminChatModules = mRes.modules;
         state.chatModules = mRes.modules;
       }
+      var vRes = await apiFetch('/api/admin/vip-orders');
+      if (vRes && Array.isArray(vRes.orders)) {
+        state.adminVipOrders = vRes.orders;
+        state.adminVipPaymentConfigured = Boolean(vRes.paymentConfigured);
+      }
 
       toast('Đã đồng bộ dữ liệu quản trị từ máy chủ.', 'success');
       renderAdmin();
@@ -4125,8 +4786,8 @@
       state.exploreTab = 'creators';
       navigate('explore');
     });
-    document.getElementById('home-checkin-claim-btn').addEventListener('click', claimDailyCheckin);
-    document.getElementById('home-checkin-reset-btn').addEventListener('click', function () {
+    document.getElementById('checkin-claim-btn').addEventListener('click', claimDailyCheckin);
+    document.getElementById('checkin-reset-btn').addEventListener('click', function () {
       openConfirmModal({
         title: 'Đặt lại chuỗi điểm danh?',
         message: 'Chuỗi 7 ngày hiện tại sẽ trở về Ngày 1.',
@@ -4136,7 +4797,7 @@
           state.checkin = { streak: 0, lastDate: '' };
           persistAll();
           toast('Đã đặt lại chuỗi điểm danh 7 ngày.', 'success');
-          renderHome();
+          renderDailyCheckin();
         }
       });
     });
@@ -4151,8 +4812,8 @@
     });
 
     document.getElementById('topbar-notif-btn').addEventListener('click', function () {
-      state.msgTab = 'notifications';
-      navigate('messages');
+      state.notifSubTab = 'notifications';
+      navigate('notifications');
     });
 
     // Home & Explore controls
@@ -4777,6 +5438,118 @@
         submitGiftCode();
       }
     });
+
+    // Friend Invite Code Copy & Redeem
+    var copyInviteCodeBtn = document.getElementById('copy-invite-code-btn');
+    if (copyInviteCodeBtn) {
+      copyInviteCodeBtn.addEventListener('click', function () {
+        if (!state.currentUser || state.currentUser.isGuest) {
+          toast('Vui lòng đăng nhập để nhận và chia sẻ mã mời của bạn.', 'error');
+          openModal('auth-modal');
+          return;
+        }
+        var code = ensureLocalInviteCode(state.currentUser);
+        persistAll();
+        copyPlainText(code, 'Đã sao chép mã mời: ' + code);
+      });
+    }
+    var copyInviteLinkBtn = document.getElementById('copy-invite-link-btn');
+    if (copyInviteLinkBtn) {
+      copyInviteLinkBtn.addEventListener('click', function () {
+        if (!state.currentUser || state.currentUser.isGuest) {
+          toast('Vui lòng đăng nhập để nhận và chia sẻ link mời của bạn.', 'error');
+          openModal('auth-modal');
+          return;
+        }
+        var code = ensureLocalInviteCode(state.currentUser);
+        persistAll();
+        copyPlainText(getInviteShareLink(code), 'Đã sao chép liên kết mời bạn bè!');
+      });
+    }
+    async function submitInviteCode() {
+      var input = document.getElementById('invite-code-input');
+      if (!input) return;
+      var codeStr = input.value.trim().toUpperCase();
+      if (!codeStr || !/^[A-Z0-9-]{4,24}$/.test(codeStr)) {
+        toast('Vui lòng nhập mã mời hợp lệ (VD: SUB-AB12CD).', 'error');
+        input.focus();
+        return;
+      }
+      var u = state.currentUser;
+      if (!u || u.isGuest) {
+        toast('Vui lòng đăng nhập để áp dụng mã mời bạn bè.', 'error');
+        openModal('auth-modal');
+        return;
+      }
+      var myCode = ensureLocalInviteCode(u);
+      if (u.invitedByCode) {
+        toast('Bạn đã áp dụng mã mời ' + u.invitedByCode + ' trước đó rồi.', 'error');
+        return;
+      }
+      if (codeStr === myCode) {
+        toast('Bạn không thể tự nhập mã mời của chính mình.', 'error');
+        return;
+      }
+
+      if (isHttpOrigin() && state.authToken && !isLocalDemoAccount()) {
+        try {
+          var res = await apiFetch('/api/referrals/redeem', {
+            method: 'POST',
+            body: JSON.stringify({ code: codeStr })
+          });
+          if (res && res.user) {
+            applyServerUser(res.user);
+            var rw = res.reward || { gems: 20, coins: 100 };
+            addTransaction('gems', 'reward', rw.gems, 'Nhập mã mời ' + codeStr);
+            addTransaction('coins', 'reward', rw.coins, 'Nhập mã mời ' + codeStr);
+            input.value = '';
+            try { localStorage.removeItem(STORAGE_KEYS.pendingRefCode); } catch (_e) {}
+            playUiSound('reward');
+            toast('Áp dụng mã mời của ' + (res.inviterName || 'bạn bè') + ' thành công! +' + rw.gems + ' KC, +' + rw.coins + ' Xu.', 'success');
+            renderAll();
+            return;
+          }
+        } catch (err) {
+          toast(err.message || 'Không thể áp dụng mã mời lúc này.', 'error');
+          return;
+        }
+      }
+
+      // Local / demo fallback
+      var inviterLocal = state.users.find(function (other) {
+        return other.uid !== u.uid && ensureLocalInviteCode(other) === codeStr;
+      });
+      if (!inviterLocal) {
+        toast('Không tìm thấy mã mời này (chế độ cục bộ chỉ khớp người dùng trên thiết bị này).', 'error');
+        return;
+      }
+      u.invitedByCode = codeStr;
+      u.gems = (u.gems || 0) + 20;
+      u.coins = (u.coins || 0) + 100;
+      inviterLocal.invitedCount = (Number(inviterLocal.invitedCount) || 0) + 1;
+      inviterLocal.gems = (inviterLocal.gems || 0) + 30;
+      inviterLocal.coins = (inviterLocal.coins || 0) + 150;
+      addTransaction('gems', 'reward', 20, 'Nhập mã mời ' + codeStr);
+      addTransaction('coins', 'reward', 100, 'Nhập mã mời ' + codeStr);
+      awardXp(30);
+      input.value = '';
+      try { localStorage.removeItem(STORAGE_KEYS.pendingRefCode); } catch (_e) {}
+      persistAll();
+      playUiSound('reward');
+      toast('Áp dụng mã mời thành công! Nhận +20 KC và +100 Xu.', 'success');
+      renderAll();
+    }
+    var redeemInviteBtn = document.getElementById('redeem-invite-btn');
+    if (redeemInviteBtn) redeemInviteBtn.addEventListener('click', submitInviteCode);
+    var inviteCodeInput = document.getElementById('invite-code-input');
+    if (inviteCodeInput) {
+      inviteCodeInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitInviteCode();
+        }
+      });
+    }
 
     // Profile Edit, Password, Logout
     document.getElementById('profile-edit-btn').addEventListener('click', function () {
@@ -5638,6 +6411,114 @@
       return;
     }
 
+    if (target.closest('#notif-back-profile-btn')) {
+      state.profileTab = 'chars';
+      navigate('profile', null, { scrollToProfileTabs: true });
+      return;
+    }
+
+    var nSubBtn = target.closest('[data-notif-subtab]');
+    if (nSubBtn) {
+      state.notifSubTab = nSubBtn.getAttribute('data-notif-subtab') || 'notifications';
+      renderNotificationsPage();
+      return;
+    }
+
+    var openNotifPageBtn = target.closest('[data-open-notif-page]');
+    if (openNotifPageBtn) {
+      state.notifSubTab = openNotifPageBtn.getAttribute('data-open-notif-page') || 'notifications';
+      navigate('notifications');
+      return;
+    }
+
+    if (target.closest('[data-open-notif-compose]')) {
+      if (!isAdminCaller()) {
+        toast('Chỉ quản trị viên mới có quyền đăng thông báo.', 'error');
+        return;
+      }
+      openCreateNotificationModal();
+      return;
+    }
+
+    var notifMarkReadBtn = target.closest('[data-notif-mark-read]');
+    if (notifMarkReadBtn) {
+      var mrId = notifMarkReadBtn.getAttribute('data-notif-mark-read');
+      var mrObj = state.notifications.find(function (x) { return x.id === mrId; });
+      if (mrObj) { mrObj.read = true; persistAll(); renderAll(); }
+      return;
+    }
+
+    var toggleNotifCmBtn = target.closest('[data-toggle-notif-comments]');
+    if (toggleNotifCmBtn) {
+      if (!isAdminCaller()) {
+        toast('Chỉ quản trị viên mới có quyền bật/tắt bình luận thông báo.', 'error');
+        return;
+      }
+      var tId = toggleNotifCmBtn.getAttribute('data-toggle-notif-comments');
+      var tObj = state.notifications.find(function (x) { return x.id === tId; });
+      if (tObj) {
+        tObj.allowComments = tObj.allowComments === false ? true : false;
+        persistAll();
+        toast(tObj.allowComments ? 'Đã bật bình luận.' : 'Đã tắt bình luận.', 'success');
+        renderAll();
+      }
+      return;
+    }
+
+    var submitNotifCmBtn = target.closest('[data-submit-notif-comment]');
+    if (submitNotifCmBtn) {
+      var sId = submitNotifCmBtn.getAttribute('data-submit-notif-comment');
+      var sObj = state.notifications.find(function (x) { return x.id === sId; });
+      var sInput = document.querySelector('[data-notif-comment-input="' + sId + '"]');
+      var cmText = sInput ? sInput.value.trim() : '';
+      if (!sObj || sObj.allowComments === false || !cmText) return;
+      if (!Array.isArray(sObj.comments)) sObj.comments = [];
+      sObj.comments.push({
+        id: uid('nc'),
+        authorName: (state.currentUser && state.currentUser.displayName) || 'Thành viên',
+        content: cmText.slice(0, 300),
+        createdAt: 'Vừa xong'
+      });
+      persistAll();
+      renderAll();
+      return;
+    }
+
+    var delNotifCmBtn = target.closest('[data-del-notif-comment]');
+    if (delNotifCmBtn) {
+      var partsCm = (delNotifCmBtn.getAttribute('data-del-notif-comment') || '').split('|');
+      var cNotif = state.notifications.find(function (x) { return x.id === partsCm[0]; });
+      if (cNotif && Array.isArray(cNotif.comments)) {
+        cNotif.comments = cNotif.comments.filter(function (c) { return c.id !== partsCm[1]; });
+        persistAll();
+        renderAll();
+      }
+      return;
+    }
+
+    var openNotifImg = target.closest('[data-open-notif-img]');
+    if (openNotifImg) {
+      var safeImgUrl = getSafeMediaUrl(openNotifImg.getAttribute('data-open-notif-img'), 'image');
+      if (safeImgUrl) {
+        openGenericModal(
+          'Xem ảnh',
+          '<img src="' + escapeHtml(safeImgUrl) + '" alt="Ảnh thông báo" class="notif-lightbox-img" referrerpolicy="no-referrer" />',
+          '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đóng</button>'
+        );
+      }
+      return;
+    }
+
+    var unfollowBtn = target.closest('[data-unfollow-uid]');
+    if (unfollowBtn) {
+      var ufId = unfollowBtn.getAttribute('data-unfollow-uid');
+      state.follows = (state.follows || []).filter(function (id) { return id !== ufId; });
+      persistAll();
+      toast('Đã bỏ theo dõi.', 'success');
+      renderAll();
+      return;
+    }
+
     var copyMsgBtn = target.closest('[data-copy-msg]');
     if (copyMsgBtn) {
       var chatChar = getChar(state.activeCharId);
@@ -5698,7 +6579,6 @@
       renderTopAndSidebar();
       renderProfile();
       updateDocumentTitle();
-      renderBreadcrumb();
       return;
     }
 
@@ -5713,7 +6593,6 @@
       renderTopAndSidebar();
       renderProfile();
       updateDocumentTitle();
-      renderBreadcrumb();
       return;
     }
 
@@ -5756,7 +6635,7 @@
     if (aTab) {
       state.adminTab = aTab.getAttribute('data-admin-tab');
       if (
-        (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules') &&
+        (state.adminTab === 'bots' || state.adminTab === 'users' || state.adminTab === 'chat_modules' || state.adminTab === 'vip_orders') &&
         isHttpOrigin() &&
         state.authToken
       ) {
@@ -6344,10 +7223,84 @@
       renderShop();
       return;
     }
+    var copyTextBtn = target.closest('[data-copy-text]');
+    if (copyTextBtn) {
+      var valToCopy = copyTextBtn.getAttribute('data-copy-text') || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(valToCopy).then(function () {
+          toast('Đã sao chép: ' + valToCopy, 'success');
+        }).catch(function () {
+          toast('Không thể tự sao chép, vui lòng copy thủ công: ' + valToCopy, 'error');
+        });
+      } else {
+        toast('Vui lòng copy thủ công: ' + valToCopy, 'error');
+      }
+      return;
+    }
+    var approveVipBtn = target.closest('[data-approve-vip-order]');
+    if (approveVipBtn) {
+      var appOrderId = approveVipBtn.getAttribute('data-approve-vip-order');
+      openConfirmModal({
+        title: 'Xác nhận đã nhận tiền (₫)?',
+        message: 'Chỉ bấm duyệt sau khi bạn đã kiểm tra tài khoản ngân hàng nhận đúng số tiền và nội dung chuyển khoản.',
+        confirmText: 'Duyệt & mở VIP',
+        onConfirm: async function () {
+          try {
+            var res = await apiFetch('/api/admin/vip-orders/' + encodeURIComponent(appOrderId) + '/approve', {
+              method: 'POST',
+              body: JSON.stringify({})
+            });
+            if (res && res.order) {
+              var idx = state.adminVipOrders.findIndex(function (x) { return x.id === res.order.id; });
+              if (idx !== -1) state.adminVipOrders[idx] = res.order;
+            }
+            if (res && res.user && res.user.email === state.currentUser.email) {
+              applyServerUser(res.user);
+            }
+            toast('Đã duyệt đơn và nâng cấp VIP cho người mua.', 'success');
+            renderAdmin();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể duyệt đơn VIP.', 'error');
+          }
+        }
+      });
+      return;
+    }
+    var rejectVipBtn = target.closest('[data-reject-vip-order]');
+    if (rejectVipBtn) {
+      var rejOrderId = rejectVipBtn.getAttribute('data-reject-vip-order');
+      openConfirmModal({
+        title: 'Từ chối đơn VIP này?',
+        message: 'Đơn sẽ chuyển sang trạng thái Đã từ chối và không mở quyền VIP.',
+        confirmText: 'Từ chối',
+        danger: true,
+        onConfirm: async function () {
+          try {
+            var res = await apiFetch('/api/admin/vip-orders/' + encodeURIComponent(rejOrderId) + '/reject', {
+              method: 'POST',
+              body: JSON.stringify({ adminNote: 'Chưa nhận được chuyển khoản hợp lệ.' })
+            });
+            if (res && res.order) {
+              var idx = state.adminVipOrders.findIndex(function (x) { return x.id === res.order.id; });
+              if (idx !== -1) state.adminVipOrders[idx] = res.order;
+            }
+            toast('Đã từ chối đơn VIP.', 'success');
+            renderAdmin();
+          } catch (err) {
+            toast((err && err.message) || 'Không thể từ chối đơn VIP.', 'error');
+          }
+        }
+      });
+      return;
+    }
     var buyShopBtn = target.closest('[data-buy-shop]');
     if (buyShopBtn) {
       var shopItem = SHOP_CATALOG.find(function (it) { return it.id === buyShopBtn.getAttribute('data-buy-shop'); });
       if (!shopItem) return;
+      if (shopItem.priceCurrency === 'vnd') {
+        openVipCheckoutModal(shopItem);
+        return;
+      }
       var curBal = Number(state.currentUser[shopItem.priceCurrency] || 0);
       var unitName = shopItem.priceCurrency === 'gems' ? 'Kim cương' : 'Xu';
       if (curBal < shopItem.price) {
@@ -6582,6 +7535,15 @@
     var key = img.getAttribute('data-asset');
     if (key && ASSETS[key]) img.src = ASSETS[key];
   });
+  try {
+    if (typeof location !== 'undefined' && location.search) {
+      var bootParams = new URLSearchParams(location.search);
+      var refParam = (bootParams.get('ref') || '').trim().toUpperCase();
+      if (/^[A-Z0-9-]{4,24}$/.test(refParam)) {
+        localStorage.setItem(STORAGE_KEYS.pendingRefCode, refParam);
+      }
+    }
+  } catch (_e) {}
   bindStaticEvents();
   var initialRoute = parseRouteHash();
   navigate(initialRoute.view, initialRoute.param, { replaceHash: true, preserveScroll: true });

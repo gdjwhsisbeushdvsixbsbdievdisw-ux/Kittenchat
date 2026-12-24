@@ -194,7 +194,6 @@
         </header>
 
         <main id="main-content" class="main-content" tabindex="-1">
-          <nav id="page-breadcrumb" class="breadcrumb hidden" aria-label="Đường dẫn trang"></nav>
           <!-- 1. VIEW: TRANG CHỦ -->
           <section id="view-home" class="view-section">
             <div class="hero-spotlight">
@@ -231,25 +230,6 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-nav="messages">Tất cả tin nhắn</button>
               </div>
               <div id="home-recent-chats" class="recent-chats-scroll"></div>
-            </div>
-
-            <div id="home-checkin-section" class="home-strip-section">
-              <div class="section-head">
-                <div>
-                  <h2 class="section-title-lg">Điểm danh 7 ngày</h2>
-                  <p id="home-checkin-sub" class="page-sub">Nhận Xu, Kim cương và XP mỗi ngày</p>
-                </div>
-                <div class="row">
-                  <button type="button" id="home-checkin-claim-btn" class="btn btn-primary btn-sm">Điểm danh hôm nay</button>
-                  <div class="menu-anchor">
-                    <button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="home-checkin-menu" aria-label="Tùy chọn điểm danh" aria-expanded="false" aria-controls="home-checkin-menu">⋯</button>
-                    <div id="home-checkin-menu" class="popover-panel hidden" role="menu">
-                      <button type="button" id="home-checkin-reset-btn" class="popover-item popover-item--danger" role="menuitem">Đặt lại chuỗi 7 ngày</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div id="home-checkin-strip" class="checkin-strip"></div>
             </div>
 
             <div id="home-events-section" class="home-strip-section">
@@ -690,7 +670,6 @@
                 <button type="button" class="tab-btn is-active" data-msg-tab="bots" role="tab">Nhân vật AI</button>
                 <button type="button" class="tab-btn" data-msg-tab="dms" role="tab">Riêng tư</button>
                 <button type="button" class="tab-btn" data-msg-tab="groups" role="tab">Nhóm chat</button>
-                <button type="button" class="tab-btn" data-msg-tab="notifications" role="tab">Thông báo</button>
               </div>
             </div>
 
@@ -758,8 +737,6 @@
                 </form>
               </div>
             </div>
-
-            <div id="messages-notifications-panel" class="stack-sm hidden"></div>
           </section>
 
           <!-- 6. VIEW: PHÒNG CHAT AI (CHARACTER.AI CLEAN CANVAS) -->
@@ -917,9 +894,53 @@
                 </div>
 
                 <div id="profile-shop-sub-missions" class="stack hidden">
-                  <div class="redeem-bar">
-                    <input id="gift-code-input" class="input" placeholder="Nhập mã quà tặng (VD: SUBLIME2026)..." autocomplete="off" />
-                    <button type="button" id="redeem-code-btn" class="btn btn-primary btn-sm">Đổi mã</button>
+                  <div id="checkin-section" class="card stack-sm">
+                    <div class="section-head no-margin">
+                      <div>
+                        <h2 class="section-title-lg">Điểm danh 7 ngày</h2>
+                        <p id="checkin-sub" class="page-sub">Nhận Xu, Kim cương và XP mỗi ngày</p>
+                      </div>
+                      <div class="row">
+                        <button type="button" id="checkin-claim-btn" class="btn btn-primary btn-sm">Điểm danh hôm nay</button>
+                        <div class="menu-anchor">
+                          <button type="button" class="icon-btn icon-btn--plain" data-menu-toggle="checkin-menu" aria-label="Tùy chọn điểm danh" aria-expanded="false" aria-controls="checkin-menu">⋯</button>
+                          <div id="checkin-menu" class="popover-panel hidden" role="menu">
+                            <button type="button" id="checkin-reset-btn" class="popover-item popover-item--danger" role="menuitem">Đặt lại chuỗi 7 ngày</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="checkin-strip" class="checkin-strip"></div>
+                  </div>
+
+                  <div id="invite-panel" class="card stack-sm">
+                    <div class="row-between">
+                      <div>
+                        <h2 class="section-title-lg">Mã mời bạn bè</h2>
+                        <p class="page-sub no-margin">Bạn nhận <strong>+30 KC · +150 Xu</strong>, bạn bè nhận <strong>+20 KC · +100 Xu</strong></p>
+                      </div>
+                      <span id="invite-count-badge" class="meta-line tabular">Đã mời: 0 bạn</span>
+                    </div>
+                    <div class="invite-code-box">
+                      <span id="my-invite-code" class="invite-code-value mono">SUB-XXXXXX</span>
+                      <div class="row">
+                        <button type="button" id="copy-invite-code-btn" class="btn btn-primary btn-sm">Sao chép mã</button>
+                        <button type="button" id="copy-invite-link-btn" class="btn btn-sm">Sao chép link</button>
+                      </div>
+                    </div>
+                    <div id="invite-redeem-area" class="redeem-bar no-margin">
+                      <input id="invite-code-input" class="input" maxlength="24" placeholder="Nhập mã mời của bạn bè (VD: SUB-AB12CD)..." autocomplete="off" />
+                      <button type="button" id="redeem-invite-btn" class="btn btn-sm">Áp dụng mã mời</button>
+                    </div>
+                    <div id="invite-redeemed-note" class="meta-line hidden"></div>
+                  </div>
+
+                  <div class="card-soft stack-sm">
+                    <strong>Đổi mã quà tặng</strong>
+                    <div class="redeem-bar no-margin">
+                      <input id="gift-code-input" class="input" placeholder="Nhập mã quà tặng (VD: SUBLIME2026)..." autocomplete="off" />
+                      <button type="button" id="redeem-code-btn" class="btn btn-primary btn-sm">Đổi mã</button>
+                    </div>
                   </div>
                   <div id="missions-list" class="stack-sm"></div>
                 </div>
@@ -974,7 +995,9 @@
               <button type="button" class="tab-btn is-active" data-admin-tab="overview">Tổng quan</button>
               <button type="button" class="tab-btn" data-admin-tab="users">Người dùng</button>
               <button type="button" class="tab-btn" data-admin-tab="events">Sự kiện</button>
+              <button type="button" class="tab-btn" data-admin-tab="notifications">Thông báo</button>
               <button type="button" class="tab-btn" data-admin-tab="approvals">Duyệt nhân vật</button>
+              <button type="button" class="tab-btn" data-admin-tab="vip_orders">Đơn VIP (₫)</button>
               <button type="button" class="tab-btn" data-admin-tab="reports">Báo cáo</button>
               <button type="button" class="tab-btn" data-admin-tab="tickets">Hỗ trợ</button>
               <button type="button" class="tab-btn" data-admin-tab="bots">Bot 24/24 &amp; API</button>
@@ -983,6 +1006,30 @@
             </div>
 
             <div id="admin-panel-body" class="stack"></div>
+          </section>
+
+          <!-- 11. VIEW: THÔNG BÁO & HOẠT ĐỘNG (TRANG ĐẦY ĐỦ) -->
+          <section id="view-notifications" class="view-section hidden">
+            <div class="section-head">
+              <div>
+                <button type="button" id="notif-back-profile-btn" class="btn btn-ghost btn-sm mb-6">← Quay lại Hồ sơ</button>
+                <h1 class="page-title">Thông báo &amp; Hoạt động</h1>
+                <p class="page-sub">Xem toàn bộ thông báo, theo dõi, bình luận, lượt tim và mục đã lưu</p>
+              </div>
+              <div class="row">
+                <button type="button" id="notif-page-compose-btn" class="btn btn-primary btn-sm hidden" data-open-notif-compose="1">+ Đăng thông báo</button>
+              </div>
+            </div>
+
+            <div class="genre-tabs msg-tabs-scroll" id="notif-page-tabs" role="tablist" aria-label="Danh mục thông báo và hoạt động">
+              <button type="button" class="tab-btn is-active" data-notif-subtab="notifications" role="tab" aria-selected="true">Thông báo</button>
+              <button type="button" class="tab-btn" data-notif-subtab="follows" role="tab" aria-selected="false">Theo dõi</button>
+              <button type="button" class="tab-btn" data-notif-subtab="comments" role="tab" aria-selected="false">Bình luận</button>
+              <button type="button" class="tab-btn" data-notif-subtab="likes" role="tab" aria-selected="false">Tim</button>
+              <button type="button" class="tab-btn" data-notif-subtab="saves" role="tab" aria-selected="false">Lưu</button>
+            </div>
+
+            <div id="notif-page-body" class="stack"></div>
           </section>
         </main>
 
