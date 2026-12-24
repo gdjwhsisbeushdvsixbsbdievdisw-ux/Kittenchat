@@ -3,8 +3,9 @@ import path from 'path';
 import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
-  const apiBase = String(process.env.VITE_API_BASE || '').trim().replace(/\/+$/, '');
   const isPagesBuild = process.env.GITHUB_PAGES === 'true';
+  const rawApiBase = String(process.env.VITE_API_BASE || '').trim().replace(/\/+$/, '');
+  const apiBase = rawApiBase || (isPagesBuild ? 'https://kittenchat.onrender.com' : '');
   return {
     base: './',
     plugins: [

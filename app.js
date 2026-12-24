@@ -916,6 +916,8 @@
     }
   }
 
+  var DEFAULT_PAGES_API_BASE = 'https://kittenchat.onrender.com';
+
   function getApiBaseUrl() {
     try {
       if (typeof location !== 'undefined' && location.search) {
@@ -929,7 +931,12 @@
       var stored = normalizeApiBase(localStorage.getItem(STORAGE_KEYS.apiBase) || '');
       if (stored) return stored;
     } catch (_e) {}
-    return normalizeApiBase(RUNTIME.apiBase || '');
+    var runtimeBase = normalizeApiBase(RUNTIME.apiBase || '');
+    if (runtimeBase) return runtimeBase;
+    if (typeof location !== 'undefined' && /\.github\.io$/i.test(location.hostname)) {
+      return DEFAULT_PAGES_API_BASE;
+    }
+    return '';
   }
 
   function setApiBaseUrl(raw) {
@@ -3824,14 +3831,19 @@
       renderAll();
     } catch (err) {
       var code = (err && err.code) || '';
+      var host = typeof location !== 'undefined' && location.hostname ? location.hostname : '';
       if (code === 'auth/popup-blocked') {
-        toast('Trình duyệt hoặc khung nhúng đang chặn cửa sổ bật lên của Google. Hãy cho phép popup, mở trang ở tab mới, hoặc dùng Đăng ký OTP / Email.', 'error');
+        toast('Trình duyệt đang chặn cửa sổ bật lên của Google. Hãy cho phép popup, mở trang bằng Chrome ngoài, hoặc dùng Đăng ký OTP / Email.', 'error');
       } else if (code === 'auth/unauthorized-domain') {
-        toast('Tên miền hiện tại chưa được cấp quyền Google Firebase. Hãy dùng Đăng ký OTP / Email bên dưới.', 'error');
+        toast('Tên miền "' + host + '" chưa được thêm vào Firebase Console → Authentication → Settings → Authorized domains.', 'error');
+      } else if (code === 'auth/operation-not-allowed') {
+        toast('Chưa bật nhà cung cấp Google trong Firebase Console → Authentication → Sign-in method.', 'error');
       } else if (code === 'auth/popup-closed-by-user') {
         toast('Bạn đã đóng cửa sổ đăng nhập Google.', 'error');
+      } else if (err && err.status === 404) {
+        toast('Máy chủ chưa có cấu hình Firebase Web (/api/auth/firebase-config). Hãy kiểm tra file firebase-applet-config.json trên GitHub/Render.', 'error');
       } else {
-        toast((err && err.message) || 'Không thể đăng nhập bằng Google lúc này. Hãy thử Đăng ký OTP hoặc Email.', 'error');
+        toast((err && err.message) || 'Không thể đăng nhập bằng Google lúc này. Hãy thử lại sau khi máy chủ thức dậy hoặc dùng Đăng ký OTP / Email.', 'error');
       }
     }
   }
