@@ -42,7 +42,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='36' font-weight='800' fill='%23ffffff'%3ES%3C/text%3E%3C/svg%3E"
     />
     <link rel="alternate icon" href="./favicon.ico" />
-    <link rel="apple-touch-icon" href="./favicon.ico" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -141,6 +141,7 @@
               <div id="sidebar-user-sub" class="sidebar-user-sub truncate">Cấp 1 · Khách</div>
             </div>
           </div>
+          <button type="button" id="sidebar-install-btn" class="btn btn-sm btn-full pwa-install-btn hidden">Cài đặt ứng dụng</button>
           <div class="sidebar-util-row">
             <button type="button" id="sidebar-auth-btn" class="btn btn-primary btn-sm flex-fill">Đăng nhập</button>
             <button type="button" id="sound-toggle-btn" class="icon-btn" title="Bật / tắt âm thanh" aria-label="Âm thanh giao diện">
@@ -173,6 +174,7 @@
           </form>
 
           <div class="topbar-actions">
+            <button type="button" id="topbar-install-btn" class="btn btn-sm pwa-install-btn hide-mobile-sm hidden">Cài đặt ứng dụng</button>
             <button type="button" id="mobile-search-toggle-btn" class="icon-btn mobile-search-toggle" title="Tìm kiếm" aria-label="Mở tìm kiếm" aria-expanded="false" aria-controls="global-search-form">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             </button>
@@ -189,6 +191,11 @@
             </button>
           </div>
         </header>
+
+        <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
+          <span class="offline-dot" aria-hidden="true"></span>
+          <span>Đang ngoại tuyến — Chỉ xem nhân vật và tin nhắn đã lưu trên máy.</span>
+        </div>
 
         <main id="main-content" class="main-content" tabindex="-1">
           <!-- 1. VIEW: TRANG CHỦ -->
@@ -779,6 +786,7 @@
                   </div>
                   <div class="row">
                     <button type="button" id="profile-edit-btn" class="btn btn-primary btn-sm">Chỉnh sửa</button>
+                    <button type="button" id="profile-install-btn" class="btn btn-sm pwa-install-btn hidden">Cài đặt ứng dụng</button>
                     <button type="button" id="profile-admin-btn" class="btn btn-sm hidden" data-nav="admin">Quản trị</button>
                     <div class="menu-anchor">
                       <button type="button" class="icon-btn" data-menu-toggle="profile-more-menu" aria-label="Thêm tùy chọn hồ sơ" aria-expanded="false" aria-controls="profile-more-menu">⋯</button>

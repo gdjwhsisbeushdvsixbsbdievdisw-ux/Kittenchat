@@ -1225,6 +1225,253 @@
     writeJson(STORAGE_KEYS.annDismissed, state.annDismissed);
   }
 
+  var deferredPwaPrompt = null;
+
+  function isOffline() {
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+  }
+
+  function isStandalonePwa() {
+    try {
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+        return true;
+      }
+      if (typeof navigator !== 'undefined' && navigator.standalone === true) {
+        return true;
+      }
+    } catch (_e) {}
+    return false;
+  }
+
+  function isIosDevice() {
+    try {
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '').toLowerCase();
+      return /iphone|ipad|ipod/.test(ua);
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function updateInstallButtonsUi() {
+    var installed = isStandalonePwa();
+    document.querySelectorAll('.pwa-install-btn').forEach(function (btn) {
+      btn.classList.toggle('hidden', installed);
+    });
+  }
+
+  function updateConnectivityUi() {
+    var offline = isOffline();
+    var banner = document.getElementById('offline-banner');
+    if (banner) {
+      banner.classList.toggle('hidden', !offline);
+    }
+    var sendBtn = document.getElementById('chat-send-btn');
+    if (sendBtn) {
+      sendBtn.disabled = Boolean(state.isSendingChat || offline);
+      sendBtn.title = offline ? 'Đang ngoại tuyến — không thể gửi chat AI' : 'Gửi tin nhắn';
+      sendBtn.setAttribute('aria-label', offline ? 'Đang ngoại tuyến' : (state.isSendingChat ? 'Đang gửi' : 'Gửi'));
+    }
+    var continueBtn = document.getElementById('chat-continue-btn');
+    if (continueBtn) continueBtn.disabled = Boolean(state.isSendingChat || offline);
+    var aiSuggestChip = document.getElementById('chat-ai-suggest-chip');
+    if (aiSuggestChip) aiSuggestChip.disabled = offline;
+    var suggestBtn = document.getElementById('chat-suggest-btn');
+    if (suggestBtn) suggestBtn.disabled = offline;
+    var regenBtn = document.getElementById('chat-regen-btn');
+    if (regenBtn) regenBtn.disabled = Boolean(state.isSendingChat || offline);
+    var msgInput = document.getElementById('chat-message-input');
+    if (msgInput) {
+      msgInput.placeholder = offline ? 'Đang ngoại tuyến — chỉ xem lại tin nhắn đã tải' : 'Nhắn tin với nhân vật...';
+    }
+  }
+
+  async function triggerPwaInstall() {
+    if (isStandalonePwa()) {
+      updateInstallButtonsUi();
+      toast('Ứng dụng đã được cài đặt trên thiết bị.', 'success');
+      return;
+    }
+    if (deferredPwaPrompt) {
+      try {
+        await deferredPwaPrompt.prompt();
+        var choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPwaPrompt = null;
+          toast('Đã cài đặt ứng dụng Sublime!', 'success');
+          updateInstallButtonsUi();
+        }
+      } catch (_e) {
+        toast('Không thể mở hộp thoại cài đặt lúc này.', 'error');
+      }
+      return;
+    }
+    if (isIosDevice()) {
+      openGenericModal(
+        'Cài đặt ứng dụng Sublime',
+        '<p class="no-margin">1. Nhấn nút <strong>Chia sẻ (Share)</strong> trên thanh công cụ Safari.<br />2. Cuộn xuống và chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</p>',
+        '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đã hiểu</button>'
+      );
+      return;
+    }
+    openGenericModal(
+      'Cài đặt ứng dụng Sublime',
+      '<p class="no-margin">Nhấn biểu tượng <strong>Cài đặt</strong> trên thanh địa chỉ trình duyệt (Chrome/Edge) hoặc mở menu trình duyệt (⋮) → <strong>Cài đặt ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong>.</p>',
+      '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đã hiểu</button>'
+    );
+  }
+
+  function clearPrivateDeviceDataOnLogout() {
+    var privateKeys = [
+      STORAGE_KEYS.token,
+      STORAGE_KEYS.user,
+      STORAGE_KEYS.chats,
+      STORAGE_KEYS.memories,
+      STORAGE_KEYS.likes,
+      STORAGE_KEYS.saves,
+      STORAGE_KEYS.follows,
+      STORAGE_KEYS.unlocked,
+      STORAGE_KEYS.missions,
+      STORAGE_KEYS.txs,
+      STORAGE_KEYS.notifications,
+      STORAGE_KEYS.dms,
+      STORAGE_KEYS.groups,
+      STORAGE_KEYS.votedCouples,
+      STORAGE_KEYS.reports,
+      STORAGE_KEYS.tickets,
+      STORAGE_KEYS.diaries,
+      STORAGE_KEYS.affection,
+      STORAGE_KEYS.inventory,
+      STORAGE_KEYS.claimedEvents,
+      STORAGE_KEYS.checkin,
+      STORAGE_KEYS.personas,
+      STORAGE_KEYS.activePersonaId,
+      STORAGE_KEYS.xpBoostCharges,
+      STORAGE_KEYS.pendingRefCode
+    ];
+    try {
+      privateKeys.forEach(function (k) {
+        if (k) localStorage.removeItem(k);
+      });
+      // Strip private/draft characters and reset user directory to public stubs only
+      var publicChars = (state.characters || []).filter(function (c) {
+        return c && (!c.status || c.status === 'published') && !c.isPrivate;
+      });
+      state.characters = publicChars;
+      writeJson(STORAGE_KEYS.chars, publicChars);
+      state.users = SEED_USERS.map(function (u) {
+        return {
+          uid: u.uid,
+          displayName: u.displayName,
+          bio: u.bio,
+          avatarUrl: u.avatarUrl,
+          tier: u.tier,
+          staffRole: u.staffRole,
+          level: u.level
+        };
+      });
+      writeJson(STORAGE_KEYS.users, state.users);
+    } catch (_e) {}
+
+    setAuthToken('');
+    state.currentUser = Object.assign({}, guestAccount);
+    state.chats = {};
+    state.chatMemories = {};
+    state.chatQuickReplies = {};
+    state.likes = [];
+    state.saves = [];
+    state.follows = [];
+    state.unlockedChars = [];
+    state.missions = SEED_MISSIONS.map(function (m) { return Object.assign({}, m); });
+    state.transactions = [];
+    state.notifications = [];
+    state.dms = [];
+    state.groups = [];
+    state.votedCouples = [];
+    state.reports = [];
+    state.tickets = [];
+    state.diaries = {};
+    state.affection = {};
+    state.inventory = [];
+    state.claimedEvents = [];
+    state.checkin = { streak: 0, lastDate: '' };
+    state.personas = [];
+    state.activePersonaId = '';
+    state.xpBoostCharges = 0;
+    state.adminBots = [];
+    state.adminOtpLogs = [];
+    state.adminApiKeys = [];
+    state.adminChatModules = [];
+    state.adminVipOrders = [];
+    state.myVipOrders = [];
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PRIVATE_CACHES' });
+      }
+      if (typeof caches !== 'undefined' && caches.keys) {
+        caches.keys().then(function (names) {
+          names.forEach(function (name) {
+            if (name.indexOf('sublime-public-data') === 0) {
+              caches.delete(name).catch(function () {});
+            }
+          });
+        }).catch(function () {});
+      }
+      if (typeof window !== 'undefined' && typeof window.__sublimeFirebaseSignOut === 'function') {
+        Promise.resolve(window.__sublimeFirebaseSignOut()).catch(function () {});
+      }
+    } catch (_e) {}
+  }
+
+  function initPwaSupport() {
+    updateConnectivityUi();
+    updateInstallButtonsUi();
+
+    document.querySelectorAll('.pwa-install-btn').forEach(function (btn) {
+      btn.addEventListener('click', triggerPwaInstall);
+    });
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      updateInstallButtonsUi();
+    });
+
+    window.addEventListener('appinstalled', function () {
+      deferredPwaPrompt = null;
+      updateInstallButtonsUi();
+      toast('Đã cài đặt ứng dụng Sublime!', 'success');
+    });
+
+    window.addEventListener('online', function () {
+      updateConnectivityUi();
+      toast('Đã kết nối mạng trở lại.', 'success');
+      syncServerSession();
+    });
+
+    window.addEventListener('offline', function () {
+      state.serverOnline = false;
+      updateConnectivityUi();
+      toast('Đang ngoại tuyến. Bạn vẫn có thể xem nhân vật và tin nhắn đã tải.', 'error');
+    });
+
+    if (
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      typeof location !== 'undefined' &&
+      /^https?:$/i.test(location.protocol)
+    ) {
+      var regFn = function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+      };
+      if (document.readyState === 'complete') {
+        regFn();
+      } else {
+        window.addEventListener('load', regFn, { once: true });
+      }
+    }
+  }
+
   function isLocalDemoAccount() {
     var u = state.currentUser;
     if (!u || u.isGuest) return false;
@@ -1690,6 +1937,8 @@
         ? '<img src="' + escapeHtml(tAv) + '" alt="Avatar" referrerpolicy="no-referrer" />'
         : escapeHtml(firstLetter(u.displayName));
     }
+    updateConnectivityUi();
+    updateInstallButtonsUi();
   }
 
   var _menuSeq = 0;
@@ -3013,6 +3262,7 @@
       state.pendingMedia.videos.map(function (v, idx) {
         return '<span class="card-soft chat-tag-btn">' + escapeHtml(v.title || v.provider) + ' <button type="button" class="btn-ghost" data-remove-pending-vid="' + idx + '">×</button></span>';
       }).join('');
+    updateConnectivityUi();
   }
 
   function renderDailyCheckin() {
@@ -4223,6 +4473,10 @@
   }
 
   async function fetchAiQuickReplies() {
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Không thể tạo gợi ý AI mới lúc này.', 'error');
+      return;
+    }
     var c = getChar(state.activeCharId);
     var msgs = c ? getChatMessages(c.id) : [];
     var lastBot = msgs.slice().reverse().find(function (m) { return m.role === 'assistant'; });
@@ -4248,6 +4502,11 @@
   }
 
   async function requestAiReplyForCharacter(c, extraMessages) {
+    if (isOffline()) {
+      updateConnectivityUi();
+      toast('Đang ngoại tuyến. Kết nối mạng để trò chuyện với AI.', 'error');
+      return;
+    }
     var activeMod = state.chatModules.find(function (m) { return m.id === state.activeModuleId; }) || state.chatModules[0];
     if (activeMod && !isVipUser() && (activeMod.gemsCost > 0 || activeMod.goldCost > 0)) {
       if (isHttpOrigin() && (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount())) {
@@ -4350,6 +4609,11 @@
   }
 
   async function continueAiStory() {
+    if (isOffline()) {
+      updateConnectivityUi();
+      toast('Đang ngoại tuyến. Kết nối mạng để viết tiếp cùng AI.', 'error');
+      return;
+    }
     if (state.isSendingChat) return;
     var c = getChar(state.activeCharId) || state.characters[0];
     if (!c) return;
@@ -4425,6 +4689,11 @@
   }
 
   async function sendChatMessage(textOverride) {
+    if (isOffline()) {
+      updateConnectivityUi();
+      toast('Đang ngoại tuyến. Không thể gửi tin nhắn AI lúc này.', 'error');
+      return;
+    }
     if (state.isSendingChat) return;
     var input = document.getElementById('chat-message-input');
     var rawText = textOverride != null ? String(textOverride) : input ? input.value : '';
@@ -4655,6 +4924,10 @@
   }
 
   async function handleGoogleLogin() {
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Vui lòng kết nối mạng để đăng nhập Google.', 'error');
+      return;
+    }
     if (!isHttpOrigin()) {
       toast('Đăng nhập Google cần máy chủ Backend hoặc tên miền đã cấp quyền Firebase. Trên GitHub Pages / web tĩnh, bạn hãy dùng tab Đăng ký OTP hoặc Đăng nhập Email bên dưới (hoạt động không cần server), hoặc kết nối URL máy chủ.', 'error');
       return;
@@ -4666,6 +4939,7 @@
       var fbFsMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
       var app = fbAppMod.getApps().length ? fbAppMod.getApps()[0] : fbAppMod.initializeApp(cfg);
       var auth = fbAuthMod.getAuth(app);
+      window.__sublimeFirebaseSignOut = function () { return fbAuthMod.signOut(auth); };
       var db = cfg.firestoreDatabaseId
         ? fbFsMod.getFirestore(app, cfg.firestoreDatabaseId)
         : fbFsMod.getFirestore(app);
@@ -4781,7 +5055,12 @@
 
   // --- Server Hydration & Admin Sync ---
   async function syncServerSession() {
-    if (!isHttpOrigin()) return;
+    updateConnectivityUi();
+    if (!isHttpOrigin() || isOffline()) {
+      state.serverOnline = false;
+      renderAll();
+      return;
+    }
     try {
       var modRes = await apiFetch('/api/chat-modules');
       if (modRes && Array.isArray(modRes.modules) && modRes.modules.length) {
@@ -4806,9 +5085,7 @@
         }
       } catch (err) {
         if (err && err.status === 401 && !state.currentUser.isGuest) {
-          setAuthToken('');
-          state.currentUser = Object.assign({}, guestAccount);
-          persistAll();
+          clearPrivateDeviceDataOnLogout();
           toast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'error');
         }
       }
@@ -5889,13 +6166,11 @@
     });
 
     document.getElementById('profile-logout-btn').addEventListener('click', async function () {
-      if (isHttpOrigin() && state.authToken) {
+      if (isHttpOrigin() && state.authToken && !isOffline()) {
         try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (_e) {}
       }
-      setAuthToken('');
-      state.currentUser = Object.assign({}, guestAccount);
-      persistAll();
-      toast('Đã đăng xuất.', 'success');
+      clearPrivateDeviceDataOnLogout();
+      toast('Đã đăng xuất và xóa dữ liệu riêng trên máy.', 'success');
       renderAll();
     });
 
@@ -7979,6 +8254,7 @@
     }
   } catch (_e) {}
   bindStaticEvents();
+  initPwaSupport();
   var initialRoute = parseRouteHash();
   navigate(initialRoute.view, initialRoute.param, { replaceHash: true, preserveScroll: true });
   syncServerSession();
