@@ -1177,9 +1177,18 @@
     detailTab: 'about',
 
     chatModules: [
-      { id: 'mod-sublime-std', code: 'SUBLIME_STD', name: 'Sublime Standard', model: 'gemini-helium', gemsCost: 0, goldCost: 0, freeForVip: true, enabled: true, isDefault: true }
+      { id: 'mod-ai-spark', code: 'AI_SPARK', name: '✨ Spark', description: 'Phản hồi siêu tốc, tự nhiên, hỗ trợ nhìn ảnh và trò chuyện hằng ngày.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 2, goldCost: 0, freeForVip: false, enabled: true, isDefault: true },
+      { id: 'mod-ai-velvet', code: 'AI_VELVET', name: '💤 Velvet', description: 'Giọng điệu dịu dàng, lắng nghe sâu, chữa lành và tâm sự nhẹ nhàng.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 5, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-astral', code: 'AI_ASTRAL', name: '⭐ Astral', description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ ràng.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 8, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-glow', code: 'AI_GLOW', name: '🌟 Glow', description: 'Ấm áp, giàu cảm xúc và nhập vai liền mạch cho câu chuyện dài.', model: 'gemini-helium', speedTier: 'balanced', gemsCost: 12, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-mirage', code: 'AI_MIRAGE', name: '💫 Mirage', description: 'Mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại cuốn hút.', model: 'gemini-helium', speedTier: 'balanced', gemsCost: 20, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-pulse', code: 'AI_PULSE', name: '💦 Pulse', description: 'Rung động nồng nhiệt, gần gũi tinh tế và đầy cảm xúc sâu lắng.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 30, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-volt', code: 'AI_VOLT', name: '⚡ Volt', description: 'Phản ứng sắc bén, đối đáp thông minh và chiều sâu tâm lý trưởng thành.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 40, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-nova', code: 'AI_NOVA', name: '💥 Nova', description: 'Cao trào kịch tính, nhịp nhanh bùng nổ và tạo tình huống bất ngờ.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 55, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-midnight', code: 'AI_MIDNIGHT', name: '🌙 Midnight', description: 'Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng.', model: 'gemini-4-neon', speedTier: 'deep', gemsCost: 75, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-sovereign', code: 'AI_SOVEREIGN', name: '👑 Sovereign', description: 'Đỉnh cao nhập vai điện ảnh, trí nhớ tinh tế và hóa thân trọn vẹn.', model: 'gemini-4-neon', speedTier: 'deep', gemsCost: 100, goldCost: 0, freeForVip: false, enabled: true, isDefault: false }
     ],
-    activeModuleId: 'mod-sublime-std',
+    activeModuleId: 'mod-ai-spark',
     pendingMedia: { images: [], videos: [] },
     isSendingChat: false,
     adminBots: [],
@@ -3835,11 +3844,8 @@
   }
 
   function formatModuleOptionLabel(m) {
-    var priceParts = [];
-    if (m.gemsCost > 0) priceParts.push(m.gemsCost + ' Kim cương');
-    if (m.goldCost > 0) priceParts.push(m.goldCost + ' Xu');
-    if (!priceParts.length) return m.name + ' (Miễn phí)';
-    return m.name + (m.freeForVip ? ' (VIP miễn phí / ' + priceParts.join(', ') + ')' : ' (' + priceParts.join(', ') + ')');
+    var gems = Math.max(2, Math.min(100, Number(m.gemsCost) || 2));
+    return m.name + ' (' + gems + ' Kim cương)';
   }
 
   function renderChatRoom() {
@@ -3877,7 +3883,7 @@
     var hasMem = Boolean((state.chatMemories[c.id] || '').trim());
     var activePersona = getActivePersona();
     document.getElementById('chat-char-sub').textContent =
-      'Thiện cảm: ' + aff.stage + ' (' + aff.score + '/500) · Mô-đun: ' + (activeMod ? activeMod.name : 'Sublime Standard') +
+      'Thiện cảm: ' + aff.stage + ' (' + aff.score + '/500) · Mô-đun: ' + (activeMod ? activeMod.name : '✨ Spark') +
       (activePersona ? ' · Vai: ' + activePersona.name : '') +
       (hasMem ? ' · Đã ghi nhớ' : '');
 
@@ -3899,6 +3905,11 @@
       modSelect.innerHTML = enabledMods.map(function (m) {
         return '<option value="' + escapeHtml(m.id) + '"' + (m.id === state.activeModuleId ? ' selected' : '') + '>' + escapeHtml(formatModuleOptionLabel(m)) + '</option>';
       }).join('');
+    }
+    var modHint = document.getElementById('chat-module-hint');
+    if (modHint && activeMod) {
+      var hintGems = Math.max(2, Math.min(100, Number(activeMod.gemsCost) || 2));
+      modHint.textContent = (activeMod.description ? activeMod.description + ' · ' : '') + hintGems + ' Kim cương/lượt';
     }
 
     var typingEl = document.getElementById('chat-typing-indicator');
@@ -4597,7 +4608,7 @@
         mods.map(function (m) {
           return (
             '<div class="card row-between"><div><strong>' + escapeHtml(m.name) + '</strong>' +
-            '<div class="meta-line">' + escapeHtml(m.code) + ' · Model: ' + escapeHtml(m.model) + ' · Giá: ' + (m.gemsCost || 0) + ' KC / ' + (m.goldCost || 0) + ' Xu · ' + (m.enabled ? 'Đang bật' : 'Đã tắt') + '</div></div>' +
+            '<div class="meta-line">' + escapeHtml(m.code) + ' · Model: ' + escapeHtml(m.model) + ' · Giá: ' + Math.max(2, Math.min(100, Number(m.gemsCost) || 2)) + ' KC · ' + (m.enabled ? 'Đang bật' : 'Đã tắt') + '</div></div>' +
             '<div class="row"><span class="tabular meta-line">' + formatNumber(m.usageCount || 0) + ' lượt</span>' +
             '<button type="button" class="btn btn-sm" data-toggle-chat-module="' + escapeHtml(m.id) + '">' + (m.enabled ? 'Tắt' : 'Bật') + '</button></div></div>'
           );
@@ -5252,20 +5263,15 @@
       return;
     }
     var activeMod = state.chatModules.find(function (m) { return m.id === state.activeModuleId; }) || state.chatModules[0];
-    if (activeMod && !isVipUser() && (activeMod.gemsCost > 0 || activeMod.goldCost > 0)) {
-      if (isHttpOrigin() && (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount())) {
-        toast('Mô-đun trả phí yêu cầu đăng nhập tài khoản máy chủ. Đã chuyển về Sublime Standard.', 'error');
-        state.activeModuleId = 'mod-sublime-std';
-        activeMod = state.chatModules[0];
-      } else if (activeMod.gemsCost > 0 && (state.currentUser.gems || 0) < activeMod.gemsCost) {
-        toast('Không đủ ' + activeMod.gemsCost + ' Kim cương cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
-        state.activeModuleId = 'mod-sublime-std';
-        activeMod = state.chatModules[0];
-      } else if (activeMod.goldCost > 0 && (state.currentUser.coins || 0) < activeMod.goldCost && !activeMod.gemsCost) {
-        toast('Không đủ ' + activeMod.goldCost + ' Xu cho mô-đun ' + activeMod.name + '. Đã chuyển về Sublime Standard.', 'error');
-        state.activeModuleId = 'mod-sublime-std';
-        activeMod = state.chatModules[0];
-      }
+    var modGemsCost = Math.max(2, Math.min(100, Number(activeMod && activeMod.gemsCost) || 2));
+    if (isHttpOrigin() && (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount())) {
+      toast('Mô-đun AI yêu cầu đăng nhập tài khoản (2–100 Kim cương/lượt).', 'error');
+      openModal('auth-modal');
+      return;
+    }
+    if ((state.currentUser.gems || 0) < modGemsCost) {
+      toast('Không đủ ' + modGemsCost + ' Kim cương cho ' + (activeMod ? activeMod.name : 'mô-đun này') + ' (hiện có ' + (state.currentUser.gems || 0) + ' KC).', 'error');
+      return;
     }
 
     var sendBtn = document.getElementById('chat-send-btn');

@@ -2109,6 +2109,7 @@ function enforceOptionalChatApiKey(req: express.Request, res: express.Response):
 
 // --- ADMIN-MANAGED CHAT MODULES (NO PLAINTEXT KEYS EXPOSED) ---
 type ChatModuleModel = 'gemini-helium' | 'gemini-4-neon';
+type ChatModuleSpeedTier = 'instant' | 'balanced' | 'deep';
 
 interface ChatModuleRecord {
   id: string;
@@ -2116,6 +2117,7 @@ interface ChatModuleRecord {
   code: string;
   description: string;
   model: ChatModuleModel;
+  speedTier: ChatModuleSpeedTier;
   gemsCost: number;
   goldCost: number;
   freeForVip: boolean;
@@ -2130,20 +2132,23 @@ interface ChatModuleRecord {
 }
 
 const MAX_CHAT_MODULES = 30;
+const MIN_MODULE_GEMS = 2;
+const MAX_MODULE_GEMS = 100;
 const CHAT_MODULE_CODE_RE = /^[A-Z0-9_-]{2,40}$/;
 
 const chatModules = new Map<string, ChatModuleRecord>([
   [
-    'mod-sublime-std',
+    'mod-ai-spark',
     {
-      id: 'mod-sublime-std',
-      name: 'Sublime Standard',
-      code: 'SUBLIME_STD',
-      description: 'Phản hồi nhanh, hỗ trợ nhìn ảnh và hội thoại hằng ngày miễn phí.',
+      id: 'mod-ai-spark',
+      name: '✨ Spark',
+      code: 'AI_SPARK',
+      description: 'Phản hồi siêu tốc, tự nhiên, hỗ trợ nhìn ảnh và trò chuyện hằng ngày.',
       model: 'gemini-helium',
-      gemsCost: 0,
+      speedTier: 'instant',
+      gemsCost: 2,
       goldCost: 0,
-      freeForVip: true,
+      freeForVip: false,
       enabled: true,
       isDefault: true,
       apiKeySource: 'server_env',
@@ -2155,36 +2160,16 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-plus',
+    'mod-ai-velvet',
     {
-      id: 'mod-sublime-plus',
-      name: 'Sublime Plus',
-      code: 'SUBLIME_PLUS',
-      description: 'Cân bằng tốc độ và độ mượt mà cho nhập vai dài (miễn phí VIP).',
+      id: 'mod-ai-velvet',
+      name: '💤 Velvet',
+      code: 'AI_VELVET',
+      description: 'Giọng điệu dịu dàng, lắng nghe sâu, chữa lành và tâm sự nhẹ nhàng.',
       model: 'gemini-helium',
-      gemsCost: 0,
-      goldCost: 10,
-      freeForVip: true,
-      enabled: true,
-      isDefault: false,
-      apiKeySource: 'server_env',
-      apiKeyPrefix: 'ENV',
-      apiKeyLastFour: 'MINI',
-      scopedKeyId: null,
-      usageCount: 0,
-      updatedAt: new Date().toISOString(),
-    },
-  ],
-  [
-    'mod-sublime-pro',
-    {
-      id: 'mod-sublime-pro',
-      name: 'Sublime Neon Pro',
-      code: 'SUBLIME_PRO',
-      description: 'Mô-đun chuyên sâu cho cốt truyện phức tạp, văn phong giàu cảm xúc.',
-      model: 'gemini-4-neon',
-      gemsCost: 2,
-      goldCost: 20,
+      speedTier: 'instant',
+      gemsCost: 5,
+      goldCost: 0,
       freeForVip: false,
       enabled: true,
       isDefault: false,
@@ -2197,13 +2182,58 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-18plus',
+    'mod-ai-astral',
     {
-      id: 'mod-sublime-18plus',
-      name: '⚡ Sublime Midnight',
-      code: 'SUBLIME_BOLT',
-      description: 'Mô-đun ⚡ cao cấp cho cốt truyện đêm muộn, tâm lý trưởng thành & lãng mạn kịch tính.',
-      model: 'gemini-4-neon',
+      id: 'mod-ai-astral',
+      name: '⭐ Astral',
+      code: 'AI_ASTRAL',
+      description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ ràng.',
+      model: 'gemini-helium',
+      speedTier: 'instant',
+      gemsCost: 8,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-ai-glow',
+    {
+      id: 'mod-ai-glow',
+      name: '🌟 Glow',
+      code: 'AI_GLOW',
+      description: 'Ấm áp, giàu cảm xúc và nhập vai liền mạch cho câu chuyện dài.',
+      model: 'gemini-helium',
+      speedTier: 'balanced',
+      gemsCost: 12,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-ai-mirage',
+    {
+      id: 'mod-ai-mirage',
+      name: '💫 Mirage',
+      code: 'AI_MIRAGE',
+      description: 'Mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại cuốn hút.',
+      model: 'gemini-helium',
+      speedTier: 'balanced',
       gemsCost: 20,
       goldCost: 0,
       freeForVip: false,
@@ -2218,14 +2248,15 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-passion',
+    'mod-ai-pulse',
     {
-      id: 'mod-sublime-passion',
-      name: '⚡ Sublime Passion',
-      code: 'SUBLIME_PASSION',
-      description: 'Mô-đun ⚡ ái tình nồng nhiệt, rung động sâu sắc, những cử chỉ âu yếm tinh tế và gắn kết ngọt ngào.',
+      id: 'mod-ai-pulse',
+      name: '💦 Pulse',
+      code: 'AI_PULSE',
+      description: 'Rung động nồng nhiệt, gần gũi tinh tế và đầy cảm xúc sâu lắng.',
       model: 'gemini-4-neon',
-      gemsCost: 20,
+      speedTier: 'balanced',
+      gemsCost: 30,
       goldCost: 0,
       freeForVip: false,
       enabled: true,
@@ -2239,14 +2270,15 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-eclipse',
+    'mod-ai-volt',
     {
-      id: 'mod-sublime-eclipse',
-      name: '⚡ Sublime Eclipse',
-      code: 'SUBLIME_ECLIPSE',
-      description: 'Mô-đun ⚡ cốt truyện hắc ám, sắc thái chiếm hữu bí ẩn, giằng xé nội tâm và cấm đoán nghẹt thở.',
+      id: 'mod-ai-volt',
+      name: '⚡ Volt',
+      code: 'AI_VOLT',
+      description: 'Phản ứng sắc bén, đối đáp thông minh và chiều sâu tâm lý trưởng thành.',
       model: 'gemini-4-neon',
-      gemsCost: 20,
+      speedTier: 'balanced',
+      gemsCost: 40,
       goldCost: 0,
       freeForVip: false,
       enabled: true,
@@ -2260,14 +2292,15 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-noir',
+    'mod-ai-nova',
     {
-      id: 'mod-sublime-noir',
-      name: '⚡ Sublime Fantasy Noir',
-      code: 'SUBLIME_NOIR',
-      description: 'Mô-đun ⚡ kỳ ảo ma mị đêm muộn, thế giới huyễn tưởng tráng lệ cùng lời thoại điện ảnh sắc sảo.',
+      id: 'mod-ai-nova',
+      name: '💥 Nova',
+      code: 'AI_NOVA',
+      description: 'Cao trào kịch tính, nhịp nhanh bùng nổ và tạo tình huống bất ngờ.',
       model: 'gemini-4-neon',
-      gemsCost: 20,
+      speedTier: 'balanced',
+      gemsCost: 55,
       goldCost: 0,
       freeForVip: false,
       enabled: true,
@@ -2281,14 +2314,37 @@ const chatModules = new Map<string, ChatModuleRecord>([
     },
   ],
   [
-    'mod-sublime-velvet',
+    'mod-ai-midnight',
     {
-      id: 'mod-sublime-velvet',
-      name: '⚡ Sublime Velvet',
-      code: 'SUBLIME_VELVET',
-      description: 'Mô-đun ⚡ tự sự dịu dàng, lắng nghe tâm tư sâu kín, chữa lành cô đơn và tri kỷ lúc nửa đêm.',
+      id: 'mod-ai-midnight',
+      name: '🌙 Midnight',
+      code: 'AI_MIDNIGHT',
+      description: 'Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng.',
       model: 'gemini-4-neon',
-      gemsCost: 20,
+      speedTier: 'deep',
+      gemsCost: 75,
+      goldCost: 0,
+      freeForVip: false,
+      enabled: true,
+      isDefault: false,
+      apiKeySource: 'server_env',
+      apiKeyPrefix: 'ENV',
+      apiKeyLastFour: 'MINI',
+      scopedKeyId: null,
+      usageCount: 0,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  [
+    'mod-ai-sovereign',
+    {
+      id: 'mod-ai-sovereign',
+      name: '👑 Sovereign',
+      code: 'AI_SOVEREIGN',
+      description: 'Đỉnh cao nhập vai điện ảnh, trí nhớ tinh tế và hóa thân trọn vẹn.',
+      model: 'gemini-4-neon',
+      speedTier: 'deep',
+      gemsCost: 100,
       goldCost: 0,
       freeForVip: false,
       enabled: true,
@@ -2312,10 +2368,17 @@ function normalizeChatModuleCode(raw: unknown): string {
     .slice(0, 40);
 }
 
-function clampModuleCost(val: unknown, max: number): number {
+function clampModuleCost(val: unknown, max: number, min = 0): number {
   const n = Math.floor(Number(val));
-  if (!Number.isFinite(n) || n < 0) return 0;
+  if (!Number.isFinite(n) || n < min) return min;
   return Math.min(max, n);
+}
+
+function getThinkingLevelForModel(model: string, speedTier: ChatModuleSpeedTier): 'minimal' | 'low' | 'medium' {
+  if (model === 'gemini-3.5-flash-lite') return 'minimal';
+  if (model === 'gemini-helium') return speedTier === 'instant' ? 'minimal' : 'low';
+  // gemini-4-neon & gemini-4-hydrogen do not support 'minimal'
+  return speedTier === 'deep' ? 'medium' : 'low';
 }
 
 function toPublicChatModule(record: ChatModuleRecord) {
@@ -2329,6 +2392,7 @@ function toPublicChatModule(record: ChatModuleRecord) {
     code: record.code,
     description: record.description,
     model: record.model,
+    speedTier: record.speedTier,
     gemsCost: record.gemsCost,
     goldCost: record.goldCost,
     freeForVip: record.freeForVip,
@@ -4890,14 +4954,14 @@ async function createServer() {
   app.get('/api/chat-modules', apiLimiter, (_req, res) => {
     const modules = Array.from(chatModules.values())
       .filter((m) => m.enabled)
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.gemsCost - b.gemsCost || a.goldCost - b.goldCost)
+      .sort((a, b) => a.gemsCost - b.gemsCost || Number(b.isDefault) - Number(a.isDefault))
       .map(toPublicChatModule);
     return res.json({ modules });
   });
 
   app.get('/api/admin/chat-modules', apiLimiter, requireAdminCaller, (_req, res) => {
     const modules = Array.from(chatModules.values())
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name, 'vi'))
+      .sort((a, b) => a.gemsCost - b.gemsCost || Number(b.isDefault) - Number(a.isDefault))
       .map(toPublicChatModule);
     return res.json({ modules });
   });
@@ -4989,9 +5053,10 @@ async function createServer() {
       code: safeCode,
       description: safeDesc || '',
       model: safeModel,
-      gemsCost: clampModuleCost(gemsCost, 10000),
-      goldCost: clampModuleCost(goldCost, 100000),
-      freeForVip: Boolean(freeForVip),
+      speedTier: safeModel === 'gemini-4-neon' ? 'balanced' : 'instant',
+      gemsCost: clampModuleCost(gemsCost, MAX_MODULE_GEMS, MIN_MODULE_GEMS),
+      goldCost: 0,
+      freeForVip: false,
       enabled: enabled === undefined ? true : Boolean(enabled),
       isDefault: setDefault,
       apiKeySource,
@@ -5036,14 +5101,10 @@ async function createServer() {
       record.model = body.model;
     }
     if (body.gemsCost !== undefined) {
-      record.gemsCost = clampModuleCost(body.gemsCost, 10000);
+      record.gemsCost = clampModuleCost(body.gemsCost, MAX_MODULE_GEMS, MIN_MODULE_GEMS);
     }
-    if (body.goldCost !== undefined) {
-      record.goldCost = clampModuleCost(body.goldCost, 100000);
-    }
-    if (typeof body.freeForVip === 'boolean') {
-      record.freeForVip = body.freeForVip;
-    }
+    record.goldCost = 0;
+    record.freeForVip = false;
     if (typeof body.enabled === 'boolean') {
       if (record.isDefault && !body.enabled) {
         return res.status(400).json({ error: 'Không thể tắt mô-đun đang đặt làm mặc định.' });
@@ -5152,21 +5213,23 @@ async function createServer() {
 
       const activeModule = findChatModule(moduleId, moduleCode);
       const selectedModel: ChatModuleModel = activeModule?.model === 'gemini-4-neon' ? 'gemini-4-neon' : 'gemini-helium';
+      const activeSpeedTier: ChatModuleSpeedTier = activeModule?.speedTier || 'instant';
+      const effectiveGemsCost = clampModuleCost(activeModule?.gemsCost ?? MIN_MODULE_GEMS, MAX_MODULE_GEMS, MIN_MODULE_GEMS);
 
       if (!character?.name || !Array.isArray(messages) || messages.length === 0) {
         return res.status(400).json({ error: 'Thiếu thông tin nhân vật hoặc tin nhắn.' });
       }
 
-      // Server-side authoritative module fee verification
+      // Server-side authoritative module fee verification (no free tier; 2–100 gems)
       let billingCallerEmail = '';
       let billingAccount: RegisteredAccount | null = null;
       let chargeCurrency: 'gems' | 'coins' | null = null;
       let chargeAmount = 0;
 
-      if (activeModule && (activeModule.gemsCost > 0 || activeModule.goldCost > 0)) {
+      {
         const caller = await resolveAuthenticatedCaller(req);
         if (!caller || !caller.emailVerified) {
-          return res.status(401).json({ error: 'Mô-đun trả phí yêu cầu đăng nhập tài khoản để sử dụng.' });
+          return res.status(401).json({ error: 'Mô-đun AI yêu cầu đăng nhập tài khoản để sử dụng (2–100 Kim cương/lượt).' });
         }
         let account = serverAccounts.get(caller.email) || null;
         if (!account && caller.source === 'firebase' && caller.idToken) {
@@ -5178,31 +5241,15 @@ async function createServer() {
         if (account.isBanned) {
           return res.status(403).json({ error: 'Tài khoản hiện đang bị khóa.' });
         }
-        const isVipAccount =
-          account.tier === 'vip' ||
-          account.tier === 'vip_creator' ||
-          ['moderator', 'admin', 'super_admin', 'owner'].includes(account.staffRole);
-        if (!(activeModule.freeForVip && isVipAccount)) {
-          if (activeModule.gemsCost > 0) {
-            if ((Number(account.gems) || 0) < activeModule.gemsCost) {
-              return res.status(402).json({
-                error: `Không đủ ${activeModule.gemsCost} Kim cương cho mô-đun ${activeModule.name}.`,
-              });
-            }
-            chargeCurrency = 'gems';
-            chargeAmount = activeModule.gemsCost;
-          } else if (activeModule.goldCost > 0) {
-            if ((Number(account.coins) || 0) < activeModule.goldCost) {
-              return res.status(402).json({
-                error: `Không đủ ${activeModule.goldCost} Xu cho mô-đun ${activeModule.name}.`,
-              });
-            }
-            chargeCurrency = 'coins';
-            chargeAmount = activeModule.goldCost;
-          }
-          billingCallerEmail = caller.email;
-          billingAccount = account;
+        if ((Number(account.gems) || 0) < effectiveGemsCost) {
+          return res.status(402).json({
+            error: `Không đủ ${effectiveGemsCost} Kim cương cho mô-đun ${activeModule?.name || '✨ Spark'}.`,
+          });
         }
+        chargeCurrency = 'gems';
+        chargeAmount = effectiveGemsCost;
+        billingCallerEmail = caller.email;
+        billingAccount = account;
       }
 
       if (!process.env.GEMINI_API_KEY) {
@@ -5239,31 +5286,27 @@ async function createServer() {
         ? `\nGhi chú bộ nhớ cuộc trò chuyện: ${memoryNote.trim().slice(0, 1500)}`
         : '';
 
-      const isMatureModule =
-        Boolean(activeModule?.name?.includes('⚡')) ||
-        Boolean(activeModule?.name?.includes('18+')) ||
-        activeModule?.code === 'SUBLIME_BOLT' ||
-        activeModule?.code === 'SUBLIME_PASSION' ||
-        activeModule?.code === 'SUBLIME_ECLIPSE' ||
-        activeModule?.code === 'SUBLIME_NOIR' ||
-        activeModule?.code === 'SUBLIME_VELVET' ||
-        activeModule?.code === 'SUBLIME_18_PLUS' ||
-        activeModule?.id === 'mod-sublime-18plus' ||
-        activeModule?.id?.startsWith('mod-sublime-');
-
       let moduleStyleInstruction = '';
-      if (activeModule?.code === 'SUBLIME_BOLT') {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Midnight): Tập trung chiều sâu tâm lý trưởng thành, cảm xúc mãnh liệt, căng thẳng lãng mạn và văn phong giàu kịch tính, tinh tế.';
-      } else if (activeModule?.code === 'SUBLIME_PASSION') {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Passion): Tập trung miêu tả chiều sâu rung động ái tình ngọt ngào, những cử chỉ âu yếm tinh tế, sự gắn kết tâm hồn sâu sắc và lời thoại nồng nàn say đắm.';
-      } else if (activeModule?.code === 'SUBLIME_ECLIPSE') {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Eclipse): Tập trung sắc thái hắc ám cuốn hút, tâm lý chiếm hữu mãnh liệt, sự bí ẩn cấm đoán và những xung đột nội tâm kịch tính, nghẹt thở.';
-      } else if (activeModule?.code === 'SUBLIME_NOIR') {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Fantasy Noir): Bút pháp điện ảnh ma mị tráng lệ, kỳ ảo đêm muộn, chiều sâu thế giới huyễn tưởng và đối thoại sắc sảo, đầy ẩn ý cuốn hút.';
-      } else if (activeModule?.code === 'SUBLIME_VELVET') {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡ (Sublime Velvet): Giọng điệu thì thầm ân cần, lắng nghe và thấu cảm sâu sắc những góc khuất thầm kín, chữa lành tâm hồn và bầu không khí tri kỷ thân mật tuyệt đối.';
-      } else if (isMatureModule) {
-        moduleStyleInstruction = 'Phong cách mô-đun ⚡: Khai thác chiều sâu tâm lý trưởng thành, sắc thái cảm xúc chân thực, tinh tế và đầy cuốn hút.';
+      if (activeModule?.code === 'AI_SPARK') {
+        moduleStyleInstruction = 'Phong cách ✨ Spark: Phản hồi nhanh gọn, tự nhiên, đúng tính cách và giữ nhịp hội thoại sôi nổi.';
+      } else if (activeModule?.code === 'AI_VELVET') {
+        moduleStyleInstruction = 'Phong cách 💤 Velvet: Giọng điệu dịu dàng, ân cần lắng nghe, chữa lành và tạo cảm giác bình yên thân mật.';
+      } else if (activeModule?.code === 'AI_ASTRAL') {
+        moduleStyleInstruction = 'Phong cách ⭐ Astral: Nhịp thoại gọn gàng, duyên dáng, giữ nét tính cách rõ ràng và lôi cuốn.';
+      } else if (activeModule?.code === 'AI_GLOW') {
+        moduleStyleInstruction = 'Phong cách 🌟 Glow: Lời thoại ấm áp, mượt mà, tinh tế và giàu sắc thái cảm xúc.';
+      } else if (activeModule?.code === 'AI_MIRAGE') {
+        moduleStyleInstruction = 'Phong cách 💫 Mirage: Không khí mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại giàu hình ảnh.';
+      } else if (activeModule?.code === 'AI_PULSE') {
+        moduleStyleInstruction = 'Phong cách 💦 Pulse: Miêu tả rung động nồng nhiệt, gần gũi tinh tế và sự gắn kết cảm xúc sâu sắc.';
+      } else if (activeModule?.code === 'AI_VOLT') {
+        moduleStyleInstruction = 'Phong cách ⚡ Volt: Phản ứng sắc bén, giàu kịch tính, căng thẳng lãng mạn và chiều sâu tâm lý trưởng thành.';
+      } else if (activeModule?.code === 'AI_NOVA') {
+        moduleStyleInstruction = 'Phong cách 💥 Nova: Cao trào kịch tính, nhịp đối đáp bùng nổ năng lượng và tình huống bất ngờ cuốn hút.';
+      } else if (activeModule?.code === 'AI_MIDNIGHT') {
+        moduleStyleInstruction = 'Phong cách 🌙 Midnight: Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng tinh tế.';
+      } else if (activeModule?.code === 'AI_SOVEREIGN') {
+        moduleStyleInstruction = 'Phong cách 👑 Sovereign: Đỉnh cao nhập vai điện ảnh, chú ý từng chi tiết bối cảnh, cảm xúc và tính nhất quán nhân vật.';
       }
 
       const safeAffectionStage = sanitizeText(affection?.stage, 40);
@@ -5399,6 +5442,7 @@ async function createServer() {
           model,
           input: inputSteps as unknown as string,
           system_instruction: systemInstruction,
+          generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
           stream: true,
           store: false,
         }));
@@ -5426,6 +5470,7 @@ async function createServer() {
         model,
         input: inputSteps as unknown as string,
         system_instruction: systemInstruction,
+        generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
         store: false,
       }));
 
@@ -5440,11 +5485,11 @@ async function createServer() {
       const updatedUser = commitChatModuleCharge();
       return res.json({
         reply,
-        moduleId: activeModule?.id || 'mod-sublime-std',
-        moduleCode: activeModule?.code || 'SUBLIME_STD',
-        moduleName: activeModule?.name || 'Sublime Standard',
-        gemsCost: activeModule?.gemsCost ?? 0,
-        goldCost: activeModule?.goldCost ?? 0,
+        moduleId: activeModule?.id || 'mod-ai-spark',
+        moduleCode: activeModule?.code || 'AI_SPARK',
+        moduleName: activeModule?.name || '✨ Spark',
+        gemsCost: effectiveGemsCost,
+        goldCost: 0,
         ...(updatedUser ? { user: updatedUser } : {}),
       });
     } catch (error) {
