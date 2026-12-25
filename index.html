@@ -182,19 +182,31 @@
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
               <span id="topbar-notif-count" class="notif-badge tabular hidden">0</span>
             </button>
-            <button type="button" id="theme-toggle-btn" class="icon-btn" title="Đổi sáng / tối" aria-label="Đổi sáng tối">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            <button type="button" id="theme-toggle-btn" class="icon-btn" title="Đổi sáng / tối" aria-label="Đổi sáng tối" aria-pressed="false">
+              <svg id="theme-icon-moon" class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+              <svg id="theme-icon-sun" class="ui-icon hidden" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
             </button>
             <button type="button" id="topbar-auth-trigger" class="btn btn-primary btn-sm">Đăng nhập</button>
-            <button type="button" id="topbar-avatar-btn" class="avatar-btn hidden" data-nav="profile" title="Hồ sơ cá nhân" aria-label="Hồ sơ cá nhân">
-              <span id="topbar-avatar-initial">S</span>
+            <button type="button" id="topbar-admin-btn" class="icon-btn hidden" data-nav="admin" title="Quản trị" aria-label="Quản trị">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l7.5 3.3v5.7c0 5-3.2 8.9-7.5 10-4.3-1.1-7.5-5-7.5-10V5.8L12 2.5z"/><path d="M9.5 12l1.8 1.8 3.7-3.8"/></svg>
+            </button>
+            <button type="button" id="topbar-settings-btn" class="icon-btn" title="Cài đặt" aria-label="Cài đặt">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
           </div>
         </header>
 
         <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
           <span class="offline-dot" aria-hidden="true"></span>
-          <span>Đang ngoại tuyến — Chỉ xem nhân vật và tin nhắn đã lưu trên máy.</span>
+          <span>Đang ngoại tuyến — Vẫn xem được hồ sơ, nhân vật, tin nhắn đã lưu; thay đổi sẽ chờ đồng bộ.</span>
+        </div>
+        <div id="sync-status-bar" class="sync-status-bar hidden" role="status" aria-live="polite">
+          <span id="sync-status-text" class="sync-status-text">Chờ đồng bộ</span>
+          <div class="row">
+            <button type="button" id="sync-retry-btn" class="btn btn-sm hidden">Thử lại</button>
+            <button type="button" id="sync-conflict-btn" class="btn btn-primary btn-sm hidden">Chọn bản giữ</button>
+            <button type="button" id="sync-queue-btn" class="btn btn-ghost btn-sm">Hàng đợi</button>
+          </div>
         </div>
 
         <main id="main-content" class="main-content" tabindex="-1">
@@ -747,16 +759,50 @@
               <div id="chat-suggest-row" class="chat-suggest-row hidden"></div>
 
               <form id="chat-send-form" class="chat-room-composer">
-                <div id="chat-pending-media" class="row hidden"></div>
+                <div id="chat-pending-media" class="chat-pending-media hidden"></div>
                 <div class="chat-input-pill">
                   <div class="menu-anchor menu-anchor--up">
                     <button type="button" class="icon-btn icon-btn--circle" data-menu-toggle="chat-plus-menu" aria-label="Đính kèm và gợi ý" aria-expanded="false" aria-controls="chat-plus-menu">
                       <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     </button>
-                    <div id="chat-plus-menu" class="popover-panel popover-panel--up hidden" role="menu">
-                      <label class="popover-item" role="menuitem">Gửi ảnh từ máy<input type="file" id="chat-image-upload" accept="image/*" multiple hidden /></label>
-                      <button type="button" id="chat-media-link-btn" class="popover-item" role="menuitem">Dán link YT / TikTok / Pin</button>
-                      <button type="button" id="chat-suggest-btn" class="popover-item" role="menuitem">Gợi ý câu trả lời</button>
+                    <div id="chat-plus-menu" class="popover-panel popover-panel--up chat-plus-grid hidden" role="menu">
+                      <button type="button" id="chat-diary-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                        <span>Nhật ký</span>
+                      </button>
+                      <button type="button" id="chat-phone-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                        <span>Điện thoại</span>
+                      </button>
+                      <button type="button" id="chat-memory-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+                        <span>Bộ nhớ</span>
+                      </button>
+                      <button type="button" id="chat-summary-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        <span>Tóm tắt trò chuyện</span>
+                      </button>
+                      <button type="button" id="chat-thoughts-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+                        <span>Suy nghĩ bên trong</span>
+                      </button>
+                      <button type="button" id="chat-dream-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                        <span>Giấc mơ</span>
+                      </button>
+                      <button type="button" id="chat-history-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Lịch sử trò chuyện</span>
+                      </button>
+                      <label class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <span>Ảnh / Tệp</span>
+                        <input type="file" id="chat-image-upload" accept="image/*,video/*,.txt,.pdf,.doc,.docx" multiple hidden />
+                      </label>
+                      <button type="button" id="chat-fav-btn" class="chat-grid-card" role="menuitem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span>Yêu thích</span>
+                      </button>
                     </div>
                   </div>
                   <textarea id="chat-message-input" class="chat-bare-input" rows="1" placeholder="Nhắn tin với nhân vật..."></textarea>
@@ -784,20 +830,8 @@
                     <h1 id="profile-name" class="page-title">Người dùng Sublime</h1>
                     <div id="profile-meta" class="meta-line">user@sublime.example · Thành viên</div>
                   </div>
-                  <div class="row">
+                  <div class="row profile-action-row">
                     <button type="button" id="profile-edit-btn" class="btn btn-primary btn-sm">Chỉnh sửa</button>
-                    <button type="button" id="profile-install-btn" class="btn btn-sm pwa-install-btn hidden">Cài đặt ứng dụng</button>
-                    <button type="button" id="profile-admin-btn" class="btn btn-sm hidden" data-nav="admin">Quản trị</button>
-                    <div class="menu-anchor">
-                      <button type="button" class="icon-btn" data-menu-toggle="profile-more-menu" aria-label="Thêm tùy chọn hồ sơ" aria-expanded="false" aria-controls="profile-more-menu">⋯</button>
-                      <div id="profile-more-menu" class="popover-panel hidden" role="menu">
-                        <button type="button" class="popover-item" data-nav="shop" role="menuitem">Cửa hàng</button>
-                        <button type="button" class="popover-item" data-nav="missions" role="menuitem">Nhiệm vụ &amp; Đổi mã</button>
-                        <button type="button" id="profile-open-levels-btn" class="popover-item" role="menuitem">Lộ trình 1–100</button>
-                        <button type="button" id="profile-password-btn" class="popover-item" role="menuitem">Đặt mật khẩu</button>
-                        <button type="button" id="profile-logout-btn" class="popover-item popover-item--danger hidden" role="menuitem">Đăng xuất</button>
-                      </div>
-                    </div>
                   </div>
                 </div>
 
@@ -1030,11 +1064,16 @@
           <span>Khám phá</span>
         </button>
         <button type="button" class="bottom-nav-item" data-nav="create">
-          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="bottom-nav-create-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
           <span>Tạo</span>
         </button>
         <button type="button" class="bottom-nav-item" data-nav="messages">
-          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8l-4 4V6a1 1 0 0 1 1-1z"/></svg>
+          <span class="bottom-nav-icon-wrap">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8l-4 4V6a1 1 0 0 1 1-1z"/></svg>
+            <span id="bottom-unread-count" class="bottom-nav-badge tabular hidden">0</span>
+          </span>
           <span>Tin nhắn</span>
         </button>
         <button type="button" class="bottom-nav-item" data-nav="profile">
@@ -1149,12 +1188,12 @@
 
     <!-- MODAL 3: ĐIỆN THOẠI NHÂN VẬT -->
     <div id="phone-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
-      <div class="modal-dialog">
+      <div class="modal-dialog phone-modal-dialog">
         <div class="modal-head">
           <h2 id="phone-modal-title" class="modal-title">Điện thoại nhân vật</h2>
           <button type="button" class="btn btn-sm" data-close-modal="phone-modal">Đóng</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body phone-modal-body">
           <div id="phone-modal-content" class="phone-frame"></div>
         </div>
       </div>
@@ -1240,13 +1279,6 @@
               <option value="short">Ngắn gọn</option>
               <option value="long">Chi tiết</option>
             </select>
-          </div>
-          <div class="drawer-divider"></div>
-          <div class="stack-sm">
-            <button type="button" id="chat-memory-btn" class="popover-item drawer-action">Bộ nhớ ngữ cảnh</button>
-            <button type="button" id="chat-phone-btn" class="popover-item drawer-action">Điện thoại nhân vật</button>
-            <button type="button" id="chat-diary-btn" class="popover-item drawer-action">Nhật ký</button>
-            <button type="button" id="chat-gift-btn" class="popover-item drawer-action">Tặng quà</button>
           </div>
           <div class="drawer-divider"></div>
           <div class="stack-sm">

@@ -1,7 +1,7 @@
 /* Sublime PWA Service Worker */
-const CACHE_SHELL = 'sublime-shell-v2';
-const CACHE_ASSETS = 'sublime-assets-v2';
-const CACHE_PUBLIC_DATA = 'sublime-public-data-v2';
+const CACHE_SHELL = 'sublime-shell-v3';
+const CACHE_ASSETS = 'sublime-assets-v3';
+const CACHE_PUBLIC_DATA = 'sublime-public-data-v3';
 
 const CORE_SHELL_URLS = [
   './',
@@ -113,6 +113,7 @@ function isNeverCachedApiOrAuth(url, request) {
     pathname.startsWith('/api/ai') ||
     pathname.startsWith('/api/media') ||
     pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/sync') ||
     pathname === '/api/chat' ||
     pathname.startsWith('/api/chat/')
   ) {

@@ -39,7 +39,9 @@
     xpBoostCharges: 'sublime_xp_boost_charges_v1',
     apiBase: 'sublime_api_base_v1',
     localAuth: 'sublime_local_auth_v1',
-    pendingRefCode: 'sublime_pending_ref_v1'
+    pendingRefCode: 'sublime_pending_ref_v1',
+    syncQueue: 'sublime_sync_queue_v1',
+    conflicts: 'sublime_conflicts_v1'
   };
 
   var SHOP_CATALOG = [
@@ -1023,6 +1025,7 @@
   }
 
   function shouldFallbackStaticAuth(err) {
+    if (isOffline()) return false;
     if (!isHttpOrigin()) return true;
     if (!err) return false;
     if (err.status === 404 || err.status === 405) return true;
@@ -1078,6 +1081,7 @@
       var errMsg = (data && data.error) || 'Lỗi kết nối máy chủ (' + res.status + ')';
       var err = new Error(errMsg);
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -1186,7 +1190,11 @@
     adminVipPaymentConfigured: false,
     myVipOrders: [],
     serverOnline: false,
-    otpCooldownTimer: null
+    otpCooldownTimer: null,
+    syncQueue: readArrayJson(STORAGE_KEYS.syncQueue, []),
+    conflicts: readArrayJson(STORAGE_KEYS.conflicts, []),
+    isFlushingSync: false,
+    idbReady: false
   };
 
   function persistAll() {
@@ -1223,6 +1231,639 @@
     writeJson(STORAGE_KEYS.nsfw, state.showNsfw);
     writeJson(STORAGE_KEYS.soundMuted, state.soundMuted);
     writeJson(STORAGE_KEYS.annDismissed, state.annDismissed);
+    writeJson(STORAGE_KEYS.syncQueue, Array.isArray(state.syncQueue) ? state.syncQueue : []);
+    writeJson(STORAGE_KEYS.conflicts, Array.isArray(state.conflicts) ? state.conflicts : []);
+    if (typeof syncStateToIndexedDb === 'function') syncStateToIndexedDb();
+    if (typeof renderSyncStatusBar === 'function') renderSyncStatusBar();
+  }
+
+  // --- IndexedDB Offline-First Persistence & FIFO Sync Engine ---
+  var IDB_NAME = 'sublime_offline_db';
+  var IDB_VERSION = 1;
+  var IDB_STORES = ['profiles', 'characters', 'messages', 'syncQueue', 'conflicts'];
+  var _idbPromise = null;
+  var _idbWriteChain = Promise.resolve();
+
+  function openOfflineDb() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (_idbPromise) return _idbPromise;
+    _idbPromise = new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open(IDB_NAME, IDB_VERSION);
+        req.onupgradeneeded = function (ev) {
+          var db = ev.target.result;
+          if (!db.objectStoreNames.contains('profiles')) db.createObjectStore('profiles', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('characters')) db.createObjectStore('characters', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('messages')) db.createObjectStore('messages', { keyPath: 'threadKey' });
+          if (!db.objectStoreNames.contains('syncQueue')) db.createObjectStore('syncQueue', { keyPath: 'opId' });
+          if (!db.objectStoreNames.contains('conflicts')) db.createObjectStore('conflicts', { keyPath: 'conflictId' });
+        };
+        req.onsuccess = function () {
+          var db = req.result;
+          db.onversionchange = function () {
+            db.close();
+            _idbPromise = null;
+          };
+          resolve(db);
+        };
+        req.onerror = function () {
+          _idbPromise = null;
+          resolve(null);
+        };
+      } catch (_e) {
+        resolve(null);
+      }
+    });
+    return _idbPromise;
+  }
+
+  function idbGetAll(storeName) {
+    return openOfflineDb().then(function (db) {
+      if (!db || !db.objectStoreNames.contains(storeName)) return [];
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(storeName, 'readonly');
+          var req = tx.objectStore(storeName).getAll();
+          req.onsuccess = function () { resolve(Array.isArray(req.result) ? req.result : []); };
+          req.onerror = function () { resolve([]); };
+        } catch (_e) {
+          resolve([]);
+        }
+      });
+    });
+  }
+
+  function idbReplaceStore(storeName, items) {
+    return openOfflineDb().then(function (db) {
+      if (!db || !db.objectStoreNames.contains(storeName)) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(storeName, 'readwrite');
+          var store = tx.objectStore(storeName);
+          store.clear();
+          (items || []).forEach(function (item) {
+            if (item && typeof item === 'object') {
+              try { store.put(item); } catch (_err) {}
+            }
+          });
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (_e) {
+          resolve();
+        }
+      });
+    });
+  }
+
+  function buildMessageStoreSnapshot() {
+    var rows = [];
+    Object.keys(state.chats || {}).forEach(function (cid) {
+      var list = state.chats[cid];
+      if (Array.isArray(list)) {
+        rows.push({ threadKey: 'chat:' + cid, kind: 'chat', threadId: cid, items: list.slice() });
+      }
+    });
+    (state.dms || []).forEach(function (dm) {
+      if (dm && dm.id) {
+        rows.push({ threadKey: 'dm:' + dm.id, kind: 'dm', threadId: dm.id, thread: Object.assign({}, dm) });
+      }
+    });
+    (state.groups || []).forEach(function (grp) {
+      if (grp && grp.id) {
+        rows.push({ threadKey: 'group:' + grp.id, kind: 'group', threadId: grp.id, thread: Object.assign({}, grp) });
+      }
+    });
+    return rows;
+  }
+
+  function syncStateToIndexedDb() {
+    var profileRecord = state.currentUser && !state.currentUser.isGuest
+      ? [{
+          id: 'current',
+          uid: state.currentUser.uid,
+          authToken: state.authToken || '',
+          user: Object.assign({}, state.currentUser),
+          checkin: Object.assign({}, state.checkin || { streak: 0, lastDate: '' }),
+          claimedEvents: (state.claimedEvents || []).slice(),
+          unlockedChars: (state.unlockedChars || []).slice(),
+          inventory: (state.inventory || []).slice(),
+          xpBoostCharges: Number(state.xpBoostCharges) || 0,
+          updatedAt: Date.now()
+        }]
+      : [];
+    var charSnapshot = (state.characters || []).map(function (c) { return Object.assign({}, c); });
+    var msgSnapshot = buildMessageStoreSnapshot();
+    var queueSnapshot = (state.syncQueue || []).map(function (q) { return Object.assign({}, q); });
+    var conflictSnapshot = (state.conflicts || []).map(function (cf) { return Object.assign({}, cf); });
+
+    _idbWriteChain = _idbWriteChain.then(function () {
+      return Promise.all([
+        idbReplaceStore('profiles', profileRecord),
+        idbReplaceStore('characters', charSnapshot),
+        idbReplaceStore('messages', msgSnapshot),
+        idbReplaceStore('syncQueue', queueSnapshot),
+        idbReplaceStore('conflicts', conflictSnapshot)
+      ]);
+    }).catch(function () {});
+    return _idbWriteChain;
+  }
+
+  function clearPrivateIndexedDbOnLogout() {
+    var publicChars = (state.characters || []).filter(function (c) {
+      return c && (!c.status || c.status === 'published') && !c.isPrivate;
+    });
+    _idbWriteChain = _idbWriteChain.then(function () {
+      return Promise.all([
+        idbReplaceStore('profiles', []),
+        idbReplaceStore('messages', []),
+        idbReplaceStore('syncQueue', []),
+        idbReplaceStore('conflicts', []),
+        idbReplaceStore('characters', publicChars)
+      ]);
+    }).catch(function () {});
+    return _idbWriteChain;
+  }
+
+  function isSyncableServerSession() {
+    var u = state.currentUser;
+    return Boolean(isHttpOrigin() && state.authToken && u && !u.isGuest && u.authSource !== 'local_web');
+  }
+
+  function hasPendingOrConflictEntity(entityType, entityId) {
+    var qHit = (state.syncQueue || []).some(function (op) {
+      return op.entityType === entityType && (!entityId || op.entityId === entityId);
+    });
+    if (qHit) return true;
+    return (state.conflicts || []).some(function (cf) {
+      return cf.entityType === entityType && (!entityId || cf.entityId === entityId);
+    });
+  }
+
+  function getEntitySyncInfo(entityType, entityId) {
+    var cf = (state.conflicts || []).find(function (item) {
+      return item.entityType === entityType && (!entityId || item.entityId === entityId);
+    });
+    if (cf) return { status: 'conflict', conflict: cf };
+    var op = (state.syncQueue || []).find(function (item) {
+      return item.entityType === entityType && (!entityId || item.entityId === entityId);
+    });
+    if (op) return { status: op.status === 'error' ? 'error' : 'pending', op: op };
+    return null;
+  }
+
+  function renderEntitySyncBadgeHtml(entityType, entityId, fallbackStatus) {
+    var info = getEntitySyncInfo(entityType, entityId);
+    if (info && info.status === 'conflict') {
+      return '<button type="button" class="sync-badge sync-badge--conflict" data-open-conflict="' + escapeHtml(info.conflict.conflictId) + '">Xung đột · Chọn bản</button>';
+    }
+    if (info && info.status === 'error') {
+      return '<button type="button" class="sync-badge sync-badge--error" data-retry-sync-op="' + escapeHtml(info.op.opId) + '">Lỗi · Thử lại</button>';
+    }
+    if ((info && info.status === 'pending') || fallbackStatus === 'pending') {
+      return '<span class="sync-badge sync-badge--pending">Chờ đồng bộ</span>';
+    }
+    if (fallbackStatus === 'error') {
+      return '<span class="sync-badge sync-badge--error">Lỗi đồng bộ</span>';
+    }
+    return '';
+  }
+
+  function renderSyncStatusBar() {
+    if (typeof document === 'undefined') return;
+    var bar = document.getElementById('sync-status-bar');
+    if (!bar) return;
+    var q = state.syncQueue || [];
+    var conflicts = state.conflicts || [];
+    if (!q.length && !conflicts.length && !state.isFlushingSync) {
+      bar.classList.add('hidden');
+      bar.classList.remove('is-error');
+      return;
+    }
+    var errCount = q.filter(function (op) { return op.status === 'error'; }).length;
+    var pendingCount = q.length;
+    var conflictCount = conflicts.length;
+    var textEl = document.getElementById('sync-status-text');
+    var retryBtn = document.getElementById('sync-retry-btn');
+    var conflictBtn = document.getElementById('sync-conflict-btn');
+    var parts = [];
+    if (state.isFlushingSync) {
+      parts.push('Đang đồng bộ dữ liệu lên máy chủ...');
+    } else if (pendingCount > 0) {
+      parts.push('Chờ đồng bộ (' + pendingCount + ' mục)');
+    }
+    if (errCount > 0) parts.push('Lỗi đồng bộ (' + errCount + ' mục)');
+    if (conflictCount > 0) parts.push('Xung đột giữa 2 máy (' + conflictCount + ' mục)');
+    if (textEl) textEl.textContent = parts.join(' · ') || 'Chờ đồng bộ';
+    bar.classList.remove('hidden');
+    bar.classList.toggle('is-error', errCount > 0 || conflictCount > 0);
+    if (retryBtn) {
+      retryBtn.classList.toggle('hidden', errCount === 0 && (isOffline() || pendingCount === 0));
+      retryBtn.disabled = Boolean(state.isFlushingSync || isOffline());
+    }
+    if (conflictBtn) {
+      conflictBtn.classList.toggle('hidden', conflictCount === 0);
+    }
+  }
+
+  function enqueueSyncOp(spec) {
+    var op = Object.assign({
+      opId: uid('op'),
+      createdAt: Date.now(),
+      status: 'pending',
+      retryCount: 0,
+      lastError: '',
+      forceOverwrite: false
+    }, spec || {});
+    if (!Array.isArray(state.syncQueue)) state.syncQueue = [];
+    state.syncQueue.push(op);
+    persistAll();
+    return op;
+  }
+
+  function formatConflictSnapshotHtml(entityType, dataObj) {
+    var d = dataObj || {};
+    var timeStr = d.updatedAt ? String(d.updatedAt).slice(0, 19).replace('T', ' ') : 'Chưa rõ';
+    if (entityType === 'profile') {
+      return (
+        '<div class="stack-sm">' +
+        '<div><strong>Tên:</strong> ' + escapeHtml(d.displayName || '—') + '</div>' +
+        '<div><strong>Tiểu sử:</strong> ' + escapeHtml(d.bio || 'Chưa có') + '</div>' +
+        '<div class="meta-line">Cập nhật: ' + escapeHtml(timeStr) + '</div>' +
+        '</div>'
+      );
+    }
+    return (
+      '<div class="stack-sm">' +
+      '<div><strong>Tên:</strong> ' + escapeHtml(d.name || '—') + '</div>' +
+      '<div><strong>Mô tả:</strong> ' + escapeHtml(d.shortDescription || '—') + '</div>' +
+      '<div><strong>Tính cách:</strong> ' + escapeHtml((d.personality || '—').slice(0, 140)) + '</div>' +
+      '<div class="meta-line">Cập nhật: ' + escapeHtml(timeStr) + '</div>' +
+      '</div>'
+    );
+  }
+
+  function openConflictResolutionModal(conflict) {
+    if (!conflict) return;
+    var labelTitle = conflict.entityType === 'profile' ? 'Xung đột dữ liệu Hồ sơ' : 'Xung đột dữ liệu Nhân vật';
+    openGenericModal(
+      labelTitle + ' — Chọn bản muốn giữ',
+      '<div class="stack-sm">' +
+      '<div class="card-soft">Dữ liệu <strong>' + escapeHtml(conflict.label || conflict.entityId) + '</strong> đã được chỉnh sửa trên thiết bị khác trong lúc bạn ngoại tuyến. Hệ thống không tự ý ghi đè.</div>' +
+      '<div class="conflict-grid">' +
+      '<div class="conflict-card conflict-card--local stack-sm">' +
+      '<strong>Bản trên máy này</strong>' +
+      formatConflictSnapshotHtml(conflict.entityType, conflict.localData) +
+      '</div>' +
+      '<div class="conflict-card stack-sm">' +
+      '<strong>Bản trên máy chủ</strong>' +
+      formatConflictSnapshotHtml(conflict.entityType, conflict.serverData) +
+      '</div></div></div>',
+      '<button type="button" class="btn btn-sm" id="conflict-keep-server-btn" data-resolve-conflict="' + escapeHtml(conflict.conflictId) + '" data-choice="server">Giữ bản trên máy chủ</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="conflict-keep-local-btn" data-resolve-conflict="' + escapeHtml(conflict.conflictId) + '" data-choice="local">Giữ bản trên máy này</button>'
+    );
+  }
+
+  function resolveConflictChoice(conflictId, choice) {
+    var idx = (state.conflicts || []).findIndex(function (c) { return c.conflictId === conflictId; });
+    if (idx === -1) return;
+    var cf = state.conflicts[idx];
+    state.conflicts.splice(idx, 1);
+
+    if (choice === 'server') {
+      if (cf.entityType === 'profile' && cf.serverData) {
+        state.currentUser = Object.assign({}, state.currentUser, {
+          displayName: cf.serverData.displayName || state.currentUser.displayName,
+          bio: typeof cf.serverData.bio === 'string' ? cf.serverData.bio : state.currentUser.bio,
+          avatarUrl: cf.serverData.avatarUrl || state.currentUser.avatarUrl,
+          updatedAt: cf.serverUpdatedAt || cf.serverData.updatedAt || new Date().toISOString(),
+          serverUpdatedAt: cf.serverUpdatedAt || cf.serverData.updatedAt || ''
+        });
+      } else if (cf.entityType === 'character' && cf.serverData) {
+        var cIdx = state.characters.findIndex(function (c) { return c.id === cf.entityId; });
+        if (cIdx !== -1) {
+          state.characters[cIdx] = Object.assign({}, state.characters[cIdx], cf.serverData, {
+            serverUpdatedAt: cf.serverUpdatedAt || cf.serverData.updatedAt || ''
+          });
+        } else {
+          state.characters.unshift(Object.assign({}, cf.serverData, {
+            serverUpdatedAt: cf.serverUpdatedAt || cf.serverData.updatedAt || ''
+          }));
+        }
+      }
+      persistAll();
+      closeModal('generic-modal');
+      toast('Đã giữ bản trên máy chủ và cập nhật dữ liệu.', 'success');
+      renderAll();
+      if ((state.conflicts || []).length > 0) {
+        openConflictResolutionModal(state.conflicts[0]);
+      }
+      return;
+    }
+
+    // Choice === 'local': re-enqueue with forceOverwrite + serverUpdatedAt and flush
+    enqueueSyncOp({
+      opId: uid('op'),
+      type: cf.opType || (cf.entityType === 'profile' ? 'profile_update' : 'character_update'),
+      entityType: cf.entityType,
+      entityId: cf.entityId,
+      label: cf.label || 'Ghi đè bản trên máy chủ',
+      payload: cf.localData,
+      baseUpdatedAt: cf.serverUpdatedAt || '',
+      forceOverwrite: true
+    });
+    closeModal('generic-modal');
+    persistAll();
+    renderAll();
+    if (!isOffline()) {
+      flushSyncQueue({ retryErrors: true });
+    } else {
+      toast('Đã chọn giữ bản trên máy này — Chờ đồng bộ.', 'success');
+    }
+  }
+
+  function openSyncQueueModal() {
+    var q = state.syncQueue || [];
+    var conflicts = state.conflicts || [];
+    var rowsHtml = '';
+    if (conflicts.length) {
+      rowsHtml += conflicts.map(function (cf) {
+        return (
+          '<div class="sync-queue-row">' +
+          '<div class="min-w-0"><strong>' + escapeHtml(cf.label || cf.entityId) + '</strong>' +
+          '<div class="meta-line">Xung đột sửa trên 2 máy — cần bạn chọn bản muốn giữ</div></div>' +
+          '<button type="button" class="btn btn-primary btn-sm shrink-0" data-open-conflict="' + escapeHtml(cf.conflictId) + '">Chọn bản</button>' +
+          '</div>'
+        );
+      }).join('');
+    }
+    if (q.length) {
+      rowsHtml += q.map(function (op) {
+        var statusBadge = op.status === 'error'
+          ? '<span class="sync-badge sync-badge--error">Lỗi</span>'
+          : (op.status === 'syncing'
+            ? '<span class="sync-badge sync-badge--pending">Đang gửi</span>'
+            : '<span class="sync-badge sync-badge--pending">Chờ đồng bộ</span>');
+        return (
+          '<div class="sync-queue-row">' +
+          '<div class="min-w-0"><div class="row"><strong>' + escapeHtml(op.label || op.type) + '</strong>' + statusBadge + '</div>' +
+          (op.lastError ? '<div class="meta-line">' + escapeHtml(op.lastError) + '</div>' : '') + '</div>' +
+          '<div class="row shrink-0">' +
+          '<button type="button" class="btn btn-sm" data-retry-sync-op="' + escapeHtml(op.opId) + '"' + (isOffline() ? ' disabled' : '') + '>Thử lại</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm btn-del-subtle" data-drop-sync-op="' + escapeHtml(op.opId) + '">Xóa</button>' +
+          '</div></div>'
+        );
+      }).join('');
+    }
+    if (!rowsHtml) {
+      rowsHtml = '<div class="empty-state">Tất cả thay đổi đã được đồng bộ lên máy chủ.</div>';
+    }
+    openGenericModal(
+      'Hàng đợi đồng bộ ngoại tuyến',
+      '<div class="stack-sm">' + rowsHtml + '</div>',
+      '<button type="button" class="btn btn-sm" data-close-modal="generic-modal">Đóng</button>' +
+      (q.length ? '<button type="button" class="btn btn-primary btn-sm" id="modal-retry-all-sync-btn"' + (isOffline() ? ' disabled' : '') + '>Đồng bộ tất cả ngay</button>' : '')
+    );
+  }
+
+  function advanceEntityBaseTimestamp(entityType, entityId, newServerUpdatedAt) {
+    if (!newServerUpdatedAt) return;
+    (state.syncQueue || []).forEach(function (nextOp) {
+      if (nextOp.entityType === entityType && nextOp.entityId === entityId) {
+        nextOp.baseUpdatedAt = newServerUpdatedAt;
+      }
+    });
+  }
+
+  async function flushSyncQueue(opts) {
+    if (state.isFlushingSync || isOffline() || !isSyncableServerSession()) {
+      renderSyncStatusBar();
+      return { syncedCount: 0 };
+    }
+    var ordered = (state.syncQueue || []).slice().sort(function (a, b) {
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+    if (!ordered.length) {
+      renderSyncStatusBar();
+      return { syncedCount: 0 };
+    }
+    var retryErrors = Boolean(opts && opts.retryErrors);
+    var onlyOpId = opts && opts.onlyOpId ? String(opts.onlyOpId) : '';
+    var targets = ordered.filter(function (op) {
+      if (onlyOpId) return op.opId === onlyOpId;
+      return op.status !== 'error' || retryErrors;
+    });
+    if (!targets.length) {
+      renderSyncStatusBar();
+      return { syncedCount: 0 };
+    }
+
+    state.isFlushingSync = true;
+    renderSyncStatusBar();
+    var syncedCount = 0;
+    var openedConflict = false;
+
+    try {
+      for (var i = 0; i < targets.length; i++) {
+        if (isOffline()) break;
+        var op = targets[i];
+        var liveIdx = state.syncQueue.findIndex(function (x) { return x.opId === op.opId; });
+        if (liveIdx === -1) continue;
+        var curOp = state.syncQueue[liveIdx];
+        curOp.status = 'syncing';
+        curOp.lastError = '';
+        renderSyncStatusBar();
+
+        try {
+          if (curOp.type === 'profile_update') {
+            var pRes = await apiFetch('/api/auth/sync-profile', {
+              method: 'POST',
+              body: JSON.stringify({
+                opId: curOp.opId,
+                displayName: curOp.payload && curOp.payload.displayName,
+                bio: curOp.payload && typeof curOp.payload.bio === 'string' ? curOp.payload.bio : '',
+                avatarUrl: curOp.payload && typeof curOp.payload.avatarUrl === 'string' ? curOp.payload.avatarUrl : '',
+                baseUpdatedAt: curOp.baseUpdatedAt || '',
+                forceOverwrite: Boolean(curOp.forceOverwrite)
+              })
+            });
+            state.syncQueue = state.syncQueue.filter(function (x) { return x.opId !== curOp.opId; });
+            if (pRes && pRes.user) {
+              var srvProfileTs = pRes.user.updatedAt || pRes.user.serverUpdatedAt || new Date().toISOString();
+              advanceEntityBaseTimestamp('profile', curOp.entityId, srvProfileTs);
+              applyServerUser(pRes.user, { allowProfileOverwrite: true });
+            }
+            syncedCount++;
+          } else if (curOp.type === 'character_create' || curOp.type === 'character_update') {
+            var cRes = await apiFetch('/api/sync/characters', {
+              method: 'POST',
+              body: JSON.stringify({
+                opId: curOp.opId,
+                character: curOp.payload,
+                baseUpdatedAt: curOp.baseUpdatedAt || '',
+                forceOverwrite: Boolean(curOp.forceOverwrite)
+              })
+            });
+            state.syncQueue = state.syncQueue.filter(function (x) { return x.opId !== curOp.opId; });
+            if (cRes && cRes.character) {
+              var srvCharTs = cRes.character.serverUpdatedAt || cRes.character.updatedAt || new Date().toISOString();
+              advanceEntityBaseTimestamp('character', curOp.entityId, srvCharTs);
+              var chIdx = state.characters.findIndex(function (c) { return c.id === cRes.character.id; });
+              if (chIdx !== -1) {
+                state.characters[chIdx] = Object.assign({}, state.characters[chIdx], cRes.character, {
+                  updatedAt: srvCharTs,
+                  serverUpdatedAt: srvCharTs
+                });
+              }
+            }
+            syncedCount++;
+          } else if (curOp.type === 'message_send') {
+            await apiFetch('/api/sync/messages', {
+              method: 'POST',
+              body: JSON.stringify({
+                opId: curOp.opId,
+                threadType: curOp.threadType,
+                threadId: curOp.threadId,
+                threadName: curOp.threadName,
+                message: curOp.payload
+              })
+            });
+            state.syncQueue = state.syncQueue.filter(function (x) { return x.opId !== curOp.opId; });
+            var listSrc = curOp.threadType === 'group' ? state.groups : state.dms;
+            var th = (listSrc || []).find(function (t) { return t.id === curOp.threadId; });
+            if (th && Array.isArray(th.messages)) {
+              var msgItem = th.messages.find(function (m) { return m.id === curOp.entityId; });
+              if (msgItem) msgItem.syncStatus = 'synced';
+            }
+            syncedCount++;
+          } else {
+            state.syncQueue = state.syncQueue.filter(function (x) { return x.opId !== curOp.opId; });
+          }
+          persistAll();
+        } catch (err) {
+          if (err && err.status === 409 && err.data && err.data.conflict) {
+            state.syncQueue = state.syncQueue.filter(function (x) { return x.opId !== curOp.opId; });
+            var conflictObj = {
+              conflictId: uid('cnf'),
+              opId: curOp.opId,
+              opType: curOp.type,
+              entityType: err.data.entityType || curOp.entityType,
+              entityId: err.data.entityId || curOp.entityId,
+              label: curOp.label || curOp.entityId,
+              localData: curOp.payload || {},
+              serverData: err.data.serverData || {},
+              serverUpdatedAt: err.data.serverUpdatedAt || '',
+              createdAt: Date.now()
+            };
+            state.conflicts = (state.conflicts || []).filter(function (existingCf) {
+              return !(existingCf.entityType === conflictObj.entityType && existingCf.entityId === conflictObj.entityId);
+            });
+            state.conflicts.push(conflictObj);
+            persistAll();
+            if (!openedConflict) {
+              openedConflict = true;
+              openConflictResolutionModal(conflictObj);
+            }
+            continue;
+          }
+          curOp.status = 'error';
+          curOp.retryCount = (curOp.retryCount || 0) + 1;
+          curOp.lastError = (err && err.message) || 'Lỗi đồng bộ với máy chủ';
+          persistAll();
+          if (err && err.status === 401) {
+            toast('Phiên đăng nhập hết hạn, vui lòng đăng nhập lại để đồng bộ.', 'error');
+          }
+          break;
+        }
+      }
+    } finally {
+      state.isFlushingSync = false;
+      persistAll();
+      renderAll();
+      if (syncedCount > 0 && (state.syncQueue || []).length === 0 && (state.conflicts || []).length === 0) {
+        toast('Đã đồng bộ xong ' + syncedCount + ' thay đổi lên máy chủ.', 'success');
+      }
+    }
+    return { syncedCount: syncedCount };
+  }
+
+  async function hydrateOfflineDb() {
+    try {
+      var results = await Promise.all([
+        idbGetAll('profiles'),
+        idbGetAll('characters'),
+        idbGetAll('messages'),
+        idbGetAll('syncQueue'),
+        idbGetAll('conflicts')
+      ]);
+      var profiles = results[0] || [];
+      var chars = results[1] || [];
+      var msgRecords = results[2] || [];
+      var idbQueue = results[3] || [];
+      var idbConflicts = results[4] || [];
+
+      if (idbQueue.length && !(state.syncQueue || []).length) {
+        state.syncQueue = idbQueue;
+      } else if (idbQueue.length && (state.syncQueue || []).length) {
+        var seenOp = {};
+        state.syncQueue.forEach(function (o) { seenOp[o.opId] = true; });
+        idbQueue.forEach(function (o) { if (o && o.opId && !seenOp[o.opId]) state.syncQueue.push(o); });
+      }
+      if (idbConflicts.length && !(state.conflicts || []).length) {
+        state.conflicts = idbConflicts;
+      }
+
+      var curProfRec = profiles.find(function (p) { return p && p.id === 'current' && p.user; });
+      if (curProfRec && curProfRec.user) {
+        if ((!state.authToken && curProfRec.authToken) || (state.currentUser && state.currentUser.isGuest)) {
+          if (curProfRec.authToken) setAuthToken(curProfRec.authToken);
+          state.currentUser = Object.assign({}, guestAccount, curProfRec.user, { isGuest: false });
+          if (curProfRec.checkin) state.checkin = curProfRec.checkin;
+          if (Array.isArray(curProfRec.claimedEvents)) state.claimedEvents = curProfRec.claimedEvents;
+          if (Array.isArray(curProfRec.unlockedChars)) state.unlockedChars = curProfRec.unlockedChars;
+          if (Array.isArray(curProfRec.inventory)) state.inventory = curProfRec.inventory;
+          if (typeof curProfRec.xpBoostCharges === 'number') state.xpBoostCharges = curProfRec.xpBoostCharges;
+        }
+      }
+
+      if (chars.length) {
+        var charById = {};
+        (state.characters || []).forEach(function (c) { if (c && c.id) charById[c.id] = c; });
+        chars.forEach(function (idbCh) {
+          if (!idbCh || !idbCh.id) return;
+          if (!charById[idbCh.id] || hasPendingOrConflictEntity('character', idbCh.id)) {
+            charById[idbCh.id] = Object.assign({}, charById[idbCh.id] || {}, idbCh);
+          }
+        });
+        state.characters = Object.keys(charById).map(function (k) { return charById[k]; });
+      }
+
+      if (msgRecords.length) {
+        msgRecords.forEach(function (rec) {
+          if (!rec) return;
+          if (rec.kind === 'chat' && rec.threadId && Array.isArray(rec.items)) {
+            if (!state.chats[rec.threadId] || !state.chats[rec.threadId].length) {
+              state.chats[rec.threadId] = rec.items;
+            }
+          } else if (rec.kind === 'dm' && rec.thread && rec.thread.id) {
+            if (!state.dms.some(function (d) { return d.id === rec.thread.id; })) {
+              state.dms.push(rec.thread);
+            }
+          } else if (rec.kind === 'group' && rec.thread && rec.thread.id) {
+            if (!state.groups.some(function (g) { return g.id === rec.thread.id; })) {
+              state.groups.push(rec.thread);
+            }
+          }
+        });
+      }
+      state.idbReady = true;
+      renderAll();
+      if (!isOffline() && isSyncableServerSession() && (state.syncQueue || []).length > 0) {
+        flushSyncQueue();
+      }
+    } catch (_e) {
+      state.idbReady = true;
+    }
   }
 
   var deferredPwaPrompt = null;
@@ -1346,7 +1987,9 @@
       STORAGE_KEYS.personas,
       STORAGE_KEYS.activePersonaId,
       STORAGE_KEYS.xpBoostCharges,
-      STORAGE_KEYS.pendingRefCode
+      STORAGE_KEYS.pendingRefCode,
+      STORAGE_KEYS.syncQueue,
+      STORAGE_KEYS.conflicts
     ];
     try {
       privateKeys.forEach(function (k) {
@@ -1397,12 +2040,17 @@
     state.personas = [];
     state.activePersonaId = '';
     state.xpBoostCharges = 0;
+    state.syncQueue = [];
+    state.conflicts = [];
+    state.isFlushingSync = false;
     state.adminBots = [];
     state.adminOtpLogs = [];
     state.adminApiKeys = [];
     state.adminChatModules = [];
     state.adminVipOrders = [];
     state.myVipOrders = [];
+    if (typeof clearPrivateIndexedDbOnLogout === 'function') clearPrivateIndexedDbOnLogout();
+    if (typeof renderSyncStatusBar === 'function') renderSyncStatusBar();
 
     try {
       if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.controller) {
@@ -1443,16 +2091,30 @@
       toast('Đã cài đặt ứng dụng Sublime!', 'success');
     });
 
+    var syncRetryBtn = document.getElementById('sync-retry-btn');
+    if (syncRetryBtn) syncRetryBtn.addEventListener('click', function () { flushSyncQueue({ retryErrors: true }); });
+    var syncConflictBtn = document.getElementById('sync-conflict-btn');
+    if (syncConflictBtn) {
+      syncConflictBtn.addEventListener('click', function () {
+        if ((state.conflicts || []).length) openConflictResolutionModal(state.conflicts[0]);
+      });
+    }
+    var syncQueueBtn = document.getElementById('sync-queue-btn');
+    if (syncQueueBtn) syncQueueBtn.addEventListener('click', openSyncQueueModal);
+    renderSyncStatusBar();
+
     window.addEventListener('online', function () {
       updateConnectivityUi();
-      toast('Đã kết nối mạng trở lại.', 'success');
+      renderSyncStatusBar();
+      toast('Đã kết nối mạng trở lại. Đang kiểm tra đồng bộ...', 'success');
       syncServerSession();
     });
 
     window.addEventListener('offline', function () {
       state.serverOnline = false;
       updateConnectivityUi();
-      toast('Đang ngoại tuyến. Bạn vẫn có thể xem nhân vật và tin nhắn đã tải.', 'error');
+      renderSyncStatusBar();
+      toast('Đang ngoại tuyến. Bạn vẫn có thể xem, sửa hồ sơ, tạo nhân vật và gửi tin nhắn để chờ đồng bộ.', 'error');
     });
 
     if (
@@ -1562,6 +2224,10 @@
   }
 
   function requireServerWalletSession(actionLabel) {
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Tính năng ' + (actionLabel || 'Xu / Kim cương') + ' cần kết nối mạng.', 'error');
+      return false;
+    }
     if (!isHttpOrigin()) return true;
     if (!state.authToken || !state.currentUser || state.currentUser.isGuest || isLocalDemoAccount()) {
       toast('Vui lòng đăng nhập tài khoản máy chủ để ' + (actionLabel || 'nhận hoặc sử dụng Xu / Kim cương') + '.', 'error');
@@ -1639,7 +2305,7 @@
     renderTopAndSidebar();
   }
 
-  function applyServerUser(srvUser) {
+  function applyServerUser(srvUser, opts) {
     if (!srvUser) return;
     var isDemo = srvUser.authSource === 'local_web' || !isHttpOrigin() || !state.authToken;
     var cur = state.currentUser || {};
@@ -1647,11 +2313,19 @@
       (cur.uid && srvUser.uid && cur.uid === srvUser.uid) ||
       (cur.email && srvUser.email && String(cur.email).toLowerCase() === String(srvUser.email).toLowerCase())
     );
-    var resolvedBio = typeof srvUser.bio === 'string'
-      ? srvUser.bio
-      : (sameUser && typeof cur.bio === 'string' ? cur.bio : '');
+    var keepPendingProfile = !(opts && opts.allowProfileOverwrite) && sameUser && hasPendingOrConflictEntity('profile');
+    var resolvedBio = keepPendingProfile && typeof cur.bio === 'string'
+      ? cur.bio
+      : (typeof srvUser.bio === 'string' ? srvUser.bio : (sameUser && typeof cur.bio === 'string' ? cur.bio : ''));
+    var resolvedName = keepPendingProfile && cur.displayName ? cur.displayName : (srvUser.displayName || cur.displayName || 'Thành viên');
+    var resolvedAvatar = keepPendingProfile && typeof cur.avatarUrl === 'string' ? cur.avatarUrl : (srvUser.avatarUrl || '');
+    var srvUpdatedAt = srvUser.updatedAt || srvUser.serverUpdatedAt || cur.serverUpdatedAt || '';
     state.currentUser = Object.assign({}, guestAccount, sameUser ? cur : {}, srvUser, {
+      displayName: resolvedName,
       bio: resolvedBio,
+      avatarUrl: resolvedAvatar,
+      updatedAt: keepPendingProfile && cur.updatedAt ? cur.updatedAt : srvUpdatedAt,
+      serverUpdatedAt: srvUpdatedAt,
       isGuest: false,
       staffRole: isDemo ? 'none' : (srvUser.staffRole || 'none')
     });
@@ -1861,22 +2535,35 @@
 
     document.querySelectorAll('[data-nav]').forEach(function (btn) {
       var navVal = btn.getAttribute('data-nav');
+      var isActive = false;
       if (btn.classList.contains('nav-item') && navVal === 'shop') {
-        btn.classList.toggle('is-active', isShopHub);
+        isActive = isShopHub;
       } else if (btn.classList.contains('nav-item') && navVal === 'profile') {
-        btn.classList.toggle('is-active', activeNav === 'profile' && !isShopHub);
+        isActive = activeNav === 'profile' && !isShopHub;
       } else {
-        btn.classList.toggle('is-active', navVal === activeNav);
+        isActive = navVal === activeNav;
+      }
+      btn.classList.toggle('is-active', isActive);
+      if (isActive) {
+        btn.setAttribute('aria-current', 'page');
+      } else {
+        btn.removeAttribute('aria-current');
       }
     });
 
     var unreadNotifs = state.notifications.filter(function (n) { return !n.read; }).length;
     var unreadDms = state.dms.reduce(function (s, d) { return s + (d.unread || 0); }, 0);
+    var unreadDmsLabel = unreadDms > 99 ? '99+' : String(unreadDms);
 
     var sideUnread = document.getElementById('sidebar-unread-count');
     if (sideUnread) {
-      sideUnread.textContent = String(unreadDms);
+      sideUnread.textContent = unreadDmsLabel;
       sideUnread.classList.toggle('hidden', unreadDms <= 0);
+    }
+    var bottomUnread = document.getElementById('bottom-unread-count');
+    if (bottomUnread) {
+      bottomUnread.textContent = unreadDmsLabel;
+      bottomUnread.classList.toggle('hidden', unreadDms <= 0);
     }
 
     var adminBtn = document.getElementById('sidebar-admin-btn');
@@ -1915,8 +2602,21 @@
     if (mWallet) mWallet.textContent = 'Lv.' + (u.level || 1) + ' · ' + formatNumber(u.gems || 0) + ' Kim cương · ' + formatNumber(u.coins || 0) + ' Xu';
     if (mSound) mSound.textContent = 'Âm thanh giao diện: ' + (state.soundMuted ? 'Tắt' : 'Bật');
     if (nfEl) {
-      nfEl.textContent = String(unreadNotifs);
+      nfEl.textContent = unreadNotifs > 99 ? '99+' : String(unreadNotifs);
       nfEl.classList.toggle('hidden', unreadNotifs <= 0);
+    }
+
+    var isDarkNow = document.documentElement.classList.contains('dark');
+    var themeMoon = document.getElementById('theme-icon-moon');
+    var themeSun = document.getElementById('theme-icon-sun');
+    var themeToggleEl = document.getElementById('theme-toggle-btn');
+    if (themeMoon && themeSun) {
+      themeMoon.classList.toggle('hidden', isDarkNow);
+      themeSun.classList.toggle('hidden', !isDarkNow);
+    }
+    if (themeToggleEl) {
+      themeToggleEl.setAttribute('aria-pressed', isDarkNow ? 'true' : 'false');
+      themeToggleEl.setAttribute('title', isDarkNow ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối');
     }
 
     var soundOn = document.getElementById('sound-icon-on');
@@ -1927,15 +2627,15 @@
     }
 
     var topAuth = document.getElementById('topbar-auth-trigger');
-    var topAvBtn = document.getElementById('topbar-avatar-btn');
-    var topAvInit = document.getElementById('topbar-avatar-initial');
+    var topAdminBtn = document.getElementById('topbar-admin-btn');
     if (topAuth) topAuth.classList.toggle('hidden', !u.isGuest);
-    if (topAvBtn) topAvBtn.classList.toggle('hidden', Boolean(u.isGuest));
-    if (topAvInit) {
-      var tAv = getSafeImageUrl(u.avatarUrl);
-      topAvInit.innerHTML = tAv
-        ? '<img src="' + escapeHtml(tAv) + '" alt="Avatar" referrerpolicy="no-referrer" />'
-        : escapeHtml(firstLetter(u.displayName));
+    if (topAdminBtn) {
+      var showAdmin = isAdminCaller();
+      topAdminBtn.classList.toggle('hidden', !showAdmin);
+      var onAdminView = state.view === 'admin';
+      topAdminBtn.classList.toggle('is-active', onAdminView);
+      if (onAdminView) topAdminBtn.setAttribute('aria-current', 'page');
+      else topAdminBtn.removeAttribute('aria-current');
     }
     updateConnectivityUi();
     updateInstallButtonsUi();
@@ -2015,6 +2715,7 @@
       deleteMenuHtml = '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-char="' + escapeHtml(c.id) + '">Xóa nhân vật</button>';
     }
 
+    var charSyncBadge = renderEntitySyncBadgeHtml('character', c.id);
     var metaLine = (c.authorName || 'Sublime') + ' · ' + formatNumber(c.chatCount || 0) + ' chat · ' + (liked ? '♥ ' : '♡ ') + formatNumber(c.likeCount || 0);
     return (
       '<article class="char-card">' +
@@ -2025,7 +2726,7 @@
       '<div class="char-card-scrim"></div>' +
       (flags.length ? '<span class="char-card-flag">' + escapeHtml(flags.join(' · ')) + '</span>' : '') +
       '<div class="char-card-overlay">' +
-      '<h3 class="char-card-title truncate">' + escapeHtml(c.name) + '</h3>' +
+      '<h3 class="char-card-title truncate">' + escapeHtml(c.name) + (charSyncBadge ? ' ' + charSyncBadge : '') + '</h3>' +
       '<p class="char-card-desc">' + escapeHtml(c.shortDescription || (c.greetings && c.greetings[0]) || '') + '</p>' +
       '<div class="char-card-overlay-meta tabular">' + escapeHtml(metaLine) + '</div>' +
       '</div></div>' +
@@ -2052,6 +2753,10 @@
 
   // --- View Renderers ---
   async function claimDailyCheckin() {
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Điểm danh nhận Xu / Kim cương cần kết nối mạng.', 'error');
+      return;
+    }
     if (isHttpOrigin()) {
       if (!requireServerWalletSession('điểm danh nhận thưởng')) return;
       try {
@@ -2520,7 +3225,8 @@
     var avBox = document.getElementById('detail-avatar-box');
     if (avBox) avBox.innerHTML = renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name);
 
-    document.getElementById('detail-name').textContent = c.name;
+    var detailBadge = renderEntitySyncBadgeHtml('character', c.id);
+    document.getElementById('detail-name').innerHTML = escapeHtml(c.name) + (detailBadge ? ' ' + detailBadge : '');
     var meta = [c.category || 'Nhân vật', 'Tác giả: ' + (c.authorName || 'Sublime'), formatNumber(c.chatCount || 0) + ' lượt chat'];
     if (c.type === 'html') meta.push('Thẻ HTML');
     if (c.isVipOnly) meta.push('Yêu cầu VIP');
@@ -2638,13 +3344,14 @@
             var dMsgs = Array.isArray(dm.messages) ? dm.messages : [];
             var last = dMsgs.length ? dMsgs[dMsgs.length - 1] : null;
             var dMenuId = 'dm-menu-' + (++_menuSeq);
+            var hasDmPending = dMsgs.some(function (m) { return m && (m.syncStatus === 'pending' || hasPendingOrConflictEntity('message', m.id)); });
             return (
               '<div class="inbox-row' + (dm.id === state.activeDmId ? ' is-active' : '') + '">' +
               '<button type="button" class="inbox-row-main" data-open-dm="' + escapeHtml(dm.id) + '">' +
               '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(dm.peerName)) + '</div>' +
               '<div class="flex-fill min-w-0">' +
               '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(dm.peerName) + '</strong>' +
-              (dm.unread ? '<span class="nav-count shrink-0">' + dm.unread + '</span>' : (dm.updatedAt ? '<span class="meta-line shrink-0">' + escapeHtml(dm.updatedAt) + '</span>' : '')) + '</div>' +
+              (hasDmPending ? '<span class="sync-badge sync-badge--pending shrink-0">Chờ đồng bộ</span>' : (dm.unread ? '<span class="nav-count shrink-0">' + dm.unread + '</span>' : (dm.updatedAt ? '<span class="meta-line shrink-0">' + escapeHtml(dm.updatedAt) + '</span>' : ''))) + '</div>' +
               '<p class="inbox-row-preview truncate">' + escapeHtml(last ? (last.sender === 'me' ? 'Bạn: ' + last.text : last.text) : 'Chưa có tin nhắn') + '</p>' +
               '</div></button>' +
               '<div class="menu-anchor shrink-0">' +
@@ -2671,10 +3378,11 @@
         var dmLog = document.getElementById('dm-chat-log');
         dmLog.innerHTML = activeDmMsgs.length
           ? activeDmMsgs.map(function (m, mIdx) {
+              var msgSyncHtml = renderEntitySyncBadgeHtml('message', m.id, m.syncStatus);
               return (
                 '<div class="chat-msg-wrap ' + (m.sender === 'me' ? 'chat-msg-wrap--user' : 'chat-msg-wrap--bot') + '">' +
                 '<div class="chat-msg ' + (m.sender === 'me' ? 'chat-msg-user' : 'chat-msg-bot') + '">' + escapeHtml(m.text) + '</div>' +
-                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' +
+                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' + msgSyncHtml +
                 '<button type="button" class="chat-msg-del" data-del-dm-msg="' + mIdx + '">Xóa</button></div></div>'
               );
             }).join('')
@@ -2693,13 +3401,14 @@
             var gMsgs = Array.isArray(g.messages) ? g.messages : [];
             var last = gMsgs.length ? gMsgs[gMsgs.length - 1] : null;
             var gMenuId = 'grp-menu-' + (++_menuSeq);
+            var hasGrpPending = gMsgs.some(function (m) { return m && (m.syncStatus === 'pending' || hasPendingOrConflictEntity('message', m.id)); });
             return (
               '<div class="inbox-row' + (g.id === state.activeGroupId ? ' is-active' : '') + '">' +
               '<button type="button" class="inbox-row-main" data-open-group="' + escapeHtml(g.id) + '">' +
               '<div class="avatar-sm inbox-avatar">' + escapeHtml(firstLetter(g.name)) + '</div>' +
               '<div class="flex-fill min-w-0">' +
               '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(g.name) + '</strong>' +
-              '<span class="meta-line shrink-0 tabular">' + (g.members || []).length + ' TV</span></div>' +
+              (hasGrpPending ? '<span class="sync-badge sync-badge--pending shrink-0">Chờ đồng bộ</span>' : '<span class="meta-line shrink-0 tabular">' + (g.members || []).length + ' TV</span>') + '</div>' +
               '<p class="inbox-row-preview truncate">' + escapeHtml(last ? last.sender + ': ' + last.text : (g.description || 'Chưa có tin nhắn')) + '</p>' +
               '</div></button>' +
               '<div class="menu-anchor shrink-0">' +
@@ -2732,10 +3441,11 @@
         gLog.innerHTML = activeGrpMsgs.length
           ? activeGrpMsgs.map(function (m, mIdx) {
               var isMe = m.sender === state.currentUser.displayName;
+              var grpSyncHtml = renderEntitySyncBadgeHtml('message', m.id, m.syncStatus);
               return (
                 '<div class="chat-msg-wrap ' + (isMe ? 'chat-msg-wrap--user' : 'chat-msg-wrap--bot') + '">' +
                 '<div class="chat-msg ' + (isMe ? 'chat-msg-user' : 'chat-msg-bot') + '"><strong>' + escapeHtml(m.sender) + ':</strong> ' + escapeHtml(m.text) + '</div>' +
-                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' +
+                '<div class="chat-msg-meta"><span>' + escapeHtml(m.time || '') + '</span>' + grpSyncHtml +
                 '<button type="button" class="chat-msg-del" data-del-group-msg="' + mIdx + '">Xóa</button></div></div>'
               );
             }).join('')
@@ -3198,37 +3908,46 @@
 
     var msgsList = getChatMessages(c.id);
     var logEl = document.getElementById('chat-messages-log');
-    logEl.innerHTML = msgsList.map(function (m, index) {
-      var imgsHtml = '';
-      if (Array.isArray(m.images) && m.images.length) {
-        imgsHtml =
-          '<div class="chat-msg-images">' +
-          m.images.map(function (img) {
-            return '<img src="' + escapeHtml(img.dataUrl) + '" alt="Ảnh đính kèm" referrerpolicy="no-referrer" />';
-          }).join('') +
-          '</div>';
-      }
-      var vidHtml = '';
-      if (Array.isArray(m.videos) && m.videos.length) {
-        vidHtml = m.videos.map(function (v) {
-          return '<div class="meta-line mt-6">Video ' + escapeHtml(v.provider) + ': ' + escapeHtml(v.title || v.url) + '</div>';
-        }).join('');
-      }
-      var isUser = m.role === 'user';
-      var avatarHtml = isUser
-        ? renderAvatarHtml(state.currentUser.avatarUrl, activePersona ? activePersona.name : state.currentUser.displayName, 'Bạn')
-        : renderAvatarHtml(c.avatarUrl, c.name, c.name);
-      return (
-        '<div class="chat-turn ' + (isUser ? 'chat-turn--user' : 'chat-turn--bot') + '">' +
-        '<div class="chat-turn-avatar">' + avatarHtml + '</div>' +
-        '<div class="chat-turn-content">' +
-        '<div class="chat-turn-bubble">' + escapeHtml(m.content || '') + imgsHtml + vidHtml + '</div>' +
-        '<div class="chat-turn-actions"><span>' + escapeHtml(m.createdAt || '') + '</span>' +
-        '<button type="button" class="chat-msg-copy" data-copy-msg="' + index + '">Sao chép</button>' +
-        '<button type="button" class="chat-msg-del" data-del-chat-msg="' + index + '">Xóa</button></div>' +
-        '</div></div>'
-      );
-    }).join('');
+    if (!msgsList.length) {
+      logEl.innerHTML =
+        '<div class="chat-empty-state">' +
+        '<div class="chat-empty-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, c.name) + '</div>' +
+        '<strong>' + escapeHtml(c.name) + '</strong>' +
+        '<p class="page-sub no-margin">Hãy gửi lời chào đầu tiên để bắt đầu cuộc trò chuyện.</p>' +
+        '</div>';
+    } else {
+      logEl.innerHTML = msgsList.map(function (m, index) {
+        var imgsHtml = '';
+        if (Array.isArray(m.images) && m.images.length) {
+          imgsHtml =
+            '<div class="chat-msg-images">' +
+            m.images.map(function (img) {
+              return '<img src="' + escapeHtml(img.dataUrl) + '" alt="Ảnh đính kèm" referrerpolicy="no-referrer" />';
+            }).join('') +
+            '</div>';
+        }
+        var vidHtml = '';
+        if (Array.isArray(m.videos) && m.videos.length) {
+          vidHtml = m.videos.map(function (v) {
+            return '<div class="meta-line mt-6">' + escapeHtml(v.provider || 'Tệp') + ': ' + escapeHtml(v.title || v.url) + '</div>';
+          }).join('');
+        }
+        var isUser = m.role === 'user';
+        var avatarHtml = isUser
+          ? renderAvatarHtml(state.currentUser.avatarUrl, activePersona ? activePersona.name : state.currentUser.displayName, 'Bạn')
+          : renderAvatarHtml(c.avatarUrl, c.name, c.name);
+        return (
+          '<div class="chat-turn ' + (isUser ? 'chat-turn--user' : 'chat-turn--bot') + '">' +
+          '<div class="chat-turn-avatar">' + avatarHtml + '</div>' +
+          '<div class="chat-turn-content">' +
+          '<div class="chat-turn-bubble">' + escapeHtml(m.content || '') + imgsHtml + vidHtml + '</div>' +
+          '<div class="chat-turn-actions"><span>' + escapeHtml(m.createdAt || '') + '</span>' +
+          '<button type="button" class="chat-msg-copy" data-copy-msg="' + index + '">Sao chép</button>' +
+          '<button type="button" class="chat-msg-del" data-del-chat-msg="' + index + '">Xóa</button></div>' +
+          '</div></div>'
+        );
+      }).join('');
+    }
     logEl.scrollTop = logEl.scrollHeight;
 
     var suggestRow = document.getElementById('chat-suggest-row');
@@ -3256,11 +3975,22 @@
     var totalPending = state.pendingMedia.images.length + state.pendingMedia.videos.length;
     pendingEl.classList.toggle('hidden', totalPending === 0);
     pendingEl.innerHTML =
-      state.pendingMedia.images.map(function (_img, idx) {
-        return '<span class="card-soft chat-tag-btn">Ảnh #' + (idx + 1) + ' <button type="button" class="btn-ghost" data-remove-pending-img="' + idx + '">×</button></span>';
+      state.pendingMedia.images.map(function (img, idx) {
+        var safeSrc = getSafeImageUrl(img && img.dataUrl);
+        return (
+          '<span class="pending-media-thumb">' +
+          (safeSrc ? '<img src="' + escapeHtml(safeSrc) + '" alt="Xem trước ảnh #' + (idx + 1) + '" />' : '<span>Ảnh #' + (idx + 1) + '</span>') +
+          '<button type="button" class="pending-media-remove" data-remove-pending-img="' + idx + '" aria-label="Xóa ảnh #' + (idx + 1) + '">×</button>' +
+          '</span>'
+        );
       }).join('') +
       state.pendingMedia.videos.map(function (v, idx) {
-        return '<span class="card-soft chat-tag-btn">' + escapeHtml(v.title || v.provider) + ' <button type="button" class="btn-ghost" data-remove-pending-vid="' + idx + '">×</button></span>';
+        return (
+          '<span class="pending-media-chip">' +
+          '<span class="truncate">' + escapeHtml(v.title || v.provider || 'Tệp') + '</span>' +
+          '<button type="button" class="pending-media-remove-inline" data-remove-pending-vid="' + idx + '" aria-label="Xóa tệp đính kèm">×</button>' +
+          '</span>'
+        );
       }).join('');
     updateConnectivityUi();
   }
@@ -3525,14 +4255,12 @@
     var avBox = document.getElementById('profile-avatar-box');
     avBox.innerHTML = renderAvatarHtml(u.avatarUrl, u.displayName, 'Avatar ' + u.displayName);
 
-    document.getElementById('profile-name').textContent = u.displayName || 'Khách Sublime';
+    var profSyncBadge = renderEntitySyncBadgeHtml('profile', u.uid);
+    document.getElementById('profile-name').innerHTML = escapeHtml(u.displayName || 'Khách Sublime') + (profSyncBadge ? ' ' + profSyncBadge : '');
     document.getElementById('profile-meta').textContent =
       (u.email || 'guest@sublime.local') + ' · ' + (STAFF_LABEL[u.staffRole || 'none'] || 'Thành viên') + ' · ' + (TIER_LABEL[u.tier || 'user'] || 'User') +
       (isLocalDemoAccount() ? ' · Chế độ demo, chưa kết nối máy chủ' : '');
     document.getElementById('profile-bio').textContent = u.bio || 'Chưa có tiểu sử cá nhân.';
-    document.getElementById('profile-logout-btn').classList.toggle('hidden', Boolean(u.isGuest));
-    var profAdminBtn = document.getElementById('profile-admin-btn');
-    if (profAdminBtn) profAdminBtn.classList.toggle('hidden', !isAdminCaller());
 
     document.getElementById('profile-level-stat').textContent = 'Lv.' + prog.level;
     document.getElementById('profile-gems-stat').textContent = formatNumber(u.gems || 0);
@@ -3682,6 +4410,11 @@
   }
 
   function renderAdmin() {
+    if (isOffline()) {
+      document.getElementById('admin-panel-body').innerHTML =
+        '<div class="empty-state">Khu vực Quản trị (Admin) cần kết nối mạng. Vui lòng kết nối lại internet để xem và thao tác quản trị.</div>';
+      return;
+    }
     if (!isAdminCaller()) {
       var demoNote = isLocalDemoAccount()
         ? ' Chế độ demo, chưa kết nối máy chủ.'
@@ -3986,6 +4719,7 @@
 
   function renderAll() {
     renderTopAndSidebar();
+    renderSyncStatusBar();
     if (state.view === 'home') renderHome();
     else if (state.view === 'explore') renderExplore();
     else if (state.view === 'create') renderCreate();
@@ -4009,12 +4743,14 @@
   function closeModal(id) {
     var m = document.getElementById(id);
     if (m) m.classList.add('hidden');
+    if (id === 'phone-modal') clearPhoneTimers();
   }
 
   function closeAllModals() {
     document.querySelectorAll('.modal-backdrop').forEach(function (m) {
       m.classList.add('hidden');
     });
+    clearPhoneTimers();
   }
 
   function openGenericModal(title, bodyHtml, footHtml) {
@@ -4061,6 +4797,10 @@
 
   async function openVipCheckoutModal(shopItem) {
     if (!shopItem) return;
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Thanh toán VIP và Xu / Kim cương cần kết nối mạng.', 'error');
+      return;
+    }
     var u = state.currentUser;
     if (!isHttpOrigin() || !state.authToken || !u || u.isGuest || u.authSource === 'local_web') {
       openGenericModal(
@@ -4354,6 +5094,10 @@
   }
 
   async function claimLevelRewards(levelOrAll) {
+    if (isOffline()) {
+      toast('Đang ngoại tuyến. Nhận thưởng Kim cương & Xu cần kết nối mạng.', 'error');
+      return;
+    }
     var u = state.currentUser;
     if (isHttpOrigin()) {
       if (!requireServerWalletSession('nhận thưởng cấp độ')) return;
@@ -4750,16 +5494,58 @@
     };
   }
 
+  var _phoneCallTimer = null;
+
+  function clearPhoneTimers() {
+    if (_phoneCallTimer) {
+      clearInterval(_phoneCallTimer);
+      _phoneCallTimer = null;
+    }
+  }
+
   async function openCharacterPhone() {
+    clearPhoneTimers();
     var c = getChar(state.activeCharId) || state.characters[0];
     if (!c) return;
     var aff = getAffectionInfo(c.id);
     var box = document.getElementById('phone-modal-content');
-    box.innerHTML = '<div class="phone-topbar"><span>Điện thoại của ' + escapeHtml(c.name) + '</span><span>100%</span></div><div class="phone-screen"><div class="page-sub">Đang đồng bộ dữ liệu trên máy nhân vật...</div></div>';
+    if (!box) return;
+
+    var now = new Date();
+    var timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    var dateStr = now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' });
+
+    function statusBarHtml() {
+      return (
+        '<div class="phone-statusbar">' +
+        '<span>' + escapeHtml(timeStr) + '</span>' +
+        '<div class="phone-dynamic-island" aria-hidden="true"><span class="phone-camera-lens"></span></div>' +
+        '<div class="phone-status-icons" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="15" width="3" height="6" rx="1"/><rect x="7" y="11" width="3" height="10" rx="1"/><rect x="12" y="7" width="3" height="14" rx="1"/><rect x="17" y="3" width="3" height="18" rx="1"/></svg>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>' +
+        '<svg viewBox="0 0 26 24" fill="none"><rect x="1" y="6" width="20" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="8.5" width="13" height="7" rx="1.2" fill="currentColor"/><path d="M23 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+        '</div></div>'
+      );
+    }
+
+    function homeBarHtml() {
+      return '<div class="phone-home-indicator-wrap"><button type="button" class="phone-home-indicator" data-phone-app="home" aria-label="Về màn hình chính"></button></div>';
+    }
+
+    box.innerHTML =
+      '<div class="phone-bezel-screen">' +
+      statusBarHtml() +
+      '<div class="phone-home" style="justify-content:center;align-items:center;text-align:center;">' +
+      '<div class="phone-owner-avatar" style="width:64px;height:64px;border-radius:18px;">' + renderAvatarHtml(c.avatarUrl, c.name, c.name) + '</div>' +
+      '<div style="font-size:15px;font-weight:700;">' + escapeHtml(c.name) + '</div>' +
+      '<div style="font-size:12px;opacity:.75;">Đang mở khóa điện thoại...</div>' +
+      '</div>' +
+      homeBarHtml() +
+      '</div>';
     openModal('phone-modal');
 
     var data = null;
-    if (isHttpOrigin()) {
+    if (isHttpOrigin() && !isOffline()) {
       try {
         var res = await apiFetch('/api/ai/character-phone', {
           method: 'POST',
@@ -4774,43 +5560,382 @@
         data = null;
       }
     }
+
+    var activeUserName = getActivePersona() ? getActivePersona().name : (state.currentUser.displayName || 'Bạn');
     if (!data) {
       data = {
-        userNickname: getActivePersona() ? getActivePersona().name : state.currentUser.displayName,
-        userNote: 'Người bạn luôn lắng nghe và trò chuyện thú vị.',
-        smsWithUser: [{ fromChar: true, text: 'Hôm nay bạn có rảnh ghé nói chuyện một lát không?' }],
-        notes: [{ title: 'Ghi chú riêng', body: 'Chuẩn bị thêm chủ đề mới cho cuộc trò chuyện tối nay.' }],
-        searches: ['Quán trà yên tĩnh', 'Sách hay cuối tuần'],
-        diaryEntry: { title: 'Nhật ký hôm nay', content: 'Một cuộc trò chuyện rất dễ chịu cùng ' + state.currentUser.displayName + '.' }
+        userNickname: activeUserName,
+        userNote: 'Người mình luôn muốn nhắn tin mỗi tối.',
+        npcContacts: [
+          {
+            name: 'Lan Anh',
+            phone: '0912 348 920',
+            role: 'Bạn thân',
+            messages: [
+              { fromChar: false, text: 'Tối nay đi uống trà không?' },
+              { fromChar: true, text: 'Chưa biết nữa, mình đang bận nhắn với ' + activeUserName + '.' }
+            ]
+          },
+          {
+            name: 'Hoàng Nam',
+            phone: '0984 510 332',
+            role: 'Đồng nghiệp',
+            messages: [
+              { fromChar: false, text: 'Gửi giúp mình tài liệu sáng mai nhé.' },
+              { fromChar: true, text: 'Ok, lát nữa mình gửi qua email.' }
+            ]
+          }
+        ],
+        smsWithUser: [
+          { fromChar: true, text: 'Hôm nay của bạn thế nào rồi?' },
+          { fromChar: false, text: 'Cũng ổn, chỉ hơi bận một chút thôi.' },
+          { fromChar: true, text: 'Lúc nào rảnh nhắn mình nghe nha.' }
+        ],
+        notes: [
+          { title: 'Nghĩ về ' + activeUserName, body: 'Nói chuyện với người này lúc nào cũng thấy dễ chịu.' },
+          { title: 'Việc cần làm', body: 'Mua trà hoa nhài, dọn bàn học, đọc nốt chương 4.' },
+          { title: 'Quán muốn ghé', body: 'Tiệm sách cũ ở góc phố gần công viên.' }
+        ],
+        searches: ['Quán cafe yên tĩnh mở muộn', 'Quà tặng ý nghĩa cho bạn', 'Thời tiết cuối tuần', 'Nhạc lo-fi đọc sách'],
+        events: [
+          { title: 'Gặp gỡ cuối tuần lúc 16:00' },
+          { title: 'Hoàn thành kế hoạch cá nhân' }
+        ],
+        diaryEntry: {
+          title: 'Một ngày nhẹ nhàng',
+          content: 'Hôm nay mình đã dành thời gian đọc lại vài tin nhắn cũ với ' + activeUserName + '. Tự nhiên thấy lòng yên bình hẳn.'
+        }
       };
     }
 
-    var secretHtml = aff.score >= 90
-      ? '<div class="card-soft"><strong>Tin nhắn nháp bí mật (Mở ở 90+ thiện cảm)</strong><div class="page-sub no-margin">"' + escapeHtml(c.name) + ' đã định nhắn: Hôm nay nhìn thấy bạn mỉm cười làm cả buổi tối của mình nhẹ nhõm hẳn..."</div></div>'
-      : '<div class="card-soft"><strong>Tin nhắn nháp bí mật</strong><div class="page-sub no-margin">Đạt 90/500 điểm thiện cảm để mở khóa (hiện tại: ' + aff.score + '/500).</div></div>';
+    var phoneState = {
+      app: 'home',
+      threadIdx: -1, // -1 = user thread, 0.. = npcContacts index
+      dialNumber: '',
+      callingTarget: null,
+      callSec: 0,
+      cartCount: 2,
+      orderedIds: {}
+    };
 
-    box.innerHTML =
-      '<div class="phone-topbar"><span>' + escapeHtml(c.name) + '</span><span class="tabular">' + escapeHtml(aff.stage) + ' · ' + aff.score + '/500</span></div>' +
-      '<div class="phone-screen">' +
-      '<div class="card-soft"><strong>Danh bạ lưu bạn là:</strong> ' + escapeHtml(data.userNickname) + '<div class="page-sub">' + escapeHtml(data.userNote) + '</div></div>' +
-      '<div class="card-soft stack-sm"><strong>Tin nhắn gần đây</strong>' +
-      (data.smsWithUser || []).map(function (s) {
-        return '<div class="text-xs">' + (s.fromChar ? escapeHtml(c.name) : escapeHtml(state.currentUser.displayName)) + ': ' + escapeHtml(s.text) + '</div>';
-      }).join('') + '</div>' +
-      '<div class="card-soft stack-sm"><strong>Ghi chú cá nhân</strong>' +
-      (data.notes || []).map(function (n) {
-        return '<div class="text-xs"><strong>' + escapeHtml(n.title) + ':</strong> ' + escapeHtml(n.body) + '</div>';
-      }).join('') + '</div>' +
-      secretHtml +
-      (data.diaryEntry
-        ? '<div class="card-soft"><strong>' + escapeHtml(data.diaryEntry.title) + '</strong><div class="page-sub">' + escapeHtml(data.diaryEntry.content) + '</div></div>'
-        : '') +
-      '</div>';
+    var shopItems = [
+      { id: 'sp-1', name: 'Trà hoa nhài thượng hạng', price: '85.000₫', status: 'Đang giao' },
+      { id: 'sp-2', name: 'Sổ tay bìa vải tối giản', price: '120.000₫', status: 'Trong giỏ' },
+      { id: 'sp-3', name: 'Đèn bàn ánh sáng ấm', price: '240.000₫', status: 'Yêu thích' }
+    ];
+
+    function iconSvg(kind) {
+      var map = {
+        sms: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>',
+        call: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.6 1 1 0 0 1-.25 1z"/></svg>',
+        notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+        map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+        wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M16 14h2"/></svg>',
+        shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>',
+        cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+        diary: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+        web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>'
+      };
+      return map[kind] || '';
+    }
+
+    function appTileHtml(appKey, label, iconClass, badge) {
+      return (
+        '<button type="button" class="phone-app-tile" data-phone-app="' + appKey + '">' +
+        '<span class="phone-app-icon ' + iconClass + '">' + iconSvg(appKey) +
+        (badge ? '<span class="phone-app-badge">' + badge + '</span>' : '') +
+        '</span>' +
+        '<span class="phone-app-label">' + escapeHtml(label) + '</span>' +
+        '</button>'
+      );
+    }
+
+    function formatCallTime(sec) {
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function renderPhone() {
+      var isHome = phoneState.app === 'home';
+      var isCalling = phoneState.app === 'calling';
+      var screenCls = 'phone-bezel-screen' + (isCalling ? ' is-call-active' : (isHome ? '' : ' is-app-open'));
+      var bodyHtml = '';
+
+      if (isHome) {
+        var npcCount = Array.isArray(data.npcContacts) ? data.npcContacts.length : 0;
+        bodyHtml =
+          '<div class="phone-home">' +
+          '<div class="phone-hero-clock">' +
+          '<div class="phone-hero-time">' + escapeHtml(timeStr) + '</div>' +
+          '<div class="phone-hero-date">' + escapeHtml(dateStr) + '</div>' +
+          '</div>' +
+          '<div class="phone-owner-widget">' +
+          '<div class="phone-owner-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, c.name) + '</div>' +
+          '<div class="phone-owner-meta">' +
+          '<div class="phone-owner-name">' + escapeHtml(c.name) + '</div>' +
+          '<div class="phone-owner-sub">' + escapeHtml(aff.stage) + ' · ' + aff.score + '/500</div>' +
+          '</div></div>' +
+          '<div class="phone-app-grid">' +
+          appTileHtml('sms', 'Tin nhắn', 'phone-icon--sms', npcCount + 1) +
+          appTileHtml('call', 'Gọi điện', 'phone-icon--call', 0) +
+          appTileHtml('notes', 'Ghi chú', 'phone-icon--notes', 0) +
+          appTileHtml('map', 'Định vị', 'phone-icon--map', 0) +
+          appTileHtml('wallet', 'Ví tiền', 'phone-icon--wallet', 0) +
+          appTileHtml('shop', 'Shopper', 'phone-icon--shop', phoneState.cartCount) +
+          appTileHtml('cal', 'Lịch', 'phone-icon--cal', 0) +
+          appTileHtml('diary', 'Nhật ký', 'phone-icon--diary', 0) +
+          '</div>' +
+          '<div class="phone-dock">' +
+          appTileHtml('call', 'Gọi', 'phone-icon--call', 0) +
+          appTileHtml('sms', 'SMS', 'phone-icon--sms', 0) +
+          appTileHtml('web', 'Web', 'phone-icon--web', 0) +
+          appTileHtml('map', 'Bản đồ', 'phone-icon--map', 0) +
+          '</div></div>';
+      } else if (isCalling) {
+        var target = phoneState.callingTarget || { name: c.name, phone: '0908 112 456' };
+        bodyHtml =
+          '<div class="phone-call-screen">' +
+          '<div>' +
+          '<div class="phone-call-avatar">' + renderAvatarHtml(c.avatarUrl, target.name, target.name) + '</div>' +
+          '<div style="font-size:20px;font-weight:700;">' + escapeHtml(target.name) + '</div>' +
+          '<div style="font-size:13px;opacity:.75;margin-top:4px;">' + escapeHtml(target.phone || '') + '</div>' +
+          '<div id="phone-call-timer" style="font-size:14px;color:#86efac;margin-top:10px;font-variant-numeric:tabular-nums;">' +
+          (phoneState.callSec > 0 ? formatCallTime(phoneState.callSec) : 'Đang gọi...') +
+          '</div></div>' +
+          '<div>' +
+          '<button type="button" class="phone-call-btn phone-call-btn--end" data-phone-end-call aria-label="Kết thúc cuộc gọi">' +
+          '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(135deg);"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.6 1 1 0 0 1-.25 1z"/></svg>' +
+          '</button>' +
+          '<div style="font-size:11.5px;opacity:.7;margin-top:8px;">Kết thúc</div>' +
+          '</div></div>';
+      } else if (phoneState.app === 'sms') {
+        if (phoneState.threadIdx === -1) {
+          var smsList = Array.isArray(data.smsWithUser) ? data.smsWithUser : [];
+          var draftHtml = aff.score >= 90
+            ? '<div class="phone-note-card"><strong style="font-size:12px;">Bản nháp chưa gửi (Mở ở 90+ thiện cảm)</strong><div style="font-size:12px;margin-top:4px;">"Hôm nay nhìn thấy bạn mỉm cười làm buổi tối của mình nhẹ nhõm hẳn..."</div></div>'
+            : '<div class="phone-list-card"><div class="phone-muted">Tin nhắn nháp bí mật mở ở 90/500 thiện cảm (hiện tại: ' + aff.score + '/500).</div></div>';
+          bodyHtml =
+            '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">' + escapeHtml(data.userNickname || activeUserName) + '</span><span></span></div>' +
+            '<div class="phone-app-body">' +
+            '<div class="phone-sms-thread">' +
+            smsList.map(function (m) {
+              return '<div class="phone-bubble ' + (m.fromChar ? 'phone-bubble--out' : 'phone-bubble--in') + '">' + escapeHtml(m.text) + '</div>';
+            }).join('') +
+            '</div>' +
+            draftHtml +
+            ((data.npcContacts || []).length
+              ? '<div class="phone-muted" style="margin-top:6px;">Cuộc trò chuyện khác</div>' +
+                (data.npcContacts || []).map(function (npc, idx) {
+                  var last = (npc.messages && npc.messages.length) ? npc.messages[npc.messages.length - 1].text : '';
+                  return (
+                    '<button type="button" class="phone-thread-btn" data-phone-thread="' + idx + '">' +
+                    '<span class="phone-contact-dot">' + escapeHtml((npc.name || 'N').slice(0, 1)) + '</span>' +
+                    '<span style="min-width:0;flex:1;"><strong style="font-size:13px;display:block;">' + escapeHtml(npc.name) + '</strong>' +
+                    '<span class="phone-muted" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(last) + '</span></span>' +
+                    '</button>'
+                  );
+                }).join('')
+              : '') +
+            '</div>';
+        } else {
+          var npcObj = (data.npcContacts || [])[phoneState.threadIdx];
+          bodyHtml =
+            '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-thread="-1">&lsaquo; Tin nhắn</button><span class="phone-app-title">' + escapeHtml(npcObj ? npcObj.name : 'Liên hệ') + '</span>' +
+            (npcObj ? '<button type="button" class="phone-mini-btn" data-phone-dial-name="' + escapeHtml(npcObj.name) + '" data-phone-dial-num="' + escapeHtml(npcObj.phone || '') + '">Gọi</button>' : '<span></span>') +
+            '</div>' +
+            '<div class="phone-app-body"><div class="phone-sms-thread">' +
+            ((npcObj && npcObj.messages) || []).map(function (m) {
+              return '<div class="phone-bubble ' + (m.fromChar ? 'phone-bubble--out' : 'phone-bubble--in') + '">' + escapeHtml(m.text) + '</div>';
+            }).join('') +
+            '</div></div>';
+        }
+      } else if (phoneState.app === 'call') {
+        var digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Điện thoại</span><span></span></div>' +
+          '<div class="phone-app-body">' +
+          '<div class="phone-list-card">' +
+          '<div class="phone-row-between"><div><strong style="font-size:13px;">' + escapeHtml(data.userNickname || activeUserName) + '</strong><div class="phone-muted">' + escapeHtml(data.userNote || '') + '</div></div>' +
+          '<button type="button" class="phone-mini-btn phone-mini-btn--primary" data-phone-dial-name="' + escapeHtml(data.userNickname || activeUserName) + '" data-phone-dial-num="0901 234 567">Gọi</button></div></div>' +
+          (data.npcContacts || []).map(function (npc) {
+            return (
+              '<div class="phone-list-card"><div class="phone-row-between">' +
+              '<div><strong style="font-size:13px;">' + escapeHtml(npc.name) + '</strong><div class="phone-muted">' + escapeHtml(npc.role || '') + ' · ' + escapeHtml(npc.phone || '') + '</div></div>' +
+              '<button type="button" class="phone-mini-btn" data-phone-dial-name="' + escapeHtml(npc.name) + '" data-phone-dial-num="' + escapeHtml(npc.phone || '') + '">Gọi</button>' +
+              '</div></div>'
+            );
+          }).join('') +
+          '<div class="phone-dial-display phone-row-between" style="padding:6px 10px;"><span style="width:28px;"></span><span style="flex:1;text-align:center;">' + escapeHtml(phoneState.dialNumber || 'Nhập số...') + '</span>' +
+          (phoneState.dialNumber ? '<button type="button" class="phone-mini-btn" data-phone-backspace aria-label="Xóa số" style="padding:4px 8px;">⌫</button>' : '<span style="width:28px;"></span>') +
+          '</div>' +
+          '<div class="phone-keypad">' +
+          digits.map(function (d) {
+            return '<button type="button" class="phone-key-btn" data-phone-key="' + d + '">' + d + '</button>';
+          }).join('') +
+          '</div>' +
+          '<button type="button" class="phone-call-btn" data-phone-dial-num="' + escapeHtml(phoneState.dialNumber || '0908 112 456') + '" data-phone-dial-name="' + escapeHtml(phoneState.dialNumber || c.name) + '" aria-label="Bắt đầu gọi">' +
+          iconSvg('call').replace('<svg', '<svg width="24" height="24"') +
+          '</button></div>';
+      } else if (phoneState.app === 'notes') {
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Ghi chú</span><span></span></div>' +
+          '<div class="phone-app-body">' +
+          (data.notes || []).map(function (n) {
+            return '<div class="phone-note-card"><strong style="font-size:13px;display:block;margin-bottom:4px;">' + escapeHtml(n.title) + '</strong><div style="font-size:12.5px;line-height:1.45;">' + escapeHtml(n.body) + '</div></div>';
+          }).join('') +
+          '</div>';
+      } else if (phoneState.app === 'map') {
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Định vị</span><span></span></div>' +
+          '<div class="phone-app-body">' +
+          '<div class="phone-map-canvas"><span class="phone-map-road phone-map-road--h"></span><span class="phone-map-road phone-map-road--v"></span><span class="phone-map-pin"></span></div>' +
+          '<div class="phone-list-card">' +
+          '<strong style="font-size:13.5px;">' + escapeHtml(c.name) + ' đang ở gần đây</strong>' +
+          '<div class="phone-muted">Quận 1, TP.HCM · Khu phố sách</div>' +
+          '<div style="font-size:12px;color:#374151;margin-top:4px;font-variant-numeric:tabular-nums;">Tọa độ: 10.7769° N, 106.7009° E</div>' +
+          '</div></div>';
+      } else if (phoneState.app === 'wallet') {
+        var u = state.currentUser || {};
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Ví tiền</span><span></span></div>' +
+          '<div class="phone-app-body">' +
+          '<div class="phone-bank-card">' +
+          '<div class="phone-row-between"><span style="font-size:12px;opacity:.8;">Sublime Pay</span><span style="font-size:11px;opacity:.8;">' + escapeHtml(TIER_LABEL[u.tier || 'user'] || 'Member') + '</span></div>' +
+          '<div class="phone-bank-balance">' + formatNumber(u.coins || 0) + ' Xu</div>' +
+          '<div class="phone-row-between" style="font-size:12.5px;opacity:.9;"><span>' + formatNumber(u.gems || 0) + ' Kim cương</span><span>•••• 4829</span></div>' +
+          '</div>' +
+          '<div class="phone-list-card"><strong style="font-size:13px;">Chủ ví</strong><div class="phone-muted">' + escapeHtml(c.name) + ' · Đã liên kết tài khoản Sublime</div></div>' +
+          '</div>';
+      } else if (phoneState.app === 'shop') {
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Shopper</span><span class="phone-muted">Giỏ: ' + phoneState.cartCount + '</span></div>' +
+          '<div class="phone-app-body">' +
+          shopItems.map(function (it) {
+            var ordered = Boolean(phoneState.orderedIds[it.id]);
+            return (
+              '<div class="phone-shop-item">' +
+              '<div style="min-width:0;"><strong style="font-size:12.5px;display:block;">' + escapeHtml(it.name) + '</strong>' +
+              '<span class="phone-muted">' + escapeHtml(it.price) + ' · ' + escapeHtml(ordered ? 'Đã đặt' : it.status) + '</span></div>' +
+              '<button type="button" class="phone-mini-btn ' + (ordered ? '' : 'phone-mini-btn--primary') + '" data-phone-shop-buy="' + it.id + '"' + (ordered ? ' disabled' : '') + '>' + (ordered ? 'Đã mua' : 'Đặt mua') + '</button>' +
+              '</div>'
+            );
+          }).join('') +
+          '</div>';
+      } else if (phoneState.app === 'cal') {
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Lịch hẹn</span><span></span></div>' +
+          '<div class="phone-app-body">' +
+          (data.events || []).map(function (ev) {
+            return '<div class="phone-list-card"><strong style="font-size:13px;">' + escapeHtml(ev.title || ev) + '</strong><div class="phone-muted">Lịch nhắc nhở cá nhân</div></div>';
+          }).join('') +
+          '</div>';
+      } else if (phoneState.app === 'diary') {
+        var de = data.diaryEntry || { title: 'Nhật ký hôm nay', content: 'Một ngày bình yên.' };
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Nhật ký</span><span></span></div>' +
+          '<div class="phone-app-body"><div class="phone-diary-paper"><strong style="font-size:14px;display:block;margin-bottom:8px;">' + escapeHtml(de.title) + '</strong><div>' + escapeHtml(de.content) + '</div></div></div>';
+      } else if (phoneState.app === 'web') {
+        bodyHtml =
+          '<div class="phone-app-header"><button type="button" class="phone-app-back" data-phone-app="home">&lsaquo; Trang chủ</button><span class="phone-app-title">Trình duyệt</span><span></span></div>' +
+          '<div class="phone-app-body"><div class="phone-muted">Lịch sử tìm kiếm gần đây</div>' +
+          (data.searches || []).map(function (q) {
+            return '<div class="phone-search-row"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg><span>' + escapeHtml(q) + '</span></div>';
+          }).join('') +
+          '</div>';
+      }
+
+      box.innerHTML =
+        '<div class="' + screenCls + '">' +
+        statusBarHtml() +
+        '<div class="phone-viewport">' + bodyHtml + '</div>' +
+        homeBarHtml() +
+        '</div>';
+
+      box.querySelectorAll('[data-phone-app]').forEach(function (btn) {
+        btn.onclick = function () {
+          clearPhoneTimers();
+          phoneState.app = btn.getAttribute('data-phone-app') || 'home';
+          phoneState.threadIdx = -1;
+          renderPhone();
+        };
+      });
+      box.querySelectorAll('[data-phone-thread]').forEach(function (btn) {
+        btn.onclick = function () {
+          phoneState.threadIdx = Number(btn.getAttribute('data-phone-thread'));
+          renderPhone();
+        };
+      });
+      box.querySelectorAll('[data-phone-key]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (phoneState.dialNumber.length < 15) {
+            phoneState.dialNumber += btn.getAttribute('data-phone-key');
+            renderPhone();
+          }
+        };
+      });
+      var backKeyBtn = box.querySelector('[data-phone-backspace]');
+      if (backKeyBtn) {
+        backKeyBtn.onclick = function () {
+          phoneState.dialNumber = phoneState.dialNumber.slice(0, -1);
+          renderPhone();
+        };
+      }
+      box.querySelectorAll('[data-phone-dial-num]').forEach(function (btn) {
+        btn.onclick = function () {
+          clearPhoneTimers();
+          phoneState.callingTarget = {
+            name: btn.getAttribute('data-phone-dial-name') || c.name,
+            phone: btn.getAttribute('data-phone-dial-num') || ''
+          };
+          phoneState.callSec = 0;
+          phoneState.app = 'calling';
+          renderPhone();
+          _phoneCallTimer = setInterval(function () {
+            phoneState.callSec += 1;
+            var el = document.getElementById('phone-call-timer');
+            if (!el) {
+              clearPhoneTimers();
+              return;
+            }
+            el.textContent = formatCallTime(phoneState.callSec);
+          }, 1000);
+        };
+      });
+      var endCallBtn = box.querySelector('[data-phone-end-call]');
+      if (endCallBtn) {
+        endCallBtn.onclick = function () {
+          clearPhoneTimers();
+          phoneState.app = 'call';
+          renderPhone();
+        };
+      }
+      box.querySelectorAll('[data-phone-shop-buy]').forEach(function (btn) {
+        btn.onclick = function () {
+          var id = btn.getAttribute('data-phone-shop-buy');
+          phoneState.orderedIds[id] = true;
+          phoneState.cartCount = Math.max(0, phoneState.cartCount - 1);
+          toast('Đã mô phỏng đặt hàng trên Shopper của ' + c.name + '.', 'success');
+          renderPhone();
+        };
+      });
+    }
+
+    renderPhone();
   }
 
   function openCharacterDiary() {
+    var currentHour = new Date().getHours();
     var c = getChar(state.activeCharId) || state.characters[0];
     if (!c) return;
+    if (currentHour < 12) {
+      openGenericModal(
+        'Nhật ký tin nhắn 24h · ' + c.name,
+        '<div class="stack-sm"><div class="card-soft"><strong>Chưa đến 12:00 trưa!</strong><p class="page-sub no-margin">Nhật ký tổng hợp tin nhắn trong 24 giờ qua của ' + escapeHtml(c.name) + ' sẽ được tự động tổng hợp và mở khóa lúc <strong>12:00 trưa</strong> hàng ngày.</p></div></div>',
+        '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đã hiểu</button>'
+      );
+      return;
+    }
     var aff = getAffectionInfo(c.id);
     var entries = state.diaries[c.id] || [];
     var milestoneHtml =
@@ -4874,6 +5999,10 @@
     );
     document.querySelectorAll('[data-send-gift]').forEach(function (btn) {
       btn.onclick = async function () {
+        if (isOffline()) {
+          toast('Đang ngoại tuyến. Tặng quà bằng Xu / Kim cương cần kết nối mạng.', 'error');
+          return;
+        }
         var g = gifts.find(function (item) { return item.id === btn.getAttribute('data-send-gift'); });
         if (!g) return;
         if (isHttpOrigin()) {
@@ -4947,22 +6076,25 @@
       provider.setCustomParameters({ prompt: 'select_account' });
       var cred = await fbAuthMod.signInWithPopup(auth, provider);
       var idToken = await cred.user.getIdToken();
-      setAuthToken(idToken);
       fbFsMod.getDocFromServer(fbFsMod.doc(db, 'test', 'connection')).catch(function (fsErr) {
         if (fsErr && fsErr.message && fsErr.message.indexOf('the client is offline') !== -1) {
           console.error('Please check your Firebase configuration.');
         }
       });
-      var synced = await apiFetch('/api/auth/sync-profile', {
+      var authRes = await apiFetch('/api/auth/google', {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + idToken },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          idToken: idToken,
           displayName: cred.user.displayName || '',
           avatarUrl: cred.user.photoURL || ''
         })
       });
-      if (synced && synced.user) {
-        applyServerUser(synced.user);
+      if (authRes && authRes.token) {
+        setAuthToken(authRes.token);
+      }
+      if (authRes && authRes.user) {
+        applyServerUser(authRes.user);
       }
       closeModal('auth-modal');
       toast('Đăng nhập Google thành công!', 'success');
@@ -5056,6 +6188,7 @@
   // --- Server Hydration & Admin Sync ---
   async function syncServerSession() {
     updateConnectivityUi();
+    renderSyncStatusBar();
     if (!isHttpOrigin() || isOffline()) {
       state.serverOnline = false;
       renderAll();
@@ -5083,6 +6216,44 @@
         if (meRes && meRes.user) {
           applyServerUser(meRes.user);
         }
+        if (isSyncableServerSession()) {
+          await flushSyncQueue();
+          var syncStateRes = await apiFetch('/api/sync/state').catch(function () { return null; });
+          if (syncStateRes) {
+            if (Array.isArray(syncStateRes.characters)) {
+              syncStateRes.characters.forEach(function (srvChar) {
+                if (!srvChar || !srvChar.id) return;
+                if (hasPendingOrConflictEntity('character', srvChar.id)) return;
+                var idx = state.characters.findIndex(function (c) { return c.id === srvChar.id; });
+                if (idx !== -1) {
+                  state.characters[idx] = Object.assign({}, state.characters[idx], srvChar);
+                } else {
+                  state.characters.unshift(srvChar);
+                }
+              });
+            }
+            if (Array.isArray(syncStateRes.messages)) {
+              syncStateRes.messages.forEach(function (sm) {
+                if (!sm || !sm.threadId || !sm.id) return;
+                var targetArr = sm.threadType === 'group' ? state.groups : state.dms;
+                var thread = targetArr.find(function (t) { return t.id === sm.threadId; });
+                if (!thread) {
+                  if (sm.threadType === 'group') {
+                    thread = { id: sm.threadId, name: sm.threadName || 'Nhóm chat', members: [state.currentUser.displayName], messages: [] };
+                  } else {
+                    thread = { id: sm.threadId, peerName: sm.threadName || 'Thành viên', peerRole: 'none', messages: [] };
+                  }
+                  targetArr.push(thread);
+                }
+                if (!Array.isArray(thread.messages)) thread.messages = [];
+                if (!thread.messages.some(function (m) { return m && m.id === sm.id; })) {
+                  thread.messages.push({ id: sm.id, sender: sm.sender, text: sm.text, time: sm.time || '', syncStatus: 'synced' });
+                }
+              });
+            }
+            persistAll();
+          }
+        }
       } catch (err) {
         if (err && err.status === 401 && !state.currentUser.isGuest) {
           clearPrivateDeviceDataOnLogout();
@@ -5094,6 +6265,10 @@
   }
 
   async function syncAdminDataFromServer() {
+    if (isOffline()) {
+      toast('Trang Quản trị (Admin) cần kết nối mạng.', 'error');
+      return;
+    }
     if (!isHttpOrigin() || !state.authToken || !isAdminCaller()) {
       toast('Cần đăng nhập tài khoản quản trị qua máy chủ để đồng bộ.', 'error');
       return;
@@ -5240,6 +6415,7 @@
         localStorage.setItem(STORAGE_KEYS.theme, nextDark ? 'dark' : 'light');
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', nextDark ? '#09090b' : '#ffffff');
+        renderTopAndSidebar();
         if (state.view === 'create' && state.createTab === 'html') updateHtmlSandboxPreview();
         if (state.view === 'character') renderCharacterDetail();
       });
@@ -5272,7 +6448,6 @@
 
     document.getElementById('topbar-wallet-btn').addEventListener('click', openLevelsModal);
     document.getElementById('home-open-levels-btn').addEventListener('click', openLevelsModal);
-    document.getElementById('profile-open-levels-btn').addEventListener('click', openLevelsModal);
     document.getElementById('profile-claim-all-btn').addEventListener('click', function () { claimLevelRewards('all'); });
     document.getElementById('home-dismiss-ann-btn').addEventListener('click', function () {
       state.annDismissed = true;
@@ -5504,13 +6679,17 @@
         htmlTemplate: ''
       };
 
+      var baseUpdatedAt = existingChar ? (existingChar.serverUpdatedAt || existingChar.updatedAt || '') : '';
+      var nowIso = new Date().toISOString();
       var savedId;
+      var savedCharObj;
       if (existingChar) {
-        state.characters[existingIdx] = Object.assign({}, existingChar, editableFields);
+        savedCharObj = Object.assign({}, existingChar, editableFields, { updatedAt: nowIso });
+        state.characters[existingIdx] = savedCharObj;
         savedId = existingChar.id;
         state.editingCharId = null;
       } else {
-        var newItem = Object.assign({
+        savedCharObj = Object.assign({
           id: uid('char'),
           authorId: state.currentUser.uid,
           authorName: state.currentUser.displayName,
@@ -5519,15 +6698,32 @@
           likeCount: 0,
           nominationCount: 0,
           comments: [],
-          createdAt: new Date().toISOString().slice(0, 10)
+          createdAt: nowIso.slice(0, 10),
+          updatedAt: nowIso
         }, editableFields);
-        state.characters.unshift(newItem);
-        savedId = newItem.id;
+        state.characters.unshift(savedCharObj);
+        savedId = savedCharObj.id;
         trackMission('ms-w1', 1);
         awardXp(45);
       }
       persistAll();
-      toast('Đã lưu nhân vật "' + name + '"!', 'success');
+      if (isSyncableServerSession()) {
+        enqueueSyncOp({
+          type: existingChar ? 'character_update' : 'character_create',
+          entityType: 'character',
+          entityId: savedId,
+          label: (existingChar ? 'Cập nhật nhân vật: ' : 'Tạo nhân vật: ') + name,
+          payload: Object.assign({}, savedCharObj),
+          baseUpdatedAt: baseUpdatedAt
+        });
+        if (!isOffline()) {
+          flushSyncQueue();
+        } else {
+          toast('Đã lưu nhân vật "' + name + '" — Chờ đồng bộ.', 'success');
+        }
+      } else {
+        toast('Đã lưu nhân vật "' + name + '"!', 'success');
+      }
       navigate('character', savedId);
     });
 
@@ -5569,13 +6765,17 @@
         avatarUrl: customAvatar
       };
 
+      var baseHtmlUpdatedAt = existingChar ? (existingChar.serverUpdatedAt || existingChar.updatedAt || '') : '';
+      var nowHtmlIso = new Date().toISOString();
       var savedId;
+      var savedHtmlObj;
       if (existingChar) {
-        state.characters[existingIdx] = Object.assign({}, existingChar, htmlEditable);
+        savedHtmlObj = Object.assign({}, existingChar, htmlEditable, { updatedAt: nowHtmlIso });
+        state.characters[existingIdx] = savedHtmlObj;
         savedId = existingChar.id;
         state.editingCharId = null;
       } else {
-        var newHtmlItem = Object.assign({
+        savedHtmlObj = Object.assign({
           id: uid('char-html'),
           authorId: state.currentUser.uid,
           authorName: state.currentUser.displayName,
@@ -5591,15 +6791,32 @@
           likeCount: 0,
           nominationCount: 0,
           comments: [],
-          createdAt: new Date().toISOString().slice(0, 10)
+          createdAt: nowHtmlIso.slice(0, 10),
+          updatedAt: nowHtmlIso
         }, htmlEditable);
-        state.characters.unshift(newHtmlItem);
-        savedId = newHtmlItem.id;
+        state.characters.unshift(savedHtmlObj);
+        savedId = savedHtmlObj.id;
         trackMission('ms-w1', 1);
         awardXp(50);
       }
       persistAll();
-      toast('Đã lưu nhân vật HTML!', 'success');
+      if (isSyncableServerSession()) {
+        enqueueSyncOp({
+          type: existingChar ? 'character_update' : 'character_create',
+          entityType: 'character',
+          entityId: savedId,
+          label: (existingChar ? 'Cập nhật thẻ HTML: ' : 'Tạo thẻ HTML: ') + name,
+          payload: Object.assign({}, savedHtmlObj),
+          baseUpdatedAt: baseHtmlUpdatedAt
+        });
+        if (!isOffline()) {
+          flushSyncQueue();
+        } else {
+          toast('Đã lưu nhân vật HTML — Chờ đồng bộ.', 'success');
+        }
+      } else {
+        toast('Đã lưu nhân vật HTML!', 'success');
+      }
       navigate('character', savedId);
     });
 
@@ -5785,11 +7002,33 @@
       var dm = state.dms.find(function (d) { return d.id === state.activeDmId; });
       if (!dm || !text) return;
       if (!Array.isArray(dm.messages)) dm.messages = [];
-      dm.messages.push({ id: uid('m'), sender: 'me', text: text, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
+      var shouldQueueDm = isSyncableServerSession();
+      var dmMsg = {
+        id: uid('m'),
+        sender: 'me',
+        text: text,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        syncStatus: shouldQueueDm ? 'pending' : 'synced'
+      };
+      dm.messages.push(dmMsg);
       dm.updatedAt = 'Vừa xong';
       input.value = '';
       playUiSound('send');
       persistAll();
+      if (shouldQueueDm) {
+        enqueueSyncOp({
+          type: 'message_send',
+          entityType: 'message',
+          entityId: dmMsg.id,
+          threadType: 'dm',
+          threadId: dm.id,
+          threadName: dm.peerName || 'Tin nhắn riêng',
+          label: 'Gửi tin nhắn tới ' + (dm.peerName || dm.id),
+          payload: Object.assign({}, dmMsg)
+        });
+        if (!isOffline()) flushSyncQueue();
+        else toast('Tin nhắn đã vào hàng đợi — Chờ đồng bộ.', 'success');
+      }
       renderMessages();
     });
     document.getElementById('group-chat-form').addEventListener('submit', function (e) {
@@ -5799,11 +7038,33 @@
       var grp = state.groups.find(function (g) { return g.id === state.activeGroupId; });
       if (!grp || !text) return;
       if (!Array.isArray(grp.messages)) grp.messages = [];
-      grp.messages.push({ id: uid('gm'), sender: state.currentUser.displayName, text: text, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
+      var shouldQueueGrp = isSyncableServerSession();
+      var grpMsg = {
+        id: uid('gm'),
+        sender: state.currentUser.displayName,
+        text: text,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        syncStatus: shouldQueueGrp ? 'pending' : 'synced'
+      };
+      grp.messages.push(grpMsg);
       grp.updatedAt = 'Vừa xong';
       input.value = '';
       playUiSound('send');
       persistAll();
+      if (shouldQueueGrp) {
+        enqueueSyncOp({
+          type: 'message_send',
+          entityType: 'message',
+          entityId: grpMsg.id,
+          threadType: 'group',
+          threadId: grp.id,
+          threadName: grp.name || 'Nhóm chat',
+          label: 'Gửi tin nhóm ' + (grp.name || grp.id),
+          payload: Object.assign({}, grpMsg)
+        });
+        if (!isOffline()) flushSyncQueue();
+        else toast('Tin nhắn nhóm đã vào hàng đợi — Chờ đồng bộ.', 'success');
+      }
       renderMessages();
     });
 
@@ -5829,10 +7090,53 @@
     var aiSuggestChip = document.getElementById('chat-ai-suggest-chip');
     if (aiSuggestChip) aiSuggestChip.addEventListener('click', fetchAiQuickReplies);
 
-    document.getElementById('chat-memory-btn').addEventListener('click', openMemoryModal);
-    document.getElementById('chat-phone-btn').addEventListener('click', openCharacterPhone);
-    document.getElementById('chat-diary-btn').addEventListener('click', openCharacterDiary);
-    document.getElementById('chat-gift-btn').addEventListener('click', openGiftModal);
+    var memBtn = document.getElementById('chat-memory-btn');
+    if (memBtn) memBtn.addEventListener('click', function () { closeAllPopovers(); openMemoryModal(); });
+    var phoneBtn = document.getElementById('chat-phone-btn');
+    if (phoneBtn) phoneBtn.addEventListener('click', function () { closeAllPopovers(); openCharacterPhone(); });
+    var diaryBtn = document.getElementById('chat-diary-btn');
+    if (diaryBtn) diaryBtn.addEventListener('click', function () { closeAllPopovers(); openCharacterDiary(); });
+
+    var sumBtn = document.getElementById('chat-summary-btn');
+    if (sumBtn) sumBtn.addEventListener('click', function () {
+      closeAllPopovers();
+      var c = getChar(state.activeCharId);
+      var msgs = c ? getChatMessages(c.id) : [];
+      openGenericModal('Tóm tắt trò chuyện', '<div class="card-soft"><strong>Tổng quan cuộc trò chuyện:</strong><p class="page-sub">Đã trao đổi ' + msgs.length + ' tin nhắn cùng nhân vật. Mối quan hệ đang phát triển tốt đẹp và thân thiết.</p></div>', '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đóng</button>');
+    });
+    var thoughtsBtn = document.getElementById('chat-thoughts-btn');
+    if (thoughtsBtn) thoughtsBtn.addEventListener('click', function () {
+      closeAllPopovers();
+      var c = getChar(state.activeCharId);
+      openGenericModal('Suy nghĩ bên trong · ' + escapeHtml(c ? c.name : ''), '<div class="card-soft"><strong>Suy nghĩ của nhân vật lúc này:</strong><p class="page-sub">"Mình rất thích cách bạn ấy lắng nghe và chia sẻ. Hy vọng buổi trò chuyện này sẽ kéo dài mãi..."</p></div>', '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đóng</button>');
+    });
+    var dreamBtn = document.getElementById('chat-dream-btn');
+    if (dreamBtn) dreamBtn.addEventListener('click', function () {
+      closeAllPopovers();
+      var c = getChar(state.activeCharId);
+      openGenericModal('Giấc mơ · ' + escapeHtml(c ? c.name : ''), '<div class="card-soft"><strong>Góc tâm tư &amp; Giấc mơ:</strong><p class="page-sub">"Mơ thấy cùng bạn dạo bước dưới bầu trời đầy sao và hoàng hôn rực rỡ..."</p></div>', '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Đóng</button>');
+    });
+    var historyBtn = document.getElementById('chat-history-btn');
+    if (historyBtn) historyBtn.addEventListener('click', function () {
+      closeAllPopovers();
+      navigate('messages');
+    });
+    var favBtn = document.getElementById('chat-fav-btn');
+    if (favBtn) favBtn.addEventListener('click', function () {
+      closeAllPopovers();
+      var c = getChar(state.activeCharId);
+      if (c) {
+        if (state.saves.indexOf(c.id) === -1) {
+          state.saves.push(c.id);
+          toast('Đã thêm nhân vật vào danh sách yêu thích!', 'success');
+        } else {
+          state.saves = state.saves.filter(function (id) { return id !== c.id; });
+          toast('Đã bỏ yêu thích nhân vật.', 'success');
+        }
+        persistAll();
+      }
+    });
+
     document.getElementById('chat-regen-btn').addEventListener('click', async function () {
       if (state.isSendingChat) return;
       var c = getChar(state.activeCharId);
@@ -5854,43 +7158,62 @@
       renderChatRoom();
       toast('Đã bắt đầu cuộc trò chuyện mới.', 'success');
     });
-    document.getElementById('chat-image-upload').addEventListener('change', async function (e) {
-      try {
-        var files = Array.from(e.target.files || []).slice(0, 4);
-        for (var i = 0; i < files.length; i++) {
-          var dataUrl = await compressImageFile(files[i], 1024, 1024);
-          state.pendingMedia.images.push({ dataUrl: dataUrl });
-        }
-        renderChatRoom();
-      } catch (_err) {
-        toast('Không thể đọc tệp ảnh này, vui lòng thử ảnh khác (JPG/PNG/WebP).', 'error');
-      } finally {
-        e.target.value = '';
-        closeAllPopovers();
-      }
-    });
-    document.getElementById('chat-media-link-btn').addEventListener('click', function () {
-      openGenericModal(
-        'Đính kèm liên kết YouTube / TikTok / Pinterest',
-        '<div class="field"><label for="media-link-input">Dán URL HTTPS hợp lệ</label><input id="media-link-input" class="input" placeholder="https://www.youtube.com/watch?v=... hoặc https://i.pinimg.com/..." /></div>',
-        '<button type="button" class="btn btn-primary btn-sm" id="media-link-resolve-btn">Tải &amp; Đính kèm</button>'
-      );
-      document.getElementById('media-link-resolve-btn').onclick = async function () {
-        var url = document.getElementById('media-link-input').value.trim();
-        if (!url) return;
+    var chatUploadEl = document.getElementById('chat-image-upload');
+    if (chatUploadEl) {
+      chatUploadEl.addEventListener('change', async function (e) {
         try {
-          var res = await apiFetch('/api/media/resolve', { method: 'POST', body: JSON.stringify({ url: url }) });
-          if (res.kind === 'image' && res.image) state.pendingMedia.images.push(res.image);
-          else if (res.kind === 'video' && res.video) state.pendingMedia.videos.push(res.video);
-          closeModal('generic-modal');
+          var files = Array.from(e.target.files || []).slice(0, 4);
+          for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            if (f.type && f.type.indexOf('image/') === 0) {
+              var dataUrl = await compressImageFile(f, 1024, 1024);
+              state.pendingMedia.images.push({ dataUrl: dataUrl });
+            } else {
+              var isVideo = f.type && f.type.indexOf('video/') === 0;
+              state.pendingMedia.videos.push({
+                title: f.name || (isVideo ? 'Video đính kèm' : 'Tệp đính kèm'),
+                provider: isVideo ? 'Video' : 'File',
+                url: ''
+              });
+            }
+          }
           renderChatRoom();
-          toast('Đã đính kèm media thành công!', 'success');
-        } catch (err) {
-          toast(err.message, 'error');
+        } catch (_err) {
+          toast('Không thể đọc tệp đã chọn, vui lòng thử tệp khác.', 'error');
+        } finally {
+          e.target.value = '';
+          closeAllPopovers();
         }
-      };
-    });
-    document.getElementById('chat-suggest-btn').addEventListener('click', fetchAiQuickReplies);
+      });
+    }
+    var mediaLinkBtn = document.getElementById('chat-media-link-btn');
+    if (mediaLinkBtn) {
+      mediaLinkBtn.addEventListener('click', function () {
+        openGenericModal(
+          'Đính kèm liên kết YouTube / TikTok / Pinterest',
+          '<div class="field"><label for="media-link-input">Dán URL HTTPS hợp lệ</label><input id="media-link-input" class="input" placeholder="https://www.youtube.com/watch?v=... hoặc https://i.pinimg.com/..." /></div>',
+          '<button type="button" class="btn btn-primary btn-sm" id="media-link-resolve-btn">Tải &amp; Đính kèm</button>'
+        );
+        document.getElementById('media-link-resolve-btn').onclick = async function () {
+          var url = document.getElementById('media-link-input').value.trim();
+          if (!url) return;
+          try {
+            var res = await apiFetch('/api/media/resolve', { method: 'POST', body: JSON.stringify({ url: url }) });
+            if (res.kind === 'image' && res.image) state.pendingMedia.images.push(res.image);
+            else if (res.kind === 'video' && res.video) state.pendingMedia.videos.push(res.video);
+            closeModal('generic-modal');
+            renderChatRoom();
+            toast('Đã đính kèm media thành công!', 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        };
+      });
+    }
+    var chatSuggestBtn = document.getElementById('chat-suggest-btn');
+    if (chatSuggestBtn) {
+      chatSuggestBtn.addEventListener('click', fetchAiQuickReplies);
+    }
     document.getElementById('chat-send-form').addEventListener('submit', function (e) {
       e.preventDefault();
       sendChatMessage();
@@ -5904,6 +7227,10 @@
 
     // Gift Code Redeem
     async function submitGiftCode() {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Đổi mã nhận Xu / Kim cương cần kết nối mạng.', 'error');
+        return;
+      }
       var input = document.getElementById('gift-code-input');
       if (!input) return;
       var codeStr = input.value.trim().toUpperCase();
@@ -5993,6 +7320,10 @@
       });
     }
     async function submitInviteCode() {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Áp dụng mã mời nhận Xu / Kim cương cần kết nối mạng.', 'error');
+        return;
+      }
       var input = document.getElementById('invite-code-input');
       if (!input) return;
       var codeStr = input.value.trim().toUpperCase();
@@ -6077,7 +7408,184 @@
       });
     }
 
-    // Profile Edit, Password, Logout
+    // Topbar Settings, Password, Logout & Profile Shortcuts
+    function openAccountPasswordModal() {
+      if (state.currentUser.isGuest) {
+        openModal('auth-modal');
+        return;
+      }
+      openGenericModal(
+        'Thiết lập / Đổi mật khẩu',
+        '<div class="stack-sm">' +
+        '<div class="field"><label for="pw-cur">Mật khẩu hiện tại (để trống nếu thêm lần đầu)</label><input id="pw-cur" type="password" class="input" /></div>' +
+        '<div class="field"><label for="pw-new">Mật khẩu mới (6+ ký tự)</label><input id="pw-new" type="password" class="input" minlength="6" /></div>' +
+        '<div class="field"><label for="pw-conf">Xác nhận mật khẩu mới</label><input id="pw-conf" type="password" class="input" minlength="6" /></div>' +
+        '</div>',
+        '<button type="button" class="btn btn-primary btn-sm" id="pw-save-btn">Cập nhật mật khẩu</button>'
+      );
+      document.getElementById('pw-save-btn').onclick = async function () {
+        if (isOffline()) {
+          toast('Đang ngoại tuyến. Đổi mật khẩu cần kết nối mạng.', 'error');
+          return;
+        }
+        try {
+          var res = await apiFetch('/api/auth/set-password', {
+            method: 'POST',
+            body: JSON.stringify({
+              currentPassword: document.getElementById('pw-cur').value,
+              newPassword: document.getElementById('pw-new').value,
+              confirmPassword: document.getElementById('pw-conf').value
+            })
+          });
+          closeModal('generic-modal');
+          toast(res.message || 'Đã cập nhật mật khẩu.', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+    }
+
+    async function performAccountLogout() {
+      var unsyncedCount = (state.syncQueue || []).length + (state.conflicts || []).length;
+      var runLogout = async function () {
+        if (isHttpOrigin() && state.authToken && !isOffline()) {
+          try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (_e) {}
+        }
+        clearPrivateDeviceDataOnLogout();
+        toast('Đã đăng xuất và xóa dữ liệu riêng trên máy.', 'success');
+        renderAll();
+      };
+      if (unsyncedCount > 0) {
+        openConfirmModal({
+          title: 'Còn dữ liệu chưa đồng bộ!',
+          message: 'Bạn còn ' + unsyncedCount + ' mục chờ đồng bộ hoặc xung đột trên máy. Nếu đăng xuất ngay, các thay đổi chưa đồng bộ sẽ bị xóa khỏi thiết bị.',
+          confirmText: 'Vẫn đăng xuất & xóa',
+          danger: true,
+          onConfirm: runLogout
+        });
+        return;
+      }
+      await runLogout();
+    }
+
+    var topbarSettingsBtn = document.getElementById('topbar-settings-btn');
+    if (topbarSettingsBtn) {
+      topbarSettingsBtn.addEventListener('click', function () {
+        function renderSettingsModal() {
+          var isDark = document.documentElement.classList.contains('dark');
+          var canInstall = !isStandalonePwa();
+          var isGuest = Boolean(state.currentUser && state.currentUser.isGuest);
+          openGenericModal(
+            'Cài đặt',
+            '<div class="settings-list">' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Cửa hàng</strong><span class="meta-line">Vật phẩm, gói nâng cấp và ưu đãi</span></div>' +
+            '<button type="button" id="settings-shop-btn" class="btn btn-sm">Mở</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Nhiệm vụ &amp; Đổi mã</strong><span class="meta-line">Nhận thưởng mỗi ngày và nhập giftcode</span></div>' +
+            '<button type="button" id="settings-missions-btn" class="btn btn-sm">Mở</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Lộ trình 1–100</strong><span class="meta-line">Xem cấp độ và nhận quà mốc</span></div>' +
+            '<button type="button" id="settings-levels-btn" class="btn btn-sm">Xem</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Giao diện</strong><span class="meta-line">Chuyển giữa chế độ sáng và tối</span></div>' +
+            '<button type="button" id="settings-theme-btn" class="btn btn-sm">' + (isDark ? 'Tối' : 'Sáng') + '</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Âm thanh giao diện</strong><span class="meta-line">Hiệu ứng nhẹ khi thao tác</span></div>' +
+            '<button type="button" id="settings-sound-btn" class="btn btn-sm">' + (state.soundMuted ? 'Tắt' : 'Bật') + '</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Nội dung 18+</strong><span class="meta-line">Hiển thị hoặc ẩn nhân vật nhạy cảm</span></div>' +
+            '<button type="button" id="settings-nsfw-btn" class="btn btn-sm">' + (state.showNsfw ? 'Đang hiện' : 'Đang ẩn') + '</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Đồng bộ ngoại tuyến</strong><span class="meta-line">Xem hoặc thử lại hàng đợi dữ liệu</span></div>' +
+            '<button type="button" id="settings-sync-btn" class="btn btn-sm">Mở hàng đợi</button>' +
+            '</div>' +
+            '<div class="settings-row">' +
+            '<div class="settings-copy"><strong>Mật khẩu tài khoản</strong><span class="meta-line">Thiết lập hoặc cập nhật mật khẩu</span></div>' +
+            '<button type="button" id="settings-password-btn" class="btn btn-sm">Đặt mật khẩu</button>' +
+            '</div>' +
+            (canInstall
+              ? '<div class="settings-row">' +
+                '<div class="settings-copy"><strong>Ứng dụng Sublime</strong><span class="meta-line">Thêm ra màn hình chính điện thoại</span></div>' +
+                '<button type="button" id="settings-install-btn" class="btn btn-primary btn-sm">Cài đặt</button>' +
+                '</div>'
+              : '') +
+            (!isGuest
+              ? '<div class="settings-row settings-row--danger">' +
+                '<div class="settings-copy"><strong>Tài khoản</strong><span class="meta-line">Thoát khỏi phiên đăng nhập hiện tại</span></div>' +
+                '<button type="button" id="settings-logout-btn" class="btn btn-danger btn-sm">Đăng xuất</button>' +
+                '</div>'
+              : '') +
+            '</div>',
+            '<button type="button" class="btn btn-primary btn-sm" data-close-modal="generic-modal">Xong</button>'
+          );
+
+          var stShop = document.getElementById('settings-shop-btn');
+          if (stShop) stShop.onclick = function () {
+            closeModal('generic-modal');
+            navigate('shop');
+          };
+          var stMissions = document.getElementById('settings-missions-btn');
+          if (stMissions) stMissions.onclick = function () {
+            closeModal('generic-modal');
+            navigate('missions');
+          };
+          var stLevels = document.getElementById('settings-levels-btn');
+          if (stLevels) stLevels.onclick = function () {
+            closeModal('generic-modal');
+            openLevelsModal();
+          };
+          var stTheme = document.getElementById('settings-theme-btn');
+          if (stTheme) stTheme.onclick = function () {
+            var topTheme = document.getElementById('theme-toggle-btn');
+            if (topTheme) topTheme.click();
+            renderSettingsModal();
+          };
+          var stSound = document.getElementById('settings-sound-btn');
+          if (stSound) stSound.onclick = function () {
+            state.soundMuted = !state.soundMuted;
+            persistAll();
+            renderTopAndSidebar();
+            renderSettingsModal();
+          };
+          var stNsfw = document.getElementById('settings-nsfw-btn');
+          if (stNsfw) stNsfw.onclick = function () {
+            state.showNsfw = !state.showNsfw;
+            persistAll();
+            if (state.view === 'home') renderHome();
+            if (state.view === 'explore') renderExplore();
+            renderSettingsModal();
+          };
+          var stSync = document.getElementById('settings-sync-btn');
+          if (stSync) stSync.onclick = function () {
+            openSyncQueueModal();
+          };
+          var stPwd = document.getElementById('settings-password-btn');
+          if (stPwd) stPwd.onclick = function () {
+            openAccountPasswordModal();
+          };
+          var stInstall = document.getElementById('settings-install-btn');
+          if (stInstall) stInstall.onclick = function () {
+            closeModal('generic-modal');
+            var installTrigger = document.getElementById('topbar-install-btn') || document.getElementById('sidebar-install-btn');
+            if (installTrigger) installTrigger.click();
+          };
+          var stLogout = document.getElementById('settings-logout-btn');
+          if (stLogout) stLogout.onclick = function () {
+            closeModal('generic-modal');
+            performAccountLogout();
+          };
+        }
+        renderSettingsModal();
+      });
+    }
+
     document.getElementById('profile-edit-btn').addEventListener('click', function () {
       var u = state.currentUser;
       openGenericModal(
@@ -6099,9 +7607,12 @@
       document.getElementById('save-prof-confirm').onclick = async function () {
         var nextName = document.getElementById('edit-prof-name').value.trim() || u.displayName;
         var nextBio = document.getElementById('edit-prof-bio').value.trim();
+        var baseProfUpdatedAt = state.currentUser.serverUpdatedAt || state.currentUser.updatedAt || '';
+        var nowProfIso = new Date().toISOString();
         state.currentUser.displayName = nextName;
         state.currentUser.bio = nextBio;
         state.currentUser.avatarUrl = uploadedAvatar;
+        state.currentUser.updatedAt = nowProfIso;
         var dirIdx = state.users.findIndex(function (usr) {
           return usr.uid === state.currentUser.uid || (usr.email && state.currentUser.email && usr.email.toLowerCase() === state.currentUser.email.toLowerCase());
         });
@@ -6109,70 +7620,41 @@
           state.users[dirIdx] = Object.assign({}, state.users[dirIdx], {
             displayName: nextName,
             bio: nextBio,
-            avatarUrl: uploadedAvatar
+            avatarUrl: uploadedAvatar,
+            updatedAt: nowProfIso
           });
         }
         syncLocalAuthUserSnapshot(state.currentUser);
-        if (isHttpOrigin() && state.authToken && !u.isGuest && !isLocalDemoAccount()) {
-          try {
-            var syncRes = await apiFetch('/api/auth/sync-profile', {
-              method: 'POST',
-              body: JSON.stringify({ displayName: nextName, bio: nextBio, avatarUrl: uploadedAvatar.startsWith('data:') ? '' : uploadedAvatar })
-            });
-            if (syncRes && syncRes.user) {
-              applyServerUser(syncRes.user);
-            }
-          } catch (_e) {
-            toast('Đã lưu cục bộ, nhưng chưa đồng bộ được lên máy chủ.', 'error');
-          }
-        }
         persistAll();
         closeModal('generic-modal');
-        toast('Đã cập nhật hồ sơ!', 'success');
+        if (isSyncableServerSession()) {
+          enqueueSyncOp({
+            type: 'profile_update',
+            entityType: 'profile',
+            entityId: state.currentUser.uid,
+            label: 'Cập nhật hồ sơ (' + nextName + ')',
+            payload: {
+              displayName: nextName,
+              bio: nextBio,
+              avatarUrl: uploadedAvatar.startsWith('data:') ? '' : uploadedAvatar,
+              updatedAt: nowProfIso
+            },
+            baseUpdatedAt: baseProfUpdatedAt
+          });
+          if (!isOffline()) {
+            await flushSyncQueue();
+            toast('Đã cập nhật hồ sơ!', 'success');
+          } else {
+            toast('Đã lưu hồ sơ trên máy — Chờ đồng bộ.', 'success');
+          }
+        } else {
+          toast('Đã cập nhật hồ sơ!', 'success');
+        }
         renderAll();
       };
     });
 
-    document.getElementById('profile-password-btn').addEventListener('click', function () {
-      if (state.currentUser.isGuest) {
-        openModal('auth-modal');
-        return;
-      }
-      openGenericModal(
-        'Thiết lập / Đổi mật khẩu',
-        '<div class="stack-sm">' +
-        '<div class="field"><label for="pw-cur">Mật khẩu hiện tại (để trống nếu thêm lần đầu)</label><input id="pw-cur" type="password" class="input" /></div>' +
-        '<div class="field"><label for="pw-new">Mật khẩu mới (6+ ký tự)</label><input id="pw-new" type="password" class="input" minlength="6" /></div>' +
-        '<div class="field"><label for="pw-conf">Xác nhận mật khẩu mới</label><input id="pw-conf" type="password" class="input" minlength="6" /></div>' +
-        '</div>',
-        '<button type="button" class="btn btn-primary btn-sm" id="pw-save-btn">Cập nhật mật khẩu</button>'
-      );
-      document.getElementById('pw-save-btn').onclick = async function () {
-        try {
-          var res = await apiFetch('/api/auth/set-password', {
-            method: 'POST',
-            body: JSON.stringify({
-              currentPassword: document.getElementById('pw-cur').value,
-              newPassword: document.getElementById('pw-new').value,
-              confirmPassword: document.getElementById('pw-conf').value
-            })
-          });
-          closeModal('generic-modal');
-          toast(res.message || 'Đã cập nhật mật khẩu.', 'success');
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      };
-    });
 
-    document.getElementById('profile-logout-btn').addEventListener('click', async function () {
-      if (isHttpOrigin() && state.authToken && !isOffline()) {
-        try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (_e) {}
-      }
-      clearPrivateDeviceDataOnLogout();
-      toast('Đã đăng xuất và xóa dữ liệu riêng trên máy.', 'success');
-      renderAll();
-    });
 
     // Auth Modal Forms
     var apiInput = document.getElementById('auth-api-base-input');
@@ -6206,6 +7688,10 @@
 
     document.getElementById('auth-google-btn').addEventListener('click', handleGoogleLogin);
     document.getElementById('reg-send-otp-btn').addEventListener('click', async function () {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Đăng ký và gửi mã OTP cần kết nối mạng.', 'error');
+        return;
+      }
       var btn = document.getElementById('reg-send-otp-btn');
       var email = document.getElementById('reg-email').value.trim().toLowerCase();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email hợp lệ.', 'error'); return; }
@@ -6251,6 +7737,10 @@
     });
     document.getElementById('auth-register-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Đăng ký tài khoản cần kết nối mạng.', 'error');
+        return;
+      }
       var name = document.getElementById('reg-name').value.trim();
       var email = document.getElementById('reg-email').value.trim().toLowerCase();
       var otp = document.getElementById('reg-otp').value.trim();
@@ -6336,6 +7826,10 @@
     });
     document.getElementById('auth-login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Đăng nhập tài khoản cần kết nối mạng.', 'error');
+        return;
+      }
       var email = document.getElementById('login-email').value.trim().toLowerCase();
       var password = document.getElementById('login-password').value;
 
@@ -6388,6 +7882,10 @@
       }
     });
     document.getElementById('reset-send-otp-btn').addEventListener('click', async function () {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Gửi OTP đặt lại mật khẩu cần kết nối mạng.', 'error');
+        return;
+      }
       var btn = document.getElementById('reset-send-otp-btn');
       var email = document.getElementById('reset-email').value.trim().toLowerCase();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email đã đăng ký.', 'error'); return; }
@@ -6434,6 +7932,10 @@
     });
     document.getElementById('auth-reset-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Đặt lại mật khẩu cần kết nối mạng.', 'error');
+        return;
+      }
       var email = document.getElementById('reset-email').value.trim().toLowerCase();
       var otp = document.getElementById('reset-otp').value.trim();
       var newPassword = document.getElementById('reset-new-password').value;
@@ -6560,8 +8062,63 @@
       return;
     }
 
+    var openConflictBtn = target.closest('[data-open-conflict]');
+    if (openConflictBtn) {
+      var cfId = openConflictBtn.getAttribute('data-open-conflict');
+      var cfObj = (state.conflicts || []).find(function (c) { return c.conflictId === cfId; });
+      if (cfObj) openConflictResolutionModal(cfObj);
+      return;
+    }
+
+    var resolveConflictBtn = target.closest('[data-resolve-conflict]');
+    if (resolveConflictBtn) {
+      resolveConflictChoice(
+        resolveConflictBtn.getAttribute('data-resolve-conflict'),
+        resolveConflictBtn.getAttribute('data-choice')
+      );
+      return;
+    }
+
+    var retryOpBtn = target.closest('[data-retry-sync-op]');
+    if (retryOpBtn) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến, chưa thể thử lại lúc này.', 'error');
+        return;
+      }
+      var opIdToRetry = retryOpBtn.getAttribute('data-retry-sync-op');
+      flushSyncQueue({ retryErrors: true, onlyOpId: opIdToRetry }).then(function () {
+        if (document.getElementById('modal-retry-all-sync-btn')) openSyncQueueModal();
+      });
+      return;
+    }
+
+    var dropOpBtn = target.closest('[data-drop-sync-op]');
+    if (dropOpBtn) {
+      var opIdDrop = dropOpBtn.getAttribute('data-drop-sync-op');
+      state.syncQueue = (state.syncQueue || []).filter(function (o) { return o.opId !== opIdDrop; });
+      persistAll();
+      renderAll();
+      openSyncQueueModal();
+      toast('Đã xóa mục khỏi hàng đợi đồng bộ.', 'success');
+      return;
+    }
+
+    if (target.id === 'modal-retry-all-sync-btn') {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến, chưa thể đồng bộ.', 'error');
+        return;
+      }
+      closeModal('generic-modal');
+      flushSyncQueue({ retryErrors: true });
+      return;
+    }
+
     var claimEvBtn = target.closest('[data-claim-event]');
     if (claimEvBtn) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Nhận thưởng Xu / Kim cương cần kết nối mạng.', 'error');
+        return;
+      }
       var cEvId = claimEvBtn.getAttribute('data-claim-event');
       var cEv = (state.events || []).find(function (item) { return item.id === cEvId; });
       if (cEv && (state.claimedEvents || []).indexOf(cEvId) === -1) {
@@ -7109,6 +8666,10 @@
 
     var claimMission = target.closest('[data-claim-mission]');
     if (claimMission) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Nhận thưởng nhiệm vụ (Xu / Kim cương) cần kết nối mạng.', 'error');
+        return;
+      }
       var ms = state.missions.find(function (m) { return m.id === claimMission.getAttribute('data-claim-mission'); });
       if (ms && ms.progress >= ms.target && ms.status !== 'claimed') {
         if (isHttpOrigin()) {
@@ -7223,6 +8784,7 @@
 
     var saveUserBtn = target.closest('[data-admin-save-user]');
     if (saveUserBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Chỉ quản trị viên mới có quyền chỉnh sửa tài khoản.', 'error'); return; }
       var uidTarget = saveUserBtn.getAttribute('data-admin-save-user');
       var uObj = state.users.find(function (u) { return u.uid === uidTarget; });
@@ -7265,6 +8827,7 @@
 
     var banBtn = target.closest('[data-admin-ban-user]');
     if (banBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Chỉ quản trị viên mới có quyền khóa tài khoản.', 'error'); return; }
       var bUid = banBtn.getAttribute('data-admin-ban-user');
       var bu = state.users.find(function (u) { return u.uid === bUid; });
@@ -7306,24 +8869,32 @@
 
     var appChar = target.closest('[data-approve-char]');
     if (appChar) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var ac = getChar(appChar.getAttribute('data-approve-char'));
       if (ac) { ac.status = 'published'; ac.visibility = 'public'; persistAll(); toast('Đã duyệt nhân vật.', 'success'); renderAdmin(); }
       return;
     }
     var rejChar = target.closest('[data-reject-char]');
     if (rejChar) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var rc = getChar(rejChar.getAttribute('data-reject-char'));
       if (rc) { rc.status = 'draft'; persistAll(); toast('Đã từ chối nhân vật.', 'success'); renderAdmin(); }
       return;
     }
     var resRep = target.closest('[data-resolve-report]');
     if (resRep) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var rp = state.reports.find(function (r) { return r.id === resRep.getAttribute('data-resolve-report'); });
       if (rp) { rp.status = 'resolved'; persistAll(); renderAdmin(); }
       return;
     }
     var replyTk = target.closest('[data-reply-ticket]');
     if (replyTk) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
+      if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var tkId = replyTk.getAttribute('data-reply-ticket');
       var tkObj = state.tickets.find(function (t) { return t.id === tkId; });
       var inp = document.querySelector('[data-ticket-reply-input="' + tkId + '"]');
@@ -7337,11 +8908,13 @@
       return;
     }
     if (target.id === 'admin-refresh-bots-btn' || target.id === 'admin-refresh-mods-btn') {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       syncAdminDataFromServer();
       return;
     }
     var togMod = target.closest('[data-toggle-chat-module]');
     if (togMod) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       var modId = togMod.getAttribute('data-toggle-chat-module');
       var modsList = state.adminChatModules.length ? state.adminChatModules : state.chatModules;
       var modItem = modsList.find(function (m) { return m.id === modId; });
@@ -7360,6 +8933,7 @@
     }
     var testBot = target.closest('[data-test-bot]');
     if (testBot) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       try {
         var bRes = await apiFetch('/api/admin/bots/' + encodeURIComponent(testBot.getAttribute('data-test-bot')) + '/test', { method: 'POST', body: '{}' });
         toast(bRes.message || 'Kiểm tra Bot thành công!', 'success');
@@ -7369,6 +8943,7 @@
     }
     var togBot = target.closest('[data-toggle-bot]');
     if (togBot) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       var bot = state.adminBots.find(function (b) { return b.id === togBot.getAttribute('data-toggle-bot'); });
       if (bot) {
         try {
@@ -7379,6 +8954,7 @@
       return;
     }
     if (target.id === 'admin-create-apikey-btn') {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       try {
         var kRes = await apiFetch('/api/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Khóa Sublime ' + new Date().toLocaleTimeString('vi-VN'), scope: 'chat' }) });
         if (kRes.apiKey) {
@@ -7390,6 +8966,7 @@
     }
     var delKey = target.closest('[data-del-apikey]');
     if (delKey) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       try {
         await apiFetch('/api/admin/api-keys/' + encodeURIComponent(delKey.getAttribute('data-del-apikey')), { method: 'DELETE' });
         syncAdminDataFromServer();
@@ -7397,6 +8974,7 @@
       return;
     }
     if (target.id === 'admin-add-code-btn') {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var cStr = document.getElementById('admin-new-code-str').value.trim().toUpperCase();
       var cType = document.getElementById('admin-new-code-type').value;
@@ -7418,6 +8996,7 @@
     }
     var togCode = target.closest('[data-toggle-code]');
     if (togCode) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var gc = state.giftCodes.find(function (item) { return item.id === togCode.getAttribute('data-toggle-code'); });
       if (gc) {
@@ -7436,6 +9015,7 @@
       return;
     }
     if (target.id === 'admin-add-event-btn') {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var evTitle = document.getElementById('admin-ev-title').value.trim();
       var evSub = document.getElementById('admin-ev-sub').value.trim();
@@ -7470,6 +9050,7 @@
       return;
     }
     if (target.id === 'admin-reset-events-btn') {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       try {
         var evRstRes = await apiFetch('/api/admin/events/reset', { method: 'POST', body: '{}' });
@@ -7485,6 +9066,7 @@
     }
     var delEvBtn = target.closest('[data-del-event]');
     if (delEvBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var delEvId = delEvBtn.getAttribute('data-del-event');
       openConfirmModal({
@@ -7793,6 +9375,7 @@
 
     var delCodeBtn = target.closest('[data-del-code]');
     if (delCodeBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var gcDelId = delCodeBtn.getAttribute('data-del-code');
       openConfirmModal({
@@ -7818,6 +9401,7 @@
 
     var adminDelUserBtn = target.closest('[data-admin-del-user]');
     if (adminDelUserBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) { toast('Bạn không có quyền quản trị.', 'error'); return; }
       var duId = adminDelUserBtn.getAttribute('data-admin-del-user');
       var du = state.users.find(function (u) { return u.uid === duId; });
@@ -7880,6 +9464,7 @@
     }
     var approveVipBtn = target.closest('[data-approve-vip-order]');
     if (approveVipBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) return;
       var appOrderId = approveVipBtn.getAttribute('data-approve-vip-order');
       openConfirmModal({
@@ -7910,6 +9495,7 @@
     }
     var rejectVipBtn = target.closest('[data-reject-vip-order]');
     if (rejectVipBtn) {
+      if (isOffline()) { toast('Đang ngoại tuyến. Thao tác Quản trị cần kết nối mạng.', 'error'); return; }
       if (!isAdminCaller()) return;
       var rejOrderId = rejectVipBtn.getAttribute('data-reject-vip-order');
       openConfirmModal({
@@ -7938,6 +9524,10 @@
     }
     var buyShopBtn = target.closest('[data-buy-shop]');
     if (buyShopBtn) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Mua sắm và quy đổi Xu / Kim cương cần kết nối mạng.', 'error');
+        return;
+      }
       var shopItem = SHOP_CATALOG.find(function (it) { return it.id === buyShopBtn.getAttribute('data-buy-shop'); });
       if (!shopItem) return;
       if (shopItem.priceCurrency === 'vnd') {
@@ -8046,6 +9636,10 @@
     }
     var useInvBtn = target.closest('[data-use-inv]');
     if (useInvBtn) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Sử dụng vật phẩm nhận thưởng cần kết nối mạng.', 'error');
+        return;
+      }
       var useInvId = useInvBtn.getAttribute('data-use-inv');
       var invObj = (state.inventory || []).find(function (x) { return x.id === useInvId; });
       if (!invObj) return;
@@ -8121,6 +9715,10 @@
     }
     var applyGiftBtn = target.closest('[data-apply-gift-inv]');
     if (applyGiftBtn) {
+      if (isOffline()) {
+        toast('Đang ngoại tuyến. Tặng quà từ túi đồ cần kết nối mạng.', 'error');
+        return;
+      }
       var gInvId = applyGiftBtn.getAttribute('data-apply-gift-inv');
       var gCharId = applyGiftBtn.getAttribute('data-gift-char');
       var gInv = (state.inventory || []).find(function (x) { return x.id === gInvId; });
@@ -8257,5 +9855,7 @@
   initPwaSupport();
   var initialRoute = parseRouteHash();
   navigate(initialRoute.view, initialRoute.param, { replaceHash: true, preserveScroll: true });
-  syncServerSession();
+  hydrateOfflineDb().then(function () {
+    return syncServerSession();
+  });
 })();

@@ -680,6 +680,97 @@ const USERS_DATA_FILE = path.join(DATA_DIR, 'users.json');
 const VIP_ORDERS_DATA_FILE = path.join(DATA_DIR, 'vip-orders.json');
 const GIFT_CODES_DATA_FILE = path.join(DATA_DIR, 'gift-codes.json');
 const EVENTS_DATA_FILE = path.join(DATA_DIR, 'events.json');
+const SYNC_STATE_DATA_FILE = path.join(DATA_DIR, 'sync-state.json');
+
+interface SyncedCharacterRecord {
+  id: string;
+  authorUid: string;
+  updatedAt: string;
+  data: Record<string, unknown>;
+}
+
+interface SyncedMessageRecord {
+  id: string;
+  opId: string;
+  threadType: 'dm' | 'group';
+  threadId: string;
+  threadName: string;
+  sender: string;
+  text: string;
+  time: string;
+  createdAt: string;
+}
+
+const syncedCharacters = new Map<string, SyncedCharacterRecord>();
+const syncedUserMessages = new Map<string, SyncedMessageRecord[]>();
+const processedSyncOps = new Map<string, { result: unknown; createdAt: number }>();
+
+function loadPersistedSyncState() {
+  try {
+    if (!fs.existsSync(SYNC_STATE_DATA_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(SYNC_STATE_DATA_FILE, 'utf8'));
+    if (Array.isArray(raw?.characters)) {
+      for (const ch of raw.characters) {
+        if (ch && typeof ch.id === 'string') {
+          syncedCharacters.set(ch.id, ch as SyncedCharacterRecord);
+        }
+      }
+    }
+    if (raw?.messages && typeof raw.messages === 'object') {
+      for (const [uidKey, list] of Object.entries(raw.messages)) {
+        if (Array.isArray(list)) {
+          syncedUserMessages.set(uidKey, list as SyncedMessageRecord[]);
+        }
+      }
+    }
+    if (Array.isArray(raw?.ops)) {
+      for (const entry of raw.ops) {
+        if (entry && typeof entry.key === 'string') {
+          processedSyncOps.set(entry.key, { result: entry.result, createdAt: Number(entry.createdAt) || Date.now() });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load sync state:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistSyncState() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (processedSyncOps.size > 1500) {
+      const sorted = Array.from(processedSyncOps.entries()).sort((a, b) => a[1].createdAt - b[1].createdAt);
+      for (let i = 0; i < sorted.length - 1000; i++) {
+        processedSyncOps.delete(sorted[i][0]);
+      }
+    }
+    const messagesObj: Record<string, SyncedMessageRecord[]> = {};
+    for (const [k, v] of syncedUserMessages.entries()) messagesObj[k] = v;
+    const opsArr = Array.from(processedSyncOps.entries()).map(([key, val]) => ({
+      key,
+      result: val.result,
+      createdAt: val.createdAt,
+    }));
+    const payload = {
+      characters: Array.from(syncedCharacters.values()),
+      messages: messagesObj,
+      ops: opsArr,
+    };
+    const tmpFile = `${SYNC_STATE_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmpFile, SYNC_STATE_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist sync state:', err instanceof Error ? err.message : err);
+  }
+}
+
+function hasConflictTimestamp(serverUpdatedAt?: string, baseUpdatedAt?: string): boolean {
+  if (!serverUpdatedAt || !baseUpdatedAt) return false;
+  const srvMs = Date.parse(serverUpdatedAt);
+  const baseMs = Date.parse(baseUpdatedAt);
+  if (!Number.isFinite(srvMs) || !Number.isFinite(baseMs)) return false;
+  return srvMs > baseMs;
+}
 
 interface VipPlanConfig {
   id: 'vip-7d' | 'vip-30d' | 'creator-pro';
@@ -1275,6 +1366,7 @@ loadPersistedAccounts();
 loadPersistedVipOrders();
 loadPersistedGiftCodes();
 loadPersistedEvents();
+loadPersistedSyncState();
 
 // 24/24 Bot Worker Loop: heartbeat & expired OTP/token/quota cleanup (uninterrupted)
 const botWorkerTimer = setInterval(() => {
@@ -1853,13 +1945,19 @@ async function requireAdminCaller(req: express.Request, res: express.Response, n
   }
 
   const localSession = verifySessionToken(token);
-  if (localSession && ['admin', 'super_admin', 'owner'].includes(localSession.staffRole)) {
-    (req as AdminAuthedRequest).adminCaller = {
-      uid: localSession.uid,
-      email: localSession.email,
-      staffRole: localSession.staffRole as RegisteredAccount['staffRole'],
-    };
-    return next();
+  if (localSession) {
+    const acc = serverAccounts.get(localSession.email.toLowerCase());
+    if (acc && acc.isBanned) {
+      return res.status(403).json({ error: 'Tài khoản hiện đang bị khóa (403).' });
+    }
+    if (['admin', 'super_admin', 'owner'].includes(localSession.staffRole)) {
+      (req as AdminAuthedRequest).adminCaller = {
+        uid: localSession.uid,
+        email: localSession.email,
+        staffRole: localSession.staffRole as RegisteredAccount['staffRole'],
+      };
+      return next();
+    }
   }
 
   const fbClaims = await verifyFirebaseIdToken(token);
@@ -2715,6 +2813,62 @@ async function createServer() {
     }
   });
 
+  app.post('/api/auth/google', authLimiter, async (req, res) => {
+    try {
+      const { idToken, displayName, avatarUrl } = (req.body || {}) as {
+        idToken?: string;
+        displayName?: string;
+        avatarUrl?: string;
+      };
+      const cleanIdToken = typeof idToken === 'string' ? idToken.trim() : '';
+      if (!cleanIdToken) {
+        return res.status(400).json({ error: 'Thiếu Firebase ID token.' });
+      }
+      const fbClaims = await verifyFirebaseIdToken(cleanIdToken);
+      if (!fbClaims || !fbClaims.email || !fbClaims.emailVerified) {
+        return res.status(401).json({ error: 'Xác thực Google không hợp lệ hoặc email chưa được xác thực.' });
+      }
+      const email = fbClaims.email.toLowerCase();
+      let account: RegisteredAccount | null = serverAccounts.get(email) || null;
+      if (!account) {
+        account = await syncAccountFromFirestore(fbClaims.uid, email, cleanIdToken, {
+          displayName: sanitizeText(displayName, 80),
+          avatarUrl: typeof avatarUrl === 'string' ? avatarUrl.trim().slice(0, 500) : undefined,
+        });
+      }
+      if (!account) {
+        const nowIso = new Date().toISOString();
+        account = createDefaultAccount({
+          uid: fbClaims.uid,
+          displayName: sanitizeText(displayName, 80),
+          email,
+          avatarUrl: typeof avatarUrl === 'string' ? avatarUrl.trim().slice(0, 500) : '',
+          authSource: 'google',
+          nowIso,
+        });
+        serverAccounts.set(email, account);
+        persistServerAccounts();
+      }
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+      }
+      const isOwner = email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+      if (isOwner && account.staffRole !== 'owner') {
+        account.staffRole = 'owner';
+        account.tier = 'vip_creator';
+        account.creatorLevel = 'featured';
+        persistServerAccounts();
+      }
+      const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      return res.json({
+        token,
+        user: toPublicServerUser(account),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể hoàn tất đăng nhập Google.' });
+    }
+  });
+
   app.post('/api/auth/reset-password', authLimiter, (req, res) => {
     try {
       const { email, otp, newPassword, confirmPassword } = (req.body || {}) as {
@@ -2840,6 +2994,8 @@ async function createServer() {
 
     const localSession = verifySessionToken(token);
     if (localSession) {
+      const acc = serverAccounts.get(localSession.email.toLowerCase());
+      if (acc && acc.isBanned) return null;
       return {
         uid: localSession.uid,
         email: localSession.email.toLowerCase(),
@@ -2900,7 +3056,20 @@ async function createServer() {
       if (!caller || !caller.emailVerified) {
         return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản đã xác thực.' });
       }
-      const body = (req.body || {}) as { displayName?: unknown; avatarUrl?: unknown; bio?: unknown };
+      const body = (req.body || {}) as {
+        displayName?: unknown;
+        avatarUrl?: unknown;
+        bio?: unknown;
+        baseUpdatedAt?: unknown;
+        forceOverwrite?: unknown;
+        opId?: unknown;
+      };
+      const opId = sanitizeText(body.opId, 120);
+      const opKey = opId ? `${caller.uid}:profile:${opId}` : '';
+      if (opKey && processedSyncOps.has(opKey)) {
+        const cached = processedSyncOps.get(opKey)!.result as Record<string, unknown>;
+        return res.json({ ...cached, deduplicated: true });
+      }
       const cleanName = sanitizeText(body.displayName, 80);
       const safeAvatar =
         typeof body.avatarUrl === 'string' && /^https?:\/\/|^\/assets\/|^\/src\/assets\//i.test(body.avatarUrl.trim())
@@ -2908,6 +3077,8 @@ async function createServer() {
           : undefined;
       const hasBioField = typeof body.bio === 'string';
       const cleanBio = hasBioField ? String(body.bio).replace(/\s+/g, ' ').trim().slice(0, 500) : undefined;
+      const baseUpdatedAt = typeof body.baseUpdatedAt === 'string' ? body.baseUpdatedAt.trim() : '';
+      const forceOverwrite = Boolean(body.forceOverwrite);
       const isOwner = caller.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
       const nowIso = new Date().toISOString();
 
@@ -2921,6 +3092,28 @@ async function createServer() {
       }
 
       if (existing) {
+        if (!forceOverwrite && baseUpdatedAt && hasConflictTimestamp(existing.updatedAt, baseUpdatedAt)) {
+          const nameDiffers = Boolean(cleanName && cleanName !== existing.displayName);
+          const bioDiffers = cleanBio !== undefined && cleanBio !== (existing.bio || '');
+          const avDiffers = safeAvatar !== undefined && safeAvatar !== (existing.avatarUrl || '');
+          if (nameDiffers || bioDiffers || avDiffers) {
+            return res.status(409).json({
+              error: 'Hồ sơ đã được cập nhật từ thiết bị khác.',
+              conflict: true,
+              entityType: 'profile',
+              entityId: existing.uid,
+              serverData: {
+                displayName: existing.displayName,
+                bio: existing.bio || '',
+                avatarUrl: existing.avatarUrl || '',
+                updatedAt: existing.updatedAt,
+              },
+              serverUpdatedAt: existing.updatedAt,
+            });
+          }
+        }
+        const prevMs = Date.parse(existing.updatedAt || '');
+        const monotonicIso = new Date(Math.max(Date.now(), Number.isFinite(prevMs) ? prevMs + 1 : 0)).toISOString();
         existing.uid = caller.uid;
         if (cleanName) existing.displayName = cleanName;
         if (safeAvatar !== undefined) existing.avatarUrl = safeAvatar;
@@ -2930,7 +3123,7 @@ async function createServer() {
           existing.tier = 'vip_creator';
           existing.creatorLevel = 'featured';
         }
-        existing.updatedAt = nowIso;
+        existing.updatedAt = monotonicIso;
         serverAccounts.set(caller.email, existing);
         persistServerAccounts();
 
@@ -2957,7 +3150,12 @@ async function createServer() {
             });
           }
         }
-        return res.json({ user: toPublicServerUser(existing) });
+        const payloadRes = { user: toPublicServerUser(existing) };
+        if (opKey) {
+          processedSyncOps.set(opKey, { result: payloadRes, createdAt: Date.now() });
+          persistSyncState();
+        }
+        return res.json(payloadRes);
       }
 
       const created = createDefaultAccount({
@@ -2971,7 +3169,12 @@ async function createServer() {
       });
       serverAccounts.set(caller.email, created);
       persistServerAccounts();
-      return res.status(201).json({ user: toPublicServerUser(created) });
+      const createdRes = { user: toPublicServerUser(created) };
+      if (opKey) {
+        processedSyncOps.set(opKey, { result: createdRes, createdAt: Date.now() });
+        persistSyncState();
+      }
+      return res.status(201).json(createdRes);
     } catch {
       return res.status(500).json({ error: 'Không thể đồng bộ hồ sơ người dùng.' });
     }
@@ -3856,6 +4059,159 @@ async function createServer() {
       });
     } catch {
       return res.status(500).json({ error: 'Không thể áp dụng mã mời lúc này.' });
+    }
+  });
+
+  // --- OFFLINE-FIRST SYNC STATE, CHARACTERS & MESSAGES (IDEMPOTENT + CONFLICT AWARE) ---
+  app.get('/api/sync/state', apiLimiter, async (req, res) => {
+    try {
+      const ctx = await requireVerifiedAccountCaller(req, res);
+      if (!ctx) return;
+      const chars = Array.from(syncedCharacters.values())
+        .filter((ch) => ch.authorUid === ctx.caller.uid || ch.data?.visibility !== 'private')
+        .map((ch) => ({ ...ch.data, id: ch.id, authorId: ch.authorUid, updatedAt: ch.updatedAt, serverUpdatedAt: ch.updatedAt }));
+      const messages = syncedUserMessages.get(ctx.caller.uid) || [];
+      return res.json({
+        characters: chars,
+        messages,
+        serverTime: new Date().toISOString(),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể tải dữ liệu đồng bộ.' });
+    }
+  });
+
+  app.post('/api/sync/characters', apiLimiter, async (req, res) => {
+    try {
+      const ctx = await requireVerifiedAccountCaller(req, res);
+      if (!ctx) return;
+      const body = (req.body || {}) as {
+        opId?: unknown;
+        character?: Record<string, unknown>;
+        baseUpdatedAt?: unknown;
+        forceOverwrite?: unknown;
+      };
+      const opId = sanitizeText(body.opId, 120);
+      const opKey = opId ? `${ctx.caller.uid}:char:${opId}` : '';
+      if (opKey && processedSyncOps.has(opKey)) {
+        const cached = processedSyncOps.get(opKey)!.result as Record<string, unknown>;
+        return res.json({ ...cached, deduplicated: true });
+      }
+      const rawChar = body.character;
+      if (!rawChar || typeof rawChar !== 'object') {
+        return res.status(400).json({ error: 'Thiếu dữ liệu nhân vật.' });
+      }
+      const charId = sanitizeText(rawChar.id, 120);
+      const charName = sanitizeText(rawChar.name, 100);
+      if (!charId || !charName) {
+        return res.status(400).json({ error: 'Thiếu mã hoặc tên nhân vật.' });
+      }
+
+      const existing = syncedCharacters.get(charId);
+      const isAdmin = ['admin', 'super_admin', 'owner'].includes(ctx.account.staffRole);
+      if (existing && existing.authorUid !== ctx.caller.uid && !isAdmin) {
+        return res.status(403).json({ error: 'Bạn không có quyền chỉnh sửa nhân vật này.' });
+      }
+      const baseUpdatedAt = typeof body.baseUpdatedAt === 'string' ? body.baseUpdatedAt.trim() : '';
+      const forceOverwrite = Boolean(body.forceOverwrite);
+      if (existing && !forceOverwrite && baseUpdatedAt && hasConflictTimestamp(existing.updatedAt, baseUpdatedAt)) {
+        return res.status(409).json({
+          error: 'Nhân vật này đã được chỉnh sửa từ thiết bị khác.',
+          conflict: true,
+          entityType: 'character',
+          entityId: charId,
+          serverData: { ...existing.data, id: existing.id, updatedAt: existing.updatedAt, serverUpdatedAt: existing.updatedAt },
+          serverUpdatedAt: existing.updatedAt,
+        });
+      }
+
+      const prevCharMs = existing ? Date.parse(existing.updatedAt || '') : 0;
+      const nowIso = new Date(Math.max(Date.now(), Number.isFinite(prevCharMs) ? prevCharMs + 1 : 0)).toISOString();
+      const safeData: Record<string, unknown> = {
+        ...rawChar,
+        id: charId,
+        name: charName,
+        authorId: existing ? existing.authorUid : ctx.caller.uid,
+        authorName: sanitizeText(rawChar.authorName, 80) || ctx.account.displayName || 'Thành viên',
+        shortDescription: String(rawChar.shortDescription || '').slice(0, 300),
+        personality: String(rawChar.personality || '').slice(0, 2000),
+        worldLore: String(rawChar.worldLore || '').slice(0, 2000),
+        tone: sanitizeText(rawChar.tone, 200),
+        category: sanitizeText(rawChar.category, 80) || 'Đời thường',
+        visibility: rawChar.visibility === 'private' ? 'private' : 'public',
+        type: rawChar.type === 'html' ? 'html' : 'standard',
+        updatedAt: nowIso,
+        serverUpdatedAt: nowIso,
+      };
+      const record: SyncedCharacterRecord = {
+        id: charId,
+        authorUid: existing ? existing.authorUid : ctx.caller.uid,
+        updatedAt: nowIso,
+        data: safeData,
+      };
+      syncedCharacters.set(charId, record);
+      const resPayload = { ok: true, character: safeData };
+      if (opKey) processedSyncOps.set(opKey, { result: resPayload, createdAt: Date.now() });
+      persistSyncState();
+      return res.json(resPayload);
+    } catch {
+      return res.status(500).json({ error: 'Không thể đồng bộ nhân vật lúc này.' });
+    }
+  });
+
+  app.post('/api/sync/messages', apiLimiter, async (req, res) => {
+    try {
+      const ctx = await requireVerifiedAccountCaller(req, res);
+      if (!ctx) return;
+      const body = (req.body || {}) as {
+        opId?: unknown;
+        threadType?: unknown;
+        threadId?: unknown;
+        threadName?: unknown;
+        message?: { id?: unknown; sender?: unknown; text?: unknown; time?: unknown };
+      };
+      const opId = sanitizeText(body.opId, 120) || '';
+      const opKey = opId ? `${ctx.caller.uid}:msg:${opId}` : '';
+      if (opKey && processedSyncOps.has(opKey)) {
+        const cached = processedSyncOps.get(opKey)!.result as Record<string, unknown>;
+        return res.json({ ...cached, deduplicated: true });
+      }
+      const threadType = body.threadType === 'group' ? 'group' : 'dm';
+      const threadId = sanitizeText(body.threadId, 120);
+      const threadName = sanitizeText(body.threadName, 120) || 'Hội thoại';
+      const rawMsg = body.message;
+      const msgId = sanitizeText(rawMsg?.id, 120) || `m-${Date.now()}`;
+      const text = String(rawMsg?.text || '').trim().slice(0, 4000);
+      if (!threadId || !text) {
+        return res.status(400).json({ error: 'Thiếu thông tin cuộc trò chuyện hoặc nội dung tin nhắn.' });
+      }
+      const list = syncedUserMessages.get(ctx.caller.uid) || [];
+      const dup = list.find((m) => m.id === msgId || (opId && m.opId === opId));
+      if (dup) {
+        const dupRes = { ok: true, deduplicated: true, message: dup };
+        if (opKey) processedSyncOps.set(opKey, { result: dupRes, createdAt: Date.now() });
+        return res.json(dupRes);
+      }
+      const saved: SyncedMessageRecord = {
+        id: msgId,
+        opId,
+        threadType,
+        threadId,
+        threadName,
+        sender: sanitizeText(rawMsg?.sender, 80) || ctx.account.displayName || 'me',
+        text,
+        time: sanitizeText(rawMsg?.time, 30) || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        createdAt: new Date().toISOString(),
+      };
+      list.push(saved);
+      if (list.length > 500) list.splice(0, list.length - 500);
+      syncedUserMessages.set(ctx.caller.uid, list);
+      const resPayload = { ok: true, message: saved };
+      if (opKey) processedSyncOps.set(opKey, { result: resPayload, createdAt: Date.now() });
+      persistSyncState();
+      return res.status(201).json(resPayload);
+    } catch {
+      return res.status(500).json({ error: 'Không thể đồng bộ tin nhắn lúc này.' });
     }
   });
 
