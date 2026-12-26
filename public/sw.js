@@ -1,7 +1,7 @@
 /* Sublime PWA Service Worker */
-const CACHE_SHELL = 'sublime-shell-v3';
-const CACHE_ASSETS = 'sublime-assets-v3';
-const CACHE_PUBLIC_DATA = 'sublime-public-data-v3';
+const CACHE_SHELL = 'sublime-shell-v4';
+const CACHE_ASSETS = 'sublime-assets-v4';
+const CACHE_PUBLIC_DATA = 'sublime-public-data-v4';
 
 const CORE_SHELL_URLS = [
   './',

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
 const MIN_LEVEL = 1;
 const MAX_LEVEL = 100;
@@ -609,12 +610,14 @@ interface SystemBotRecord {
   lastRunAt: string;
 }
 
+type OtpPurpose = 'register' | 'login' | 'reset';
+
 interface OtpDispatchLogRecord {
   id: string;
   botId: string;
   botName: string;
   recipientEmail: string;
-  purpose: 'register' | 'reset';
+  purpose: OtpPurpose;
   maskedCode: string;
   deliveryChannel: 'bot_inbox' | 'email';
   status: 'sent' | 'verified' | 'expired' | 'failed';
@@ -681,6 +684,7 @@ const VIP_ORDERS_DATA_FILE = path.join(DATA_DIR, 'vip-orders.json');
 const GIFT_CODES_DATA_FILE = path.join(DATA_DIR, 'gift-codes.json');
 const EVENTS_DATA_FILE = path.join(DATA_DIR, 'events.json');
 const SYNC_STATE_DATA_FILE = path.join(DATA_DIR, 'sync-state.json');
+const OTP_STATE_DATA_FILE = path.join(DATA_DIR, 'otp-state.json');
 
 interface SyncedCharacterRecord {
   id: string;
@@ -1362,11 +1366,86 @@ function getVnWeekKey(nowMs = Date.now()): string {
   return `${vn.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
+function loadPersistedOtpState() {
+  try {
+    if (!fs.existsSync(OTP_STATE_DATA_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(OTP_STATE_DATA_FILE, 'utf8'));
+    const now = Date.now();
+    if (Array.isArray(raw?.entries)) {
+      for (const item of raw.entries) {
+        if (
+          item &&
+          typeof item.key === 'string' &&
+          typeof item.digestHex === 'string' &&
+          /^[0-9a-f]{64}$/i.test(item.digestHex) &&
+          typeof item.expiresAt === 'number' &&
+          item.expiresAt > now
+        ) {
+          otpStore.set(item.key, {
+            digest: Buffer.from(item.digestHex, 'hex'),
+            expiresAt: item.expiresAt,
+            cooldownUntil: Number(item.cooldownUntil) || 0,
+            attemptsLeft: Math.max(0, Number(item.attemptsLeft) || 0),
+            logId: typeof item.logId === 'string' ? item.logId : '',
+          });
+        }
+      }
+    }
+    if (Array.isArray(raw?.logs)) {
+      otpDispatchLogs.length = 0;
+      for (const lg of raw.logs.slice(0, 60)) {
+        if (lg && typeof lg.id === 'string' && typeof lg.recipientEmail === 'string') {
+          otpDispatchLogs.push(lg as OtpDispatchLogRecord);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load OTP state:', err instanceof Error ? err.message : err);
+  }
+}
+
+function persistOtpState() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const now = Date.now();
+    const entries: Array<{
+      key: string;
+      digestHex: string;
+      expiresAt: number;
+      cooldownUntil: number;
+      attemptsLeft: number;
+      logId: string;
+    }> = [];
+    for (const [key, val] of otpStore.entries()) {
+      if (val.expiresAt > now) {
+        entries.push({
+          key,
+          digestHex: val.digest.toString('hex'),
+          expiresAt: val.expiresAt,
+          cooldownUntil: val.cooldownUntil,
+          attemptsLeft: val.attemptsLeft,
+          logId: val.logId,
+        });
+      }
+    }
+    const payload = {
+      entries,
+      logs: otpDispatchLogs.slice(0, 60),
+    };
+    const tmpFile = `${OTP_STATE_DATA_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmpFile, OTP_STATE_DATA_FILE);
+  } catch (err) {
+    console.warn('Could not persist OTP state:', err instanceof Error ? err.message : err);
+  }
+}
+
 loadPersistedAccounts();
 loadPersistedVipOrders();
 loadPersistedGiftCodes();
 loadPersistedEvents();
 loadPersistedSyncState();
+loadPersistedOtpState();
 
 // 24/24 Bot Worker Loop: heartbeat & expired OTP/token/quota cleanup (uninterrupted)
 const botWorkerTimer = setInterval(() => {
@@ -1379,15 +1458,18 @@ const botWorkerTimer = setInterval(() => {
       bot.lastRunAt = nowIso;
     }
   }
+  let otpChanged = false;
   for (const [key, entry] of otpStore.entries()) {
     if (now > entry.expiresAt) {
       otpStore.delete(key);
+      otpChanged = true;
       const logRow = otpDispatchLogs.find((l) => l.id === entry.logId);
       if (logRow && logRow.status === 'sent') {
         logRow.status = 'expired';
       }
     }
   }
+  if (otpChanged) persistOtpState();
   for (const [jti, expSec] of revokedTokens.entries()) {
     if (expSec <= nowSec) {
       revokedTokens.delete(jti);
@@ -1408,8 +1490,46 @@ function maskEmail(email: string): string {
   return `${visible}${'*'.repeat(Math.max(2, local.length - visible.length))}@${domain}`;
 }
 
-function hashOtpDigest(email: string, purpose: 'register' | 'reset', otp: string): Buffer {
+function hashOtpDigest(email: string, purpose: OtpPurpose, otp: string): Buffer {
   return crypto.createHmac('sha256', SERVER_HMAC_KEY).update(`${email}:${purpose}:${otp}`).digest();
+}
+
+function signDeviceOtpProof(uid: string, email: string): string {
+  const body = {
+    scope: 'otp_device_trust',
+    uid,
+    email: email.trim().toLowerCase(),
+    exp: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
+  };
+  const encoded = Buffer.from(JSON.stringify(body), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SERVER_HMAC_KEY).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyDeviceOtpProof(token: unknown, uid: string, email: string): boolean {
+  if (typeof token !== 'string' || !token.includes('.')) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SERVER_HMAC_KEY).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      scope?: string;
+      uid?: string;
+      email?: string;
+      exp?: number;
+    };
+    if (parsed.scope !== 'otp_device_trust') return false;
+    if (parsed.uid !== uid) return false;
+    if ((parsed.email || '').toLowerCase() !== email.trim().toLowerCase()) return false;
+    if (typeof parsed.exp !== 'number' || Date.now() / 1000 >= parsed.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function hashPasswordScrypt(password: string, salt?: string): { salt: string; hash: string } {
@@ -2631,27 +2751,132 @@ function pushOtpLog(entry: OtpDispatchLogRecord) {
   }
 }
 
+const EMAIL_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function extractHeaderEmail(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const angleMatch = trimmed.match(/<([^<>]+)>/);
+  const candidate = (angleMatch ? angleMatch[1] : trimmed).trim();
+  return EMAIL_ADDRESS_RE.test(candidate) ? candidate : '';
+}
+
+function getSmtpConfig() {
+  const user = process.env.SMTP_USER?.trim() || '';
+  const pass = process.env.SMTP_PASS?.trim() || '';
+  const rawHost = process.env.SMTP_HOST?.trim() || '';
+  const validUserEmail = EMAIL_ADDRESS_RE.test(user) ? user : '';
+  const host = rawHost || (/@gmail\.com$/i.test(validUserEmail) ? 'smtp.gmail.com' : '');
+  const port = Number(process.env.SMTP_PORT || '') || (host === 'smtp.gmail.com' ? 465 : 587);
+  const secureEnv = (process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const secure = secureEnv ? secureEnv === 'true' : port === 465;
+
+  const rawFrom = process.env.SMTP_FROM?.trim() || '';
+  const validExplicitFromEmail = extractHeaderEmail(rawFrom);
+  const from = validExplicitFromEmail
+    ? rawFrom
+    : validUserEmail
+      ? `Sublime OTP Bot <${validUserEmail}>`
+      : '';
+
+  const isGmailHost = host.toLowerCase() === 'smtp.gmail.com';
+  const hasValidSender = Boolean(extractHeaderEmail(from));
+  const hasValidGmailUser = !isGmailHost || Boolean(validUserEmail);
+  const configured = Boolean(host && user && pass && hasValidSender && hasValidGmailUser);
+  const configIssue =
+    !host && !user && !pass
+      ? 'missing_smtp'
+      : (user || rawFrom) && (!hasValidSender || !hasValidGmailUser)
+        ? 'invalid_smtp_sender'
+        : !configured
+          ? 'missing_smtp'
+          : '';
+
+  return { configured, configIssue, host, port, secure, user, pass, from };
+}
+
+function hasEmailProviderConfig(): boolean {
+  return getSmtpConfig().configured || Boolean(process.env.RESEND_API_KEY?.trim());
+}
+
+function buildOtpEmailContent(otp: string, purpose: OtpPurpose, ttlMinutes: number) {
+  const actionLabel =
+    purpose === 'register'
+      ? 'xác thực đăng ký tài khoản'
+      : purpose === 'login'
+        ? 'đăng nhập nhanh'
+        : 'đặt lại mật khẩu';
+  const subject = `[Sublime] Mã OTP ${actionLabel}: ${otp}`;
+  const html = `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #d5deec;border-radius:16px;background:#ffffff">
+      <h2 style="color:#161f3f;margin:0 0 12px">Sublime · Bot OTP 24/24</h2>
+      <p style="color:#334155;font-size:14px">Mã xác thực một lần (OTP) để ${actionLabel} của bạn là:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#161f3f;background:#f3f4f7;padding:14px 18px;border-radius:12px;text-align:center;margin:16px 0">${otp}</div>
+      <p style="color:#64748b;font-size:12px">Mã có hiệu lực trong ${ttlMinutes} phút. Không chia sẻ mã này cho bất kỳ ai.</p>
+    </div>
+  `;
+  return { subject, html };
+}
+
+async function sendOtpEmailViaSmtp(
+  toEmail: string,
+  otp: string,
+  purpose: OtpPurpose,
+  ttlMinutes: number
+): Promise<{ ok: boolean; status?: number; detail?: string }> {
+  const cfg = getSmtpConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      status: cfg.configIssue === 'invalid_smtp_sender' ? 422 : 503,
+      detail: cfg.configIssue || 'missing_smtp',
+    };
+  }
+  const { subject, html } = buildOtpEmailContent(otp, purpose, ttlMinutes);
+  try {
+    const transporter = nodemailer.createTransport({
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
+      auth: { user: cfg.user, pass: cfg.pass },
+      connectionTimeout: 7000,
+      greetingTimeout: 7000,
+      socketTimeout: 9000,
+    });
+    await transporter.sendMail({
+      from: cfg.from,
+      to: toEmail,
+      subject,
+      text: `Ma OTP Sublime cua ban la ${otp}. Hieu luc ${ttlMinutes} phut.`,
+      html,
+    });
+    return { ok: true, status: 200 };
+  } catch (err) {
+    const code = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : '';
+    const msg = err instanceof Error ? err.message : 'smtp_error';
+    const isAuthErr = /auth|535|534|credentials|username and password/i.test(msg) || code === 'EAUTH';
+    const isSenderErr = /invalid sender|envelope|invalid address|bad sender/i.test(msg) || code === 'EENVELOPE';
+    console.warn(
+      `[OTP Email] SMTP dispatch failed (${isAuthErr ? 'EAUTH' : isSenderErr ? 'INVALID_SENDER' : code || 'SMTP_ERROR'})`
+    );
+    return {
+      ok: false,
+      status: isAuthErr ? 401 : isSenderErr ? 422 : 502,
+      detail: isAuthErr ? 'smtp_auth' : isSenderErr ? 'invalid_smtp_sender' : 'smtp_error',
+    };
+  }
+}
+
 async function sendOtpEmailViaResend(
   toEmail: string,
   otp: string,
-  purpose: 'register' | 'reset',
+  purpose: OtpPurpose,
   ttlMinutes: number
 ): Promise<{ ok: boolean; status?: number; detail?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) return { ok: false, status: 503, detail: 'missing_key' };
   const from = process.env.RESEND_FROM_EMAIL?.trim() || 'Sublime OTP Bot <onboarding@resend.dev>';
-  const subject =
-    purpose === 'register'
-      ? `[Sublime] Mã OTP xác thực đăng ký: ${otp}`
-      : `[Sublime] Mã OTP đặt lại mật khẩu: ${otp}`;
-  const html = `
-    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px">
-      <h2 style="color:#1556d4;margin:0 0 12px">Sublime · Bot OTP 24/24</h2>
-      <p style="color:#334155;font-size:14px">Mã xác thực một lần (OTP) của bạn là:</p>
-      <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;background:#eff6ff;padding:14px 18px;border-radius:12px;text-align:center;margin:16px 0">${otp}</div>
-      <p style="color:#64748b;font-size:12px">Mã có hiệu lực trong ${ttlMinutes} phút. Không chia sẻ mã này cho bất kỳ ai.</p>
-    </div>
-  `;
+  const { subject, html } = buildOtpEmailContent(otp, purpose, ttlMinutes);
   try {
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -2675,6 +2900,37 @@ async function sendOtpEmailViaResend(
   } catch {
     return { ok: false, status: 502, detail: 'network_error' };
   }
+}
+
+async function dispatchOtpEmail(
+  toEmail: string,
+  otp: string,
+  purpose: OtpPurpose,
+  ttlMinutes: number
+): Promise<{ ok: boolean; provider?: 'smtp' | 'resend'; status?: number; detail?: string }> {
+  const smtpCfg = getSmtpConfig();
+  const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+  let lastFailure: { ok: boolean; status?: number; detail?: string } = {
+    ok: false,
+    status: 503,
+    detail: 'missing_provider',
+  };
+
+  if (smtpCfg.configured) {
+    const smtpRes = await sendOtpEmailViaSmtp(toEmail, otp, purpose, ttlMinutes);
+    if (smtpRes.ok) return { ok: true, provider: 'smtp', status: 200 };
+    lastFailure = smtpRes;
+  } else if (smtpCfg.configIssue === 'invalid_smtp_sender') {
+    lastFailure = { ok: false, status: 422, detail: 'invalid_smtp_sender' };
+  }
+
+  if (hasResend) {
+    const resendRes = await sendOtpEmailViaResend(toEmail, otp, purpose, ttlMinutes);
+    if (resendRes.ok) return { ok: true, provider: 'resend', status: resendRes.status };
+    lastFailure = resendRes;
+  }
+
+  return lastFailure;
 }
 
 async function createServer() {
@@ -2714,7 +2970,9 @@ async function createServer() {
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
       otpBotOnline: Boolean(otpBot?.enabled),
       botUptimeSec: Math.floor((Date.now() - botSystemStartedAt) / 1000),
-      hasEmailProvider: Boolean(process.env.RESEND_API_KEY?.trim()),
+      hasEmailProvider: hasEmailProviderConfig(),
+      hasSmtpProvider: getSmtpConfig().configured,
+      hasResendProvider: Boolean(process.env.RESEND_API_KEY?.trim()),
     });
   });
 
@@ -2734,9 +2992,14 @@ async function createServer() {
   // --- 24/24 OTP BOT & EMAIL/PASSWORD AUTH ROUTES ---
   app.post('/api/auth/otp/send', authLimiter, async (req, res) => {
     try {
-      const { email, purpose } = (req.body || {}) as { email?: string; purpose?: 'register' | 'reset' };
+      const { email, purpose, deviceProof } = (req.body || {}) as {
+        email?: string;
+        purpose?: string;
+        deviceProof?: string;
+      };
       const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
-      const otpPurpose: 'register' | 'reset' = purpose === 'reset' ? 'reset' : 'register';
+      const otpPurpose: OtpPurpose =
+        purpose === 'reset' ? 'reset' : purpose === 'login' ? 'login' : 'register';
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return res.status(400).json({ error: 'Vui lòng nhập địa chỉ email hợp lệ.' });
@@ -2749,27 +3012,21 @@ async function createServer() {
         });
       }
 
-      const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
-      if (!hasResend) {
-        return res.status(503).json({
-          error: 'Gửi mã OTP qua Email yêu cầu cấu hình RESEND_API_KEY trên máy chủ. Vui lòng đăng nhập bằng Google hoặc liên hệ quản trị viên.',
-        });
-      }
-
+      let targetAccount: RegisteredAccount | null = null;
       if (otpPurpose === 'register') {
         if (cleanEmail === BOOTSTRAP_OWNER_EMAIL.toLowerCase() || serverAccounts.has(cleanEmail)) {
           return res.status(409).json({ error: 'Email này đã được sử dụng hoặc đăng ký.' });
         }
       } else {
-        const existingResetAcc = serverAccounts.get(cleanEmail);
-        if (!existingResetAcc) {
-          return res.status(404).json({ error: 'Không tìm thấy tài khoản Email đã đăng ký mật khẩu trong hệ thống.' });
+        targetAccount = serverAccounts.get(cleanEmail) || null;
+        if (!targetAccount) {
+          return res.status(404).json({ error: 'Không tìm thấy tài khoản cho email này. Hãy chuyển sang Đăng ký OTP.' });
         }
-        if (existingResetAcc.isBanned) {
+        if (targetAccount.isBanned) {
           return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
         }
-        if (!existingResetAcc.passwordHash || !existingResetAcc.passwordSalt) {
-          const providerLabel = existingResetAcc.authSource === 'facebook' ? 'Facebook' : 'Google';
+        if (otpPurpose === 'reset' && (!targetAccount.passwordHash || !targetAccount.passwordSalt)) {
+          const providerLabel = targetAccount.authSource === 'facebook' ? 'Facebook' : 'Google';
           return res.status(400).json({
             error: `Tài khoản này đăng nhập bằng ${providerLabel} và chưa đặt mật khẩu riêng. Hãy đăng nhập bằng ${providerLabel}.`,
           });
@@ -2786,52 +3043,85 @@ async function createServer() {
 
       const code = crypto.randomInt(100000, 1000000).toString();
       const ttlMinutes = Math.max(1, Math.min(30, otpBot.otpTtlMinutes || 5));
-      const cooldownSec = Math.max(10, Math.min(120, otpBot.resendCooldownSec || 30));
+      const cooldownSec = Math.max(10, Math.min(120, otpBot.resendCooldownSec || 20));
       const maxAttempts = Math.max(3, Math.min(10, otpBot.maxAttempts || 5));
       const logId = `otp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
-      const sendResult = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
+      const sendResult = await dispatchOtpEmail(cleanEmail, code, otpPurpose, ttlMinutes);
+      let deliveryChannel: 'email' | 'bot_inbox' = 'email';
+      let includeBotOtp = false;
+
       if (!sendResult.ok) {
-        pushOtpLog({
-          id: logId,
-          botId: otpBot.id,
-          botName: otpBot.name,
-          recipientEmail: maskEmail(cleanEmail),
-          purpose: otpPurpose,
-          maskedCode: '••••••',
-          deliveryChannel: 'email',
-          status: 'failed',
-          createdAt: new Date().toISOString(),
-        });
-        if (sendResult.status === 401) {
-          return res.status(502).json({
+        const isConfigOrSandboxIssue =
+          sendResult.status === 503 ||
+          sendResult.status === 401 ||
+          sendResult.status === 403 ||
+          sendResult.status === 422 ||
+          sendResult.detail === 'missing_provider' ||
+          sendResult.detail === 'missing_key';
+        const fallbackAllowedByEnv = process.env.ALLOW_BOT_OTP_FALLBACK !== 'false';
+
+        // Strict security boundary:
+        // - Registration of a brand-new unowned non-owner email may use Bot OTP 24/24 fallback when email provider is unconfigured/invalid.
+        // - Login / Reset on existing accounts NEVER exposes Bot OTP in HTTP responses for owner/staff or OAuth accounts,
+        //   and for standard email accounts requires a valid HMAC-signed deviceOtpProof from that user's prior auth/registration on this browser.
+        const canUseBotInbox =
+          fallbackAllowedByEnv &&
+          isConfigOrSandboxIssue &&
+          cleanEmail !== BOOTSTRAP_OWNER_EMAIL.toLowerCase() &&
+          (otpPurpose === 'register' ||
+            (targetAccount !== null &&
+              targetAccount.staffRole === 'none' &&
+              targetAccount.authSource !== 'google' &&
+              targetAccount.authSource !== 'facebook' &&
+              verifyDeviceOtpProof(deviceProof, targetAccount.uid, cleanEmail)));
+
+        if (!canUseBotInbox) {
+          pushOtpLog({
+            id: logId,
+            botId: otpBot.id,
+            botName: otpBot.name,
+            recipientEmail: maskEmail(cleanEmail),
+            purpose: otpPurpose,
+            maskedCode: '••••••',
+            deliveryChannel: 'email',
+            status: 'failed',
+            createdAt: new Date().toISOString(),
+          });
+          persistOtpState();
+
+          if (sendResult.detail === 'invalid_smtp_sender') {
+            return res.status(502).json({
+              error:
+                'Cấu hình địa chỉ email gửi (SMTP_USER / SMTP_FROM) chưa đúng định dạng email hợp lệ. Hãy dùng Đăng nhập bằng Mật khẩu / Google hoặc kiểm tra lại biến SMTP.',
+            });
+          }
+          if (sendResult.status === 401) {
+            return res.status(502).json({
+              error:
+                'Dịch vụ gửi email (RESEND_API_KEY / SMTP) chưa hợp lệ (HTTP 401). Hãy dùng Đăng nhập bằng Mật khẩu / Google hoặc cập nhật khóa gửi email.',
+            });
+          }
+          if (sendResult.status === 403) {
+            return res.status(502).json({
+              error:
+                'Dịch vụ gửi email từ chối người nhận này vì chưa xác minh tên miền gửi. Hãy dùng Đăng nhập bằng Mật khẩu / Google hoặc cấu hình SMTP.',
+            });
+          }
+          if (sendResult.status === 429) {
+            return res.status(429).json({
+              error: 'Dịch vụ gửi email tạm đạt giới hạn lượt gửi (HTTP 429). Vui lòng thử lại sau ít phút.',
+            });
+          }
+          return res.status(503).json({
             error:
-              'Khóa RESEND_API_KEY trên máy chủ không hợp lệ hoặc đã bị thu hồi (Resend HTTP 401). Hãy kiểm tra lại biến môi trường RESEND_API_KEY.',
+              'Chưa cấu hình dịch vụ gửi Email hợp lệ để nhận OTP trên thiết bị mới. Hãy đăng nhập bằng Mật khẩu / Google hoặc cấu hình SMTP_USER / RESEND_API_KEY.',
           });
         }
-        if (sendResult.status === 403) {
-          return res.status(502).json({
-            error:
-              'Dịch vụ gửi email (Resend) từ chối người nhận này vì chưa xác minh tên miền gửi (RESEND_FROM_EMAIL). Bạn có thể đăng nhập bằng Google hoặc xác minh tên miền trên Resend.',
-          });
-        }
-        if (sendResult.status === 422) {
-          return res.status(502).json({
-            error:
-              'Địa chỉ email gửi hoặc nhận không được Resend chấp nhận (HTTP 422). Hãy kiểm tra RESEND_FROM_EMAIL.',
-          });
-        }
-        if (sendResult.status === 429) {
-          return res.status(429).json({
-            error: 'Dịch vụ gửi email tạm đạt giới hạn lượt gửi (HTTP 429). Vui lòng thử lại sau ít phút.',
-          });
-        }
-        const statusHint = sendResult.status ? ` (HTTP ${sendResult.status}${sendResult.detail === 'network_error' ? ' · lỗi mạng/timeout' : ''})` : '';
-        return res.status(502).json({
-          error: `Không thể gửi email mã OTP lúc này${statusHint}. Vui lòng kiểm tra lại cấu hình email hoặc thử lại sau.`,
-        });
+
+        deliveryChannel = 'bot_inbox';
+        includeBotOtp = true;
       }
-      const deliveryChannel: 'email' = 'email';
 
       otpStore.set(storeKey, {
         digest: hashOtpDigest(cleanEmail, otpPurpose, code),
@@ -2855,14 +3145,19 @@ async function createServer() {
         status: 'sent',
         createdAt: otpBot.lastRunAt,
       });
+      persistOtpState();
 
       return res.json({
         ok: true,
         botName: otpBot.name,
         deliveryChannel,
+        ...(includeBotOtp ? { botOtp: code } : {}),
         expiresInSec: ttlMinutes * 60,
         cooldownSec,
-        message: 'Mã OTP đã được gửi tới email của bạn.',
+        message:
+          deliveryChannel === 'email'
+            ? 'Mã OTP đã được gửi tới email của bạn.'
+            : `${otpBot.name} đã cấp mã OTP 6 số trực tiếp (dùng ngay trong ${ttlMinutes} phút).`,
       });
     } catch {
       return res.status(500).json({ error: 'Không thể gửi mã OTP lúc này.' });
@@ -2912,6 +3207,7 @@ async function createServer() {
       if (Date.now() > entry.expiresAt) {
         otpStore.delete(storeKey);
         if (logRow) logRow.status = 'expired';
+        persistOtpState();
         return res.status(400).json({ error: 'Mã OTP đã hết hạn. Vui lòng yêu cầu Bot gửi lại mã mới.' });
       }
       if (entry.attemptsLeft <= 0) {
@@ -2927,6 +3223,7 @@ async function createServer() {
           otpStore.delete(storeKey);
           if (logRow) logRow.status = 'failed';
         }
+        persistOtpState();
         return res.status(400).json({
           error: `Mã OTP không chính xác (còn ${Math.max(0, entry.attemptsLeft)} lần thử).`,
         });
@@ -2934,6 +3231,7 @@ async function createServer() {
 
       otpStore.delete(storeKey);
       if (logRow) logRow.status = 'verified';
+      persistOtpState();
 
       const { salt, hash } = hashPasswordScrypt(rawPassword);
       const uid = `user-otp-${crypto.randomBytes(8).toString('hex')}`;
@@ -2964,8 +3262,10 @@ async function createServer() {
       }
 
       const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      const deviceOtpProof = signDeviceOtpProof(account.uid, account.email);
       return res.status(201).json({
         token,
+        deviceOtpProof,
         user: toPublicServerUser(account),
       });
     } catch {
@@ -2989,12 +3289,90 @@ async function createServer() {
         return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
       }
       const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      const deviceOtpProof =
+        account.staffRole === 'none' && account.authSource !== 'google' && account.authSource !== 'facebook'
+          ? signDeviceOtpProof(account.uid, account.email)
+          : undefined;
       return res.json({
         token,
+        ...(deviceOtpProof ? { deviceOtpProof } : {}),
         user: toPublicServerUser(account),
       });
     } catch {
       return res.status(500).json({ error: 'Không thể đăng nhập lúc này.' });
+    }
+  });
+
+  app.post('/api/auth/login-otp', authLimiter, (req, res) => {
+    try {
+      const { email, otp } = (req.body || {}) as { email?: string; otp?: string };
+      const cleanEmail = sanitizeText(email, 200)?.toLowerCase() || '';
+      const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Email không hợp lệ.' });
+      }
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        return res.status(400).json({ error: 'Mã OTP phải gồm đúng 6 chữ số.' });
+      }
+
+      const account = serverAccounts.get(cleanEmail);
+      if (!account) {
+        return res.status(404).json({ error: 'Không tìm thấy tài khoản cho email này.' });
+      }
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+      }
+
+      const storeKey = `${cleanEmail}:login`;
+      const entry = otpStore.get(storeKey);
+      if (!entry) {
+        return res.status(400).json({ error: 'Chưa có mã OTP hoặc mã đã được sử dụng. Vui lòng bấm Gửi mã OTP.' });
+      }
+
+      const logRow = otpDispatchLogs.find((l) => l.id === entry.logId);
+      if (Date.now() > entry.expiresAt) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'expired';
+        persistOtpState();
+        return res.status(400).json({ error: 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.' });
+      }
+      if (entry.attemptsLeft <= 0) {
+        otpStore.delete(storeKey);
+        if (logRow) logRow.status = 'failed';
+        persistOtpState();
+        return res.status(429).json({ error: 'Bạn đã nhập sai OTP quá số lần cho phép. Vui lòng lấy mã mới.' });
+      }
+
+      const candidateDigest = hashOtpDigest(cleanEmail, 'login', cleanOtp);
+      if (!crypto.timingSafeEqual(candidateDigest, entry.digest)) {
+        entry.attemptsLeft -= 1;
+        if (entry.attemptsLeft <= 0) {
+          otpStore.delete(storeKey);
+          if (logRow) logRow.status = 'failed';
+        }
+        persistOtpState();
+        return res.status(400).json({
+          error: `Mã OTP không chính xác (còn ${Math.max(0, entry.attemptsLeft)} lần thử).`,
+        });
+      }
+
+      otpStore.delete(storeKey);
+      if (logRow) logRow.status = 'verified';
+      persistOtpState();
+
+      const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      const deviceOtpProof =
+        account.staffRole === 'none' && account.authSource !== 'google' && account.authSource !== 'facebook'
+          ? signDeviceOtpProof(account.uid, account.email)
+          : undefined;
+      return res.json({
+        token,
+        ...(deviceOtpProof ? { deviceOtpProof } : {}),
+        user: toPublicServerUser(account),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể đăng nhập bằng OTP lúc này.' });
     }
   });
 
@@ -3210,11 +3588,13 @@ async function createServer() {
       if (Date.now() > entry.expiresAt) {
         otpStore.delete(storeKey);
         if (logRow) logRow.status = 'expired';
+        persistOtpState();
         return res.status(400).json({ error: 'Mã OTP đã hết hạn.' });
       }
       if (entry.attemptsLeft <= 0) {
         otpStore.delete(storeKey);
         if (logRow) logRow.status = 'failed';
+        persistOtpState();
         return res.status(429).json({ error: 'Quá số lần nhập sai OTP. Vui lòng lấy mã mới.' });
       }
 
@@ -3225,18 +3605,24 @@ async function createServer() {
           otpStore.delete(storeKey);
           if (logRow) logRow.status = 'failed';
         }
+        persistOtpState();
         return res.status(400).json({ error: `Mã OTP không đúng (còn ${Math.max(0, entry.attemptsLeft)} lần thử).` });
       }
 
       otpStore.delete(storeKey);
       if (logRow) logRow.status = 'verified';
+      persistOtpState();
 
       const { salt, hash } = hashPasswordScrypt(rawPass);
       account.passwordSalt = salt;
       account.passwordHash = hash;
       account.updatedAt = new Date().toISOString();
       persistServerAccounts();
-      return res.json({ ok: true });
+      const deviceOtpProof =
+        account.staffRole === 'none' && account.authSource !== 'google' && account.authSource !== 'facebook'
+          ? signDeviceOtpProof(account.uid, account.email)
+          : undefined;
+      return res.json({ ok: true, ...(deviceOtpProof ? { deviceOtpProof } : {}) });
     } catch {
       return res.status(500).json({ error: 'Không thể đặt lại mật khẩu.' });
     }
@@ -4954,7 +5340,7 @@ async function createServer() {
     res.json({
       bots: systemBots,
       logs: otpDispatchLogs.slice(0, 30),
-      hasEmailProvider: Boolean(process.env.RESEND_API_KEY?.trim()),
+      hasEmailProvider: hasEmailProviderConfig(),
       stats: {
         activeBots247: systemBots.filter((b) => b.enabled && b.alwaysOn24x7).length,
         totalBots: systemBots.length,
@@ -5044,10 +5430,9 @@ async function createServer() {
 
     if (bot.category === 'otp') {
       const code = crypto.randomInt(100000, 1000000).toString();
-      const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
       let channel: 'email' | 'bot_inbox' = 'bot_inbox';
-      if (hasResend && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        const resSend = await sendOtpEmailViaResend(cleanEmail, code, 'register', bot.otpTtlMinutes);
+      if (hasEmailProviderConfig() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        const resSend = await dispatchOtpEmail(cleanEmail, code, 'register', bot.otpTtlMinutes);
         if (resSend.ok) channel = 'email';
       }
       const logEntry: OtpDispatchLogRecord = {
@@ -5062,6 +5447,7 @@ async function createServer() {
         createdAt: nowIso,
       };
       pushOtpLog(logEntry);
+      persistOtpState();
       return res.json({
         ok: true,
         message:

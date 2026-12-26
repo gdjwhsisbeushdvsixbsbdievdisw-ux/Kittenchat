@@ -42,7 +42,8 @@
     pendingRefCode: 'sublime_pending_ref_v1',
     syncQueue: 'sublime_sync_queue_v1',
     conflicts: 'sublime_conflicts_v1',
-    chatSpeed: 'sublime_chat_speed_v1'
+    chatSpeed: 'sublime_chat_speed_v1',
+    deviceOtpProofs: 'sublime_device_otp_proofs_v1'
   };
 
   var SHOP_CATALOG = [
@@ -999,7 +1000,18 @@
         }
       }
       var stored = normalizeApiBase(localStorage.getItem(STORAGE_KEYS.apiBase) || '');
-      if (stored) return stored;
+      if (stored) {
+        var onRealSameOriginBackend =
+          Boolean(RUNTIME.hasBackend) &&
+          !normalizeApiBase(RUNTIME.apiBase || '') &&
+          typeof location !== 'undefined' &&
+          !/\.github\.io$/i.test(location.hostname);
+        if (onRealSameOriginBackend && stored === DEFAULT_PAGES_API_BASE) {
+          localStorage.removeItem(STORAGE_KEYS.apiBase);
+        } else {
+          return stored;
+        }
+      }
     } catch (_e) {}
     var runtimeBase = normalizeApiBase(RUNTIME.apiBase || '');
     if (runtimeBase) return runtimeBase;
@@ -1135,6 +1147,7 @@
     profileShopSubTab: 'shop',
     adminTab: 'overview',
     authTab: 'login',
+    loginMode: 'password',
     pagination: {
       exploreChars: 1,
       exploreForum: 1,
@@ -6054,7 +6067,10 @@
         (state.adminOtpLogs.length
           ? '<div class="stack-sm mt-8"><strong>Nhật ký Bot OTP gần đây</strong><div class="table-wrap table-wrap--cards"><table class="data-table admin-card-table"><thead><tr><th>Email</th><th>Mục đích</th><th>Kênh</th><th>Thời gian</th></tr></thead><tbody>' +
             state.adminOtpLogs.slice(0, 8).map(function (lg) {
-              return '<tr><td data-label="Email">' + escapeHtml(lg.email || '') + '</td><td data-label="Mục đích">' + escapeHtml(lg.purpose || '') + '</td><td data-label="Kênh">' + escapeHtml(lg.channel || 'bot') + '</td><td class="tabular" data-label="Thời gian">' + escapeHtml(String(lg.at || '').slice(0, 19).replace('T', ' ')) + '</td></tr>';
+              var lgEmail = lg.recipientEmail || lg.email || '';
+              var lgChannel = lg.deliveryChannel === 'email' ? 'Email' : (lg.deliveryChannel === 'bot_inbox' ? 'Bot OTP 24/24' : (lg.channel || 'Bot'));
+              var lgAt = lg.createdAt || lg.at || '';
+              return '<tr><td data-label="Email">' + escapeHtml(lgEmail) + '</td><td data-label="Mục đích">' + escapeHtml(lg.purpose || '') + '</td><td data-label="Kênh">' + escapeHtml(lgChannel) + '</td><td class="tabular" data-label="Thời gian">' + escapeHtml(String(lgAt).slice(0, 19).replace('T', ' ')) + '</td></tr>';
             }).join('') +
             '</tbody></table></div></div>'
           : '') +
@@ -7706,6 +7722,73 @@
     hintEl.classList.add('hidden');
   }
 
+  function getDeviceOtpProof(email) {
+    var key = String(email || '').trim().toLowerCase();
+    if (!key) return '';
+    var map = readObjectJson(STORAGE_KEYS.deviceOtpProofs, {});
+    return typeof map[key] === 'string' ? map[key] : '';
+  }
+
+  function saveDeviceOtpProof(email, proof) {
+    var key = String(email || '').trim().toLowerCase();
+    if (!key || typeof proof !== 'string' || !proof) return;
+    var map = readObjectJson(STORAGE_KEYS.deviceOtpProofs, {});
+    map[key] = proof;
+    writeJson(STORAGE_KEYS.deviceOtpProofs, map);
+  }
+
+  function renderBotOtpNotice(boxEl, otpInputEl, res, defaultEmailMsg) {
+    if (!boxEl) return;
+    while (boxEl.firstChild) boxEl.removeChild(boxEl.firstChild);
+    if (res && res.deliveryChannel === 'bot_inbox' && res.botOtp) {
+      var head = document.createElement('div');
+      head.className = 'auth-bot-otp-head';
+      var titleEl = document.createElement('strong');
+      titleEl.textContent = (res.botName || 'Bot OTP 24/24') + ' · Mã xác thực:';
+      var codeEl = document.createElement('span');
+      codeEl.className = 'auth-bot-otp-code';
+      codeEl.textContent = String(res.botOtp);
+      head.appendChild(titleEl);
+      head.appendChild(codeEl);
+
+      var noteEl = document.createElement('span');
+      noteEl.className = 'auth-hint';
+      noteEl.textContent = 'Đã tự động điền mã OTP vào ô bên dưới (hiệu lực ' + Math.round((Number(res.expiresInSec) || 300) / 60) + ' phút).';
+
+      boxEl.appendChild(head);
+      boxEl.appendChild(noteEl);
+      boxEl.classList.remove('hidden');
+      if (otpInputEl) otpInputEl.value = String(res.botOtp);
+      return;
+    }
+    var msgEl = document.createElement('span');
+    msgEl.textContent = (res && res.message) || defaultEmailMsg || 'Mã OTP đã được gửi tới email của bạn.';
+    boxEl.appendChild(msgEl);
+    boxEl.classList.remove('hidden');
+  }
+
+  function setLoginMode(mode) {
+    var nextMode = mode === 'otp' ? 'otp' : 'password';
+    state.loginMode = nextMode;
+    clearAuthStatus();
+    document.querySelectorAll('#auth-login-form [data-login-mode]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-login-mode') === nextMode);
+    });
+    var pwGroup = document.getElementById('login-pw-group');
+    var otpGroup = document.getElementById('login-otp-group');
+    var pwInput = document.getElementById('login-password');
+    var otpInput = document.getElementById('login-otp');
+    var submitBtn = document.getElementById('login-submit-btn');
+    if (pwGroup) pwGroup.classList.toggle('hidden', nextMode !== 'password');
+    if (otpGroup) otpGroup.classList.toggle('hidden', nextMode !== 'otp');
+    if (pwInput) pwInput.required = nextMode === 'password';
+    if (otpInput) otpInput.required = nextMode === 'otp';
+    if (submitBtn) {
+      submitBtn.removeAttribute('data-idle-html');
+      submitBtn.textContent = nextMode === 'otp' ? 'Đăng nhập bằng OTP' : 'Đăng nhập';
+    }
+  }
+
   function switchAuthTab(tab) {
     var prevLoginEmail = (document.getElementById('login-email') || {}).value || '';
     var prevRegEmail = (document.getElementById('reg-email') || {}).value || '';
@@ -7717,7 +7800,7 @@
     var tabMeta = {
       login: {
         title: 'Chào mừng trở lại',
-        subtitle: 'Đăng nhập để lưu hồ sơ, nhân vật và đồng bộ dữ liệu.'
+        subtitle: 'Đăng nhập bằng mật khẩu, mã OTP 6 số hoặc Google / Facebook.'
       },
       register: {
         title: 'Tạo tài khoản mới',
@@ -7725,7 +7808,7 @@
       },
       reset: {
         title: 'Khôi phục mật khẩu',
-        subtitle: 'Nhận mã OTP qua email để đặt lại mật khẩu an toàn.'
+        subtitle: 'Nhận mã OTP qua email hoặc Bot 24/24 để đặt lại mật khẩu an toàn.'
       }
     };
     var meta = tabMeta[tab] || tabMeta.login;
@@ -7741,6 +7824,7 @@
     document.getElementById('auth-login-form').classList.toggle('hidden', tab !== 'login');
     document.getElementById('auth-register-form').classList.toggle('hidden', tab !== 'register');
     document.getElementById('auth-reset-form').classList.toggle('hidden', tab !== 'reset');
+    if (tab === 'login') setLoginMode(state.loginMode || 'password');
     if (sharedEmail) {
       if (tab === 'login' && !prevLoginEmail) document.getElementById('login-email').value = sharedEmail;
       if (tab === 'register' && !prevRegEmail) document.getElementById('reg-email').value = sharedEmail;
@@ -9469,12 +9553,20 @@
     var apiSaveBtn = document.getElementById('auth-api-save-btn');
     var apiClearBtn = document.getElementById('auth-api-clear-btn');
     if (apiInput) apiInput.value = getApiBaseUrl();
+    if (apiClearBtn && RUNTIME.hasBackend) {
+      apiClearBtn.textContent = 'Dùng máy chủ mặc định';
+    }
     if (apiSaveBtn) {
       apiSaveBtn.addEventListener('click', function () {
         var raw = apiInput ? apiInput.value.trim() : '';
         if (!raw) {
           setApiBaseUrl('');
-          toast('Đã chuyển sang chế độ web tĩnh cục bộ.', 'success');
+          toast(
+            RUNTIME.hasBackend
+              ? 'Đã khôi phục kết nối máy chủ mặc định.'
+              : 'Đã chuyển sang chế độ web tĩnh cục bộ.',
+            'success'
+          );
           return;
         }
         var savedUrl = setApiBaseUrl(raw);
@@ -9490,7 +9582,12 @@
       apiClearBtn.addEventListener('click', function () {
         setApiBaseUrl('');
         if (apiInput) apiInput.value = '';
-        toast('Đã chuyển về chế độ chạy độc lập trên trình duyệt.', 'success');
+        toast(
+          RUNTIME.hasBackend
+            ? 'Đã chuyển về máy chủ mặc định của ứng dụng.'
+            : 'Đã chuyển về chế độ chạy độc lập trên trình duyệt.',
+          'success'
+        );
       });
     }
 
@@ -9520,8 +9617,15 @@
       });
     });
 
+    // Login mode switcher (Password vs OTP)
+    document.querySelectorAll('#auth-login-form [data-login-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setLoginMode(btn.getAttribute('data-login-mode'));
+      });
+    });
+
     // Digits-only sanitization for OTP inputs
-    ['reg-otp', 'reset-otp'].forEach(function (id) {
+    ['reg-otp', 'login-otp', 'reset-otp'].forEach(function (id) {
       var otpEl = document.getElementById(id);
       if (!otpEl) return;
       otpEl.addEventListener('input', function () {
@@ -9559,12 +9663,13 @@
         }
         var code = String(Math.floor(100000 + Math.random() * 900000));
         localPendingOtp[email + ':register'] = { code: code, expiresAt: Date.now() + 300000 };
-        var box = document.getElementById('reg-bot-otp-box');
-        box.textContent = 'Chế độ Web tĩnh / GitHub: Mã xác thực cục bộ là ' + code;
-        box.classList.remove('hidden');
-        document.getElementById('reg-otp').value = code;
-        startOtpCooldown(btn, 30);
-        toast('Đã tạo mã xác thực cục bộ!', 'success');
+        renderBotOtpNotice(
+          document.getElementById('reg-bot-otp-box'),
+          document.getElementById('reg-otp'),
+          { deliveryChannel: 'bot_inbox', botName: 'Bot OTP Cục bộ', botOtp: code, expiresInSec: 300 }
+        );
+        startOtpCooldown(btn, 25);
+        toast('Đã tạo mã xác thực 6 số!', 'success');
       }
 
       if (!isHttpOrigin()) {
@@ -9581,11 +9686,14 @@
           method: 'POST',
           body: JSON.stringify({ email: email, purpose: 'register' })
         });
-        var box = document.getElementById('reg-bot-otp-box');
-        box.textContent = res.message || 'Mã OTP đã được gửi tới email của bạn.';
-        box.classList.remove('hidden');
-        startOtpCooldown(btn, res.cooldownSec || 45);
-        toast('Đã gửi mã OTP!', 'success');
+        renderBotOtpNotice(
+          document.getElementById('reg-bot-otp-box'),
+          document.getElementById('reg-otp'),
+          res,
+          'Mã OTP đã được gửi tới email của bạn.'
+        );
+        startOtpCooldown(btn, res.cooldownSec || 20);
+        toast(res.deliveryChannel === 'bot_inbox' ? 'Bot OTP 24/24 đã cấp mã xác thực!' : 'Đã gửi mã OTP tới email!', 'success');
       } catch (err) {
         btn.disabled = false;
         btn.textContent = prevLabel;
@@ -9677,6 +9785,7 @@
             confirmPassword: confirmPassword
           })
         });
+        if (res.deviceOtpProof) saveDeviceOtpProof(email, res.deviceOtpProof);
         if (res.token && res.user) {
           setAuthToken(res.token);
           applyServerUser(res.user);
@@ -9684,7 +9793,7 @@
           var regBox = document.getElementById('reg-bot-otp-box');
           if (regBox) { regBox.textContent = ''; regBox.classList.add('hidden'); }
           closeModal('auth-modal');
-          toast('Đăng ký thành công!', 'success');
+          toast('Đăng ký và đăng nhập thành công!', 'success');
           renderAll();
         }
       } catch (err) {
@@ -9699,6 +9808,77 @@
       }
     });
 
+    var loginSendOtpBtn = document.getElementById('login-send-otp-btn');
+    if (loginSendOtpBtn) {
+      loginSendOtpBtn.addEventListener('click', async function () {
+        clearAuthStatus();
+        if (isOffline()) {
+          showAuthFail('Đang ngoại tuyến. Gửi OTP đăng nhập cần kết nối mạng.');
+          return;
+        }
+        if (loginSendOtpBtn.disabled) return;
+        var email = document.getElementById('login-email').value.trim().toLowerCase();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showAuthFail('Vui lòng nhập email hợp lệ.');
+          return;
+        }
+
+        function issueLocalLoginOtp() {
+          var map = getLocalAuthMap();
+          if (!map[email]) {
+            toast('Chưa có tài khoản cục bộ cho email này. Hãy sang tab Đăng ký OTP.', 'error');
+            return;
+          }
+          var code = String(Math.floor(100000 + Math.random() * 900000));
+          localPendingOtp[email + ':login'] = { code: code, expiresAt: Date.now() + 300000 };
+          renderBotOtpNotice(
+            document.getElementById('login-bot-otp-box'),
+            document.getElementById('login-otp'),
+            { deliveryChannel: 'bot_inbox', botName: 'Bot OTP Cục bộ', botOtp: code, expiresInSec: 300 }
+          );
+          startOtpCooldown(loginSendOtpBtn, 25);
+          toast('Đã tạo mã OTP đăng nhập cục bộ!', 'success');
+        }
+
+        if (!isHttpOrigin()) {
+          issueLocalLoginOtp();
+          return;
+        }
+
+        loginSendOtpBtn.disabled = true;
+        var prevLabel = loginSendOtpBtn.getAttribute('data-default-label') || loginSendOtpBtn.textContent;
+        loginSendOtpBtn.setAttribute('data-default-label', prevLabel);
+        loginSendOtpBtn.textContent = 'Đang gửi...';
+        try {
+          var res = await apiFetch('/api/auth/otp/send', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: email,
+              purpose: 'login',
+              deviceProof: getDeviceOtpProof(email)
+            })
+          });
+          renderBotOtpNotice(
+            document.getElementById('login-bot-otp-box'),
+            document.getElementById('login-otp'),
+            res,
+            'Mã OTP đăng nhập đã được gửi tới email của bạn.'
+          );
+          startOtpCooldown(loginSendOtpBtn, res.cooldownSec || 20);
+          toast(res.deliveryChannel === 'bot_inbox' ? 'Bot OTP 24/24 đã cấp mã đăng nhập!' : 'Đã gửi mã OTP đăng nhập tới email!', 'success');
+        } catch (err) {
+          loginSendOtpBtn.disabled = false;
+          loginSendOtpBtn.textContent = prevLabel;
+          if (shouldFallbackStaticAuth(err)) {
+            issueLocalLoginOtp();
+          } else {
+            setAuthStatus(err.message, false);
+            toast(err.message, 'error');
+          }
+        }
+      });
+    }
+
     document.getElementById('auth-login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       clearAuthStatus();
@@ -9707,12 +9887,20 @@
         return;
       }
       var email = document.getElementById('login-email').value.trim().toLowerCase();
-      var password = document.getElementById('login-password').value;
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         showAuthFail('Vui lòng nhập email hợp lệ.');
         return;
       }
-      if (!password) {
+
+      var isOtpLogin = state.loginMode === 'otp';
+      var password = document.getElementById('login-password').value;
+      var loginOtp = (document.getElementById('login-otp') ? document.getElementById('login-otp').value : '').replace(/\D/g, '');
+      if (isOtpLogin) {
+        if (!/^\d{6}$/.test(loginOtp)) {
+          showAuthFail('Vui lòng nhập đủ mã OTP 6 chữ số.');
+          return;
+        }
+      } else if (!password) {
         showAuthFail('Vui lòng nhập mật khẩu.');
         return;
       }
@@ -9720,14 +9908,27 @@
       async function completeLocalLogin() {
         var map = getLocalAuthMap();
         var record = map[email];
-        if (!record || !record.salt || !record.hash) {
+        if (!record) {
           toast('Chế độ web tĩnh chưa có tài khoản này trên trình duyệt. Hãy sang tab Đăng ký OTP để tạo tài khoản ngay!', 'error');
           return;
         }
-        var candidate = await hashLocalPassword(email, password, record.salt);
-        if (candidate !== record.hash) {
-          toast('Email hoặc mật khẩu không đúng.', 'error');
-          return;
+        if (isOtpLogin) {
+          var pending = localPendingOtp[email + ':login'];
+          if (!pending || Date.now() > pending.expiresAt || loginOtp !== pending.code) {
+            toast('Mã OTP không đúng hoặc đã hết hạn.', 'error');
+            return;
+          }
+          delete localPendingOtp[email + ':login'];
+        } else {
+          if (!record.salt || !record.hash) {
+            toast('Tài khoản cục bộ chưa thiết lập mật khẩu.', 'error');
+            return;
+          }
+          var candidate = await hashLocalPassword(email, password, record.salt);
+          if (candidate !== record.hash) {
+            toast('Email hoặc mật khẩu không đúng.', 'error');
+            return;
+          }
         }
         setAuthToken('');
         var safeLocalUser = Object.assign({}, record.user, { staffRole: 'none', authSource: 'local_web' });
@@ -9745,17 +9946,24 @@
       var submitBtn = document.getElementById('login-submit-btn');
       setAuthBtnBusy(submitBtn, true, 'Đang đăng nhập...');
       try {
-        var res = await apiFetch('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            email: email,
-            password: password
-          })
-        });
+        var res = isOtpLogin
+          ? await apiFetch('/api/auth/login-otp', {
+              method: 'POST',
+              body: JSON.stringify({ email: email, otp: loginOtp })
+            })
+          : await apiFetch('/api/auth/login', {
+              method: 'POST',
+              body: JSON.stringify({ email: email, password: password })
+            });
+        if (res.deviceOtpProof) saveDeviceOtpProof(email, res.deviceOtpProof);
         if (res.token && res.user) {
           setAuthToken(res.token);
           applyServerUser(res.user);
           document.getElementById('login-password').value = '';
+          var loginOtpInp = document.getElementById('login-otp');
+          if (loginOtpInp) loginOtpInp.value = '';
+          var loginBox = document.getElementById('login-bot-otp-box');
+          if (loginBox) { loginBox.textContent = ''; loginBox.classList.add('hidden'); }
           closeModal('auth-modal');
           toast('Đăng nhập thành công!', 'success');
           renderAll();
@@ -9791,13 +9999,12 @@
         }
         var code = String(Math.floor(100000 + Math.random() * 900000));
         localPendingOtp[email + ':reset'] = { code: code, expiresAt: Date.now() + 300000 };
-        var stBox = document.getElementById('reset-otp-status');
-        if (stBox) {
-          stBox.textContent = 'Chế độ Web tĩnh: Mã đặt lại mật khẩu cục bộ là ' + code;
-          stBox.classList.remove('hidden');
-        }
-        document.getElementById('reset-otp').value = code;
-        startOtpCooldown(btn, 30);
+        renderBotOtpNotice(
+          document.getElementById('reset-otp-status'),
+          document.getElementById('reset-otp'),
+          { deliveryChannel: 'bot_inbox', botName: 'Bot OTP Cục bộ', botOtp: code, expiresInSec: 300 }
+        );
+        startOtpCooldown(btn, 25);
         toast('Đã tạo mã đặt lại mật khẩu cục bộ!', 'success');
       }
 
@@ -9811,14 +10018,22 @@
       btn.setAttribute('data-default-label', prevLabel);
       btn.textContent = 'Đang gửi...';
       try {
-        var res = await apiFetch('/api/auth/otp/send', { method: 'POST', body: JSON.stringify({ email: email, purpose: 'reset' }) });
-        var stBox = document.getElementById('reset-otp-status');
-        if (stBox) {
-          stBox.textContent = res.message || 'Mã OTP đặt lại mật khẩu đã được gửi tới hộp thư của bạn.';
-          stBox.classList.remove('hidden');
-        }
-        startOtpCooldown(btn, res.cooldownSec || 45);
-        toast('Đã gửi mã OTP đặt lại mật khẩu qua Email.', 'success');
+        var res = await apiFetch('/api/auth/otp/send', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            purpose: 'reset',
+            deviceProof: getDeviceOtpProof(email)
+          })
+        });
+        renderBotOtpNotice(
+          document.getElementById('reset-otp-status'),
+          document.getElementById('reset-otp'),
+          res,
+          'Mã OTP đặt lại mật khẩu đã được gửi tới hộp thư của bạn.'
+        );
+        startOtpCooldown(btn, res.cooldownSec || 20);
+        toast(res.deliveryChannel === 'bot_inbox' ? 'Bot OTP 24/24 đã cấp mã đặt lại mật khẩu!' : 'Đã gửi mã OTP đặt lại mật khẩu qua Email.', 'success');
       } catch (err) {
         btn.disabled = false;
         btn.textContent = prevLabel;
@@ -9873,7 +10088,7 @@
       var submitBtn = document.getElementById('reset-submit-btn');
       setAuthBtnBusy(submitBtn, true, 'Đang cập nhật...');
       try {
-        await apiFetch('/api/auth/reset-password', {
+        var res = await apiFetch('/api/auth/reset-password', {
           method: 'POST',
           body: JSON.stringify({
             email: email,
@@ -9882,6 +10097,7 @@
             confirmPassword: confirmPassword
           })
         });
+        if (res && res.deviceOtpProof) saveDeviceOtpProof(email, res.deviceOtpProof);
         document.getElementById('auth-reset-form').reset();
         var stBox = document.getElementById('reset-otp-status');
         if (stBox) { stBox.textContent = ''; stBox.classList.add('hidden'); }

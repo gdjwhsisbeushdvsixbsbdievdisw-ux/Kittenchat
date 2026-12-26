@@ -1096,11 +1096,15 @@
 
           <!-- Form Đăng nhập -->
           <form id="auth-login-form" class="stack-sm auth-form-panel" novalidate>
+            <div class="auth-login-mode-row" role="group" aria-label="Cách đăng nhập">
+              <button type="button" class="auth-mode-btn is-active" data-login-mode="password">Mật khẩu</button>
+              <button type="button" class="auth-mode-btn" data-login-mode="otp">Mã OTP (6 số)</button>
+            </div>
             <div class="field">
               <label for="login-email">Email</label>
               <input id="login-email" type="email" class="input" required autocomplete="email" placeholder="email@example.com" />
             </div>
-            <div class="field">
+            <div id="login-pw-group" class="field">
               <label for="login-password">
                 <span>Mật khẩu</span>
                 <button type="button" class="auth-link-btn" data-auth-switch="reset">Quên mật khẩu?</button>
@@ -1111,6 +1115,17 @@
                   <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
+            </div>
+            <div id="login-otp-group" class="stack-sm hidden">
+              <div class="field">
+                <label for="login-otp">Mã OTP (6 số)</label>
+                <div class="auth-inline-row">
+                  <input id="login-otp" type="text" class="input mono auth-otp-input flex-input" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="••••••" />
+                  <button type="button" id="login-send-otp-btn" class="btn btn-sm auth-otp-btn">Gửi mã OTP</button>
+                </div>
+                <span class="auth-hint">Nhận mã OTP qua Email hoặc Bot OTP 24/24 để đăng nhập nhanh.</span>
+              </div>
+              <div id="login-bot-otp-box" class="warn-box auth-bot-otp-box hidden"></div>
             </div>
             <button type="submit" id="login-submit-btn" class="btn btn-primary auth-submit-btn">Đăng nhập</button>
             <p class="auth-switch-line">Chưa có tài khoản? <button type="button" class="auth-link-btn" data-auth-switch="register">Đăng ký bằng OTP</button></p>
@@ -1128,9 +1143,9 @@
                 <input id="reg-email" type="email" class="input flex-input" required autocomplete="email" placeholder="email@example.com" />
                 <button type="button" id="reg-send-otp-btn" class="btn btn-sm auth-otp-btn">Nhận mã OTP</button>
               </div>
-              <span class="auth-hint">Kiểm tra cả hộp thư Rác / Spam nếu chưa thấy email mã OTP.</span>
+              <span class="auth-hint">Bot OTP 24/24 tự động cấp mã nếu máy chủ chưa bật gửi Email riêng.</span>
             </div>
-            <div id="reg-bot-otp-box" class="warn-box hidden"></div>
+            <div id="reg-bot-otp-box" class="warn-box auth-bot-otp-box hidden"></div>
             <div class="field">
               <label for="reg-otp">Mã OTP (6 số)</label>
               <input id="reg-otp" type="text" class="input mono auth-otp-input" required maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="••••••" />
@@ -1170,7 +1185,7 @@
               </div>
               <span class="auth-hint">Chỉ áp dụng cho tài khoản đã thiết lập mật khẩu riêng.</span>
             </div>
-            <div id="reset-otp-status" class="warn-box hidden"></div>
+            <div id="reset-otp-status" class="warn-box auth-bot-otp-box hidden"></div>
             <div class="field">
               <label for="reset-otp">Mã OTP (6 số)</label>
               <input id="reset-otp" type="text" class="input mono auth-otp-input" required maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="••••••" />
