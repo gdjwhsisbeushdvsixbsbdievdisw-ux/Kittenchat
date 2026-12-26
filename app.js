@@ -41,7 +41,8 @@
     localAuth: 'sublime_local_auth_v1',
     pendingRefCode: 'sublime_pending_ref_v1',
     syncQueue: 'sublime_sync_queue_v1',
-    conflicts: 'sublime_conflicts_v1'
+    conflicts: 'sublime_conflicts_v1',
+    chatSpeed: 'sublime_chat_speed_v1'
   };
 
   var SHOP_CATALOG = [
@@ -1177,18 +1178,19 @@
     detailTab: 'about',
 
     chatModules: [
-      { id: 'mod-ai-spark', code: 'AI_SPARK', name: '✨ Spark', description: 'Phản hồi siêu tốc, tự nhiên, hỗ trợ nhìn ảnh và trò chuyện hằng ngày.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 2, goldCost: 0, freeForVip: false, enabled: true, isDefault: true },
-      { id: 'mod-ai-velvet', code: 'AI_VELVET', name: '💤 Velvet', description: 'Giọng điệu dịu dàng, lắng nghe sâu, chữa lành và tâm sự nhẹ nhàng.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 5, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-astral', code: 'AI_ASTRAL', name: '⭐ Astral', description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ ràng.', model: 'gemini-helium', speedTier: 'instant', gemsCost: 8, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-glow', code: 'AI_GLOW', name: '🌟 Glow', description: 'Ấm áp, giàu cảm xúc và nhập vai liền mạch cho câu chuyện dài.', model: 'gemini-helium', speedTier: 'balanced', gemsCost: 12, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-mirage', code: 'AI_MIRAGE', name: '💫 Mirage', description: 'Mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại cuốn hút.', model: 'gemini-helium', speedTier: 'balanced', gemsCost: 20, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-pulse', code: 'AI_PULSE', name: '💦 Pulse', description: 'Rung động nồng nhiệt, gần gũi tinh tế và đầy cảm xúc sâu lắng.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 30, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-volt', code: 'AI_VOLT', name: '⚡ Volt', description: 'Phản ứng sắc bén, đối đáp thông minh và chiều sâu tâm lý trưởng thành.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 40, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-nova', code: 'AI_NOVA', name: '💥 Nova', description: 'Cao trào kịch tính, nhịp nhanh bùng nổ và tạo tình huống bất ngờ.', model: 'gemini-4-neon', speedTier: 'balanced', gemsCost: 55, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-midnight', code: 'AI_MIDNIGHT', name: '🌙 Midnight', description: 'Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng.', model: 'gemini-4-neon', speedTier: 'deep', gemsCost: 75, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
-      { id: 'mod-ai-sovereign', code: 'AI_SOVEREIGN', name: '👑 Sovereign', description: 'Đỉnh cao nhập vai điện ảnh, trí nhớ tinh tế và hóa thân trọn vẹn.', model: 'gemini-4-neon', speedTier: 'deep', gemsCost: 100, goldCost: 0, freeForVip: false, enabled: true, isDefault: false }
+      { id: 'mod-ai-spark', code: 'AI_SPARK', name: '✨ Spark', description: 'Phản hồi siêu tốc 0.1–1.2s, tự nhiên, hỗ trợ nhìn ảnh hằng ngày.', model: 'gemini-helium', speedTier: 'instant', speedLabel: '0.1–1.2s', gemsCost: 2, goldCost: 0, freeForVip: false, enabled: true, isDefault: true },
+      { id: 'mod-ai-velvet', code: 'AI_VELVET', name: '💤 Velvet', description: 'Giọng điệu dịu dàng, lắng nghe sâu và chữa lành nhanh 0.2–1.5s.', model: 'gemini-helium', speedTier: 'instant', speedLabel: '0.2–1.5s', gemsCost: 5, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-astral', code: 'AI_ASTRAL', name: '⭐ Astral', description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ nét.', model: 'gemini-helium', speedTier: 'instant', speedLabel: '0.3–1.8s', gemsCost: 8, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-glow', code: 'AI_GLOW', name: '🌟 Glow', description: 'Ấm áp, giàu cảm xúc và nhập vai liền mạch cho câu chuyện dài.', model: 'gemini-helium', speedTier: 'fast', speedLabel: '0.5–2.4s', gemsCost: 12, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-mirage', code: 'AI_MIRAGE', name: '💫 Mirage', description: 'Mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại cuốn hút.', model: 'gemini-helium', speedTier: 'fast', speedLabel: '0.8–2.8s', gemsCost: 20, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-pulse', code: 'AI_PULSE', name: '💦 Pulse', description: 'Rung động nồng nhiệt, gần gũi tinh tế và đầy cảm xúc sâu lắng.', model: 'gemini-4-neon', speedTier: 'balanced', speedLabel: '1.0–3.5s', gemsCost: 30, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-volt', code: 'AI_VOLT', name: '⚡ Volt', description: 'Phản ứng sắc bén, đối đáp thông minh và chiều sâu tâm lý trưởng thành.', model: 'gemini-4-neon', speedTier: 'balanced', speedLabel: '1.2–3.8s', gemsCost: 40, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-nova', code: 'AI_NOVA', name: '💥 Nova', description: 'Cao trào kịch tính, nhịp nhanh bùng nổ và tạo tình huống bất ngờ.', model: 'gemini-4-neon', speedTier: 'balanced', speedLabel: '1.5–4.2s', gemsCost: 55, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-midnight', code: 'AI_MIDNIGHT', name: '🌙 Midnight', description: 'Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng.', model: 'gemini-4-neon', speedTier: 'deep', speedLabel: '1.8–4.8s', gemsCost: 75, goldCost: 0, freeForVip: false, enabled: true, isDefault: false },
+      { id: 'mod-ai-sovereign', code: 'AI_SOVEREIGN', name: '👑 Sovereign', description: 'Đỉnh cao nhập vai điện ảnh, trí nhớ tinh tế và hóa thân trọn vẹn.', model: 'gemini-4-neon', speedTier: 'deep', speedLabel: '2.0–5.0s', gemsCost: 100, goldCost: 0, freeForVip: false, enabled: true, isDefault: false }
     ],
     activeModuleId: 'mod-ai-spark',
+    chatSpeed: localStorage.getItem(STORAGE_KEYS.chatSpeed) || 'auto',
     pendingMedia: { images: [], videos: [] },
     isSendingChat: false,
     adminBots: [],
@@ -1236,6 +1238,7 @@
     writeJson(STORAGE_KEYS.checkin, state.checkin);
     writeJson(STORAGE_KEYS.personas, state.personas);
     localStorage.setItem(STORAGE_KEYS.activePersonaId, state.activePersonaId || '');
+    localStorage.setItem(STORAGE_KEYS.chatSpeed, state.chatSpeed || 'auto');
     writeJson(STORAGE_KEYS.xpBoostCharges, state.xpBoostCharges || 0);
     writeJson(STORAGE_KEYS.nsfw, state.showNsfw);
     writeJson(STORAGE_KEYS.soundMuted, state.soundMuted);
@@ -3370,7 +3373,8 @@
               '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-dm="' + escapeHtml(dm.id) + '">Xóa hội thoại</button>' +
               '</div></div></div>'
             );
-          }).join('')
+          }).join('') +
+          '<div class="inbox-list-action"><button type="button" class="btn btn-sm btn-ghost" data-trigger-new-dm="1">+ Nhắn thành viên mới</button></div>'
         : '<div class="inbox-empty"><span>Chưa có tin nhắn riêng nào.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-dm="1">+ Nhắn thành viên</button></div>';
       var activeDm = state.dms.find(function (d) { return d.id === state.activeDmId; }) || state.dms[0];
       var dmDelHeaderBtn = document.getElementById('dm-delete-btn');
@@ -3428,7 +3432,8 @@
               '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-group="' + escapeHtml(g.id) + '">Xóa nhóm</button>' +
               '</div></div></div>'
             );
-          }).join('')
+          }).join('') +
+          '<div class="inbox-list-action"><button type="button" class="btn btn-sm btn-ghost" data-trigger-new-group="1">+ Tạo nhóm chat mới</button></div>'
         : '<div class="inbox-empty"><span>Chưa có nhóm chat nào.</span><button type="button" class="btn btn-primary btn-sm" data-trigger-new-group="1">+ Tạo nhóm chat</button></div>';
       var activeGrp = state.groups.find(function (g) { return g.id === state.activeGroupId; }) || state.groups[0];
       var grpDelHeaderBtn = document.getElementById('group-delete-btn');
@@ -3843,9 +3848,18 @@
     }
   }
 
+  function getModuleSpeedLabel(m) {
+    if (m && m.speedLabel) return m.speedLabel;
+    var tier = m && m.speedTier;
+    if (tier === 'instant') return '0.1–1.5s';
+    if (tier === 'fast') return '0.5–2.5s';
+    if (tier === 'balanced') return '1.0–4.0s';
+    return '2.0–5.0s';
+  }
+
   function formatModuleOptionLabel(m) {
     var gems = Math.max(2, Math.min(100, Number(m.gemsCost) || 2));
-    return m.name + ' (' + gems + ' Kim cương)';
+    return m.name + ' (' + gems + ' KC · ' + getModuleSpeedLabel(m) + ')';
   }
 
   function renderChatRoom() {
@@ -3855,8 +3869,10 @@
       if (emptyLog) emptyLog.innerHTML = '<div class="empty-state">Chưa có nhân vật nào để trò chuyện. Hãy tạo hoặc chọn một nhân vật ở mục Khám phá.</div>';
       var emptyName = document.getElementById('chat-char-name');
       if (emptyName) emptyName.textContent = 'Chưa chọn nhân vật';
-      var emptySub = document.getElementById('chat-char-sub');
-      if (emptySub) emptySub.textContent = 'Hãy quay lại Khám phá để bắt đầu.';
+      var emptyAffFill = document.getElementById('chat-affection-fill');
+      if (emptyAffFill) emptyAffFill.style.width = '0%';
+      var emptyAffText = document.getElementById('chat-affection-text');
+      if (emptyAffText) emptyAffText.textContent = 'Hãy quay lại Khám phá để bắt đầu.';
       return;
     }
     state.activeCharId = c.id;
@@ -3882,10 +3898,20 @@
 
     var hasMem = Boolean((state.chatMemories[c.id] || '').trim());
     var activePersona = getActivePersona();
-    document.getElementById('chat-char-sub').textContent =
-      'Thiện cảm: ' + aff.stage + ' (' + aff.score + '/500) · Mô-đun: ' + (activeMod ? activeMod.name : '✨ Spark') +
-      (activePersona ? ' · Vai: ' + activePersona.name : '') +
-      (hasMem ? ' · Đã ghi nhớ' : '');
+    var affPct = Math.max(0, Math.min(100, Math.round((aff.score / 500) * 100)));
+    var affTrackEl = document.getElementById('chat-affection-track');
+    var affFillEl = document.getElementById('chat-affection-fill');
+    var affTextEl = document.getElementById('chat-affection-text');
+    var subWrapEl = document.getElementById('chat-char-sub');
+    if (affTrackEl) affTrackEl.setAttribute('aria-valuenow', String(aff.score));
+    if (affFillEl) affFillEl.style.width = affPct + '%';
+    if (affTextEl) affTextEl.textContent = aff.stage + ' · ' + aff.score + '/500';
+    if (subWrapEl) {
+      subWrapEl.title =
+        'Thiện cảm: ' + aff.stage + ' (' + aff.score + '/500) · Mô-đun: ' + (activeMod ? activeMod.name : '✨ Spark') +
+        (activePersona ? ' · Vai: ' + activePersona.name : '') +
+        (hasMem ? ' · Đã ghi nhớ' : '');
+    }
 
     var personaChip = document.getElementById('chat-persona-chip');
     if (personaChip) {
@@ -3906,10 +3932,21 @@
         return '<option value="' + escapeHtml(m.id) + '"' + (m.id === state.activeModuleId ? ' selected' : '') + '>' + escapeHtml(formatModuleOptionLabel(m)) + '</option>';
       }).join('');
     }
+    var speedSelect = document.getElementById('chat-speed-select');
+    if (speedSelect) {
+      speedSelect.value = state.chatSpeed || 'auto';
+    }
     var modHint = document.getElementById('chat-module-hint');
     if (modHint && activeMod) {
       var hintGems = Math.max(2, Math.min(100, Number(activeMod.gemsCost) || 2));
-      modHint.textContent = (activeMod.description ? activeMod.description + ' · ' : '') + hintGems + ' Kim cương/lượt';
+      var effectiveSpeed = state.chatSpeed === 'ultra'
+        ? '0.1–1.2s (Siêu nhanh)'
+        : state.chatSpeed === 'fast'
+          ? '0.5–2.5s (Nhanh)'
+          : state.chatSpeed === 'max5s'
+            ? '2.0–5.0s (Tối đa 5s)'
+            : getModuleSpeedLabel(activeMod);
+      modHint.textContent = (activeMod.description ? activeMod.description + ' · ' : '') + hintGems + ' Kim cương/lượt · Tốc độ ' + effectiveSpeed;
     }
 
     var typingEl = document.getElementById('chat-typing-indicator');
@@ -4467,24 +4504,24 @@
       body.innerHTML =
         '<div class="row-between"><input id="admin-user-search" class="input flex-input" placeholder="Tìm tài khoản theo tên hoặc email..." value="' + escapeHtml(state.adminUserSearch) + '" />' +
         '<span class="meta-line tabular">' + filteredUsers.length + ' tài khoản</span></div>' +
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tên &amp; Email</th><th>Vai trò</th><th>Hạng</th><th>Cấp độ (1–100)</th><th>Kim cương</th><th>Xu</th><th>Thao tác</th></tr></thead><tbody>' +
+        '<div class="table-wrap table-wrap--cards"><table class="data-table admin-card-table"><thead><tr><th>Tên &amp; Email</th><th>Vai trò</th><th>Hạng</th><th>Cấp độ (1–100)</th><th>Kim cương</th><th>Xu</th><th>Thao tác</th></tr></thead><tbody>' +
         userPage.items.map(function (u) {
           return (
-            '<tr><td><strong>' + escapeHtml(u.displayName) + '</strong><div class="page-sub no-margin">' + escapeHtml(u.email) + '</div></td>' +
-            '<td><select class="select" data-admin-user-role="' + escapeHtml(u.uid) + '">' +
+            '<tr><td data-label="Tài khoản"><strong>' + escapeHtml(u.displayName) + '</strong><div class="page-sub no-margin">' + escapeHtml(u.email) + '</div></td>' +
+            '<td data-label="Vai trò"><select class="select" data-admin-user-role="' + escapeHtml(u.uid) + '">' +
             ['none', 'moderator', 'admin', 'super_admin', 'owner'].map(function (r) {
               return '<option value="' + r + '"' + (u.staffRole === r ? ' selected' : '') + '>' + escapeHtml(STAFF_LABEL[r]) + '</option>';
             }).join('') +
             '</select></td>' +
-            '<td><select class="select" data-admin-user-tier="' + escapeHtml(u.uid) + '">' +
+            '<td data-label="Hạng"><select class="select" data-admin-user-tier="' + escapeHtml(u.uid) + '">' +
             ['user', 'vip', 'creator', 'vip_creator'].map(function (t) {
               return '<option value="' + t + '"' + (u.tier === t ? ' selected' : '') + '>' + escapeHtml(TIER_LABEL[t]) + '</option>';
             }).join('') +
             '</select></td>' +
-            '<td><input type="number" min="1" max="100" class="input tabular w-input-xs" value="' + (u.level || 1) + '" data-admin-user-level="' + escapeHtml(u.uid) + '" /></td>' +
-            '<td><input type="number" min="0" class="input tabular w-input-md" value="' + (u.gems || 0) + '" data-admin-user-gems="' + escapeHtml(u.uid) + '" /></td>' +
-            '<td><input type="number" min="0" class="input tabular w-input-md" value="' + (u.coins || 0) + '" data-admin-user-coins="' + escapeHtml(u.uid) + '" /></td>' +
-            '<td><div class="row"><button type="button" class="btn btn-primary btn-sm" data-admin-save-user="' + escapeHtml(u.uid) + '">Lưu</button>' +
+            '<td data-label="Cấp độ"><input type="number" min="1" max="100" class="input tabular w-input-xs" value="' + (u.level || 1) + '" data-admin-user-level="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td data-label="Kim cương"><input type="number" min="0" class="input tabular w-input-md" value="' + (u.gems || 0) + '" data-admin-user-gems="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td data-label="Xu"><input type="number" min="0" class="input tabular w-input-md" value="' + (u.coins || 0) + '" data-admin-user-coins="' + escapeHtml(u.uid) + '" /></td>' +
+            '<td data-label="Thao tác"><div class="row"><button type="button" class="btn btn-primary btn-sm" data-admin-save-user="' + escapeHtml(u.uid) + '">Lưu</button>' +
             '<button type="button" class="btn btn-sm btn-danger" data-admin-ban-user="' + escapeHtml(u.uid) + '">' + (u.isBanned ? 'Mở khóa' : 'Khóa') + '</button>' +
             (u.uid !== state.currentUser.uid && u.staffRole !== 'owner' ? '<button type="button" class="btn btn-sm btn-danger" data-admin-del-user="' + escapeHtml(u.uid) + '">Xóa</button>' : '') +
             '</div></td></tr>'
@@ -4585,9 +4622,9 @@
           : '<div class="empty-state">Nhấn Làm mới từ Server để tải danh sách Bot 24/24.</div>') +
         '</div>' +
         (state.adminOtpLogs.length
-          ? '<div class="stack-sm mt-8"><strong>Nhật ký Bot OTP gần đây</strong><div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Mục đích</th><th>Kênh</th><th>Thời gian</th></tr></thead><tbody>' +
+          ? '<div class="stack-sm mt-8"><strong>Nhật ký Bot OTP gần đây</strong><div class="table-wrap table-wrap--cards"><table class="data-table admin-card-table"><thead><tr><th>Email</th><th>Mục đích</th><th>Kênh</th><th>Thời gian</th></tr></thead><tbody>' +
             state.adminOtpLogs.slice(0, 8).map(function (lg) {
-              return '<tr><td>' + escapeHtml(lg.email || '') + '</td><td>' + escapeHtml(lg.purpose || '') + '</td><td>' + escapeHtml(lg.channel || 'bot') + '</td><td class="tabular">' + escapeHtml(String(lg.at || '').slice(0, 19).replace('T', ' ')) + '</td></tr>';
+              return '<tr><td data-label="Email">' + escapeHtml(lg.email || '') + '</td><td data-label="Mục đích">' + escapeHtml(lg.purpose || '') + '</td><td data-label="Kênh">' + escapeHtml(lg.channel || 'bot') + '</td><td class="tabular" data-label="Thời gian">' + escapeHtml(String(lg.at || '').slice(0, 19).replace('T', ' ')) + '</td></tr>';
             }).join('') +
             '</tbody></table></div></div>'
           : '') +
@@ -4608,7 +4645,7 @@
         mods.map(function (m) {
           return (
             '<div class="card row-between"><div><strong>' + escapeHtml(m.name) + '</strong>' +
-            '<div class="meta-line">' + escapeHtml(m.code) + ' · Model: ' + escapeHtml(m.model) + ' · Giá: ' + Math.max(2, Math.min(100, Number(m.gemsCost) || 2)) + ' KC · ' + (m.enabled ? 'Đang bật' : 'Đã tắt') + '</div></div>' +
+            '<div class="meta-line">' + escapeHtml(m.code) + ' · Model: ' + escapeHtml(m.model) + ' · Tốc độ: ' + escapeHtml(getModuleSpeedLabel(m)) + ' · Giá: ' + Math.max(2, Math.min(100, Number(m.gemsCost) || 2)) + ' KC · ' + (m.enabled ? 'Đang bật' : 'Đã tắt') + '</div></div>' +
             '<div class="row"><span class="tabular meta-line">' + formatNumber(m.usageCount || 0) + ' lượt</span>' +
             '<button type="button" class="btn btn-sm" data-toggle-chat-module="' + escapeHtml(m.id) + '">' + (m.enabled ? 'Tắt' : 'Bật') + '</button></div></div>'
           );
@@ -5296,11 +5333,20 @@
 
     var replyText = '';
     var apiFailed = false;
+    var streamDraftIndex = -1;
+    var streamBubbleEl = null;
     try {
       if (isHttpOrigin()) {
         var lenSel = document.getElementById('chat-length-select');
-        var res = await apiFetch('/api/chat', {
+        var targetChatUrl = '/api/chat';
+        var apiBase = getApiBaseUrl();
+        if (apiBase) targetChatUrl = apiBase + targetChatUrl;
+        var chatHeaders = { 'Content-Type': 'application/json' };
+        if (state.authToken) chatHeaders.Authorization = 'Bearer ' + state.authToken;
+
+        var chatRes = await fetch(targetChatUrl, {
           method: 'POST',
+          headers: chatHeaders,
           body: JSON.stringify({
             character: {
               name: c.name,
@@ -5313,20 +5359,111 @@
             persona: personaPayload,
             memoryNote: state.chatMemories[c.id] || '',
             responseLength: lenSel ? lenSel.value : 'medium',
+            responseSpeed: state.chatSpeed || 'auto',
+            stream: true,
             moduleId: state.activeModuleId,
             affection: getAffectionInfo(c.id)
           })
         });
-        replyText = res && res.reply ? res.reply : '';
-        if (res && res.user) {
-          applyServerUser(res.user);
-          if (res.gemsCost > 0) addTransaction('gems', 'spend', -res.gemsCost, 'Chat mô-đun ' + (res.moduleName || ''));
-          else if (res.goldCost > 0) addTransaction('coins', 'spend', -res.goldCost, 'Chat mô-đun ' + (res.moduleName || ''));
-          renderTopAndSidebar();
+
+        var contentType = (chatRes.headers.get('content-type') || '').toLowerCase();
+        if (!chatRes.ok) {
+          var errData = await chatRes.json().catch(function () { return null; });
+          throw new Error((errData && errData.error) || 'Lỗi kết nối máy chủ (' + chatRes.status + ')');
+        }
+
+        if (contentType.indexOf('text/event-stream') !== -1 && chatRes.body && chatRes.body.getReader) {
+          var reader = chatRes.body.getReader();
+          var decoder = new TextDecoder();
+          var sseBuffer = '';
+          var streamMeta = null;
+          var botAvHtml = renderAvatarHtml(c.avatarUrl, c.name, c.name);
+          var logContainer = document.getElementById('chat-messages-log');
+          var typingInd = document.getElementById('chat-typing-indicator');
+
+          var ensureStreamDraft = function () {
+            if (streamDraftIndex !== -1) return;
+            if (typingInd) typingInd.classList.add('hidden');
+            state.chats[c.id].push({
+              id: uid('a'),
+              role: 'assistant',
+              content: '',
+              createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+            });
+            streamDraftIndex = state.chats[c.id].length - 1;
+            if (logContainer) {
+              var emptyStateEl = logContainer.querySelector('.chat-empty-state');
+              if (emptyStateEl) emptyStateEl.remove();
+              var turnWrap = document.createElement('div');
+              turnWrap.className = 'chat-turn chat-turn--bot';
+              turnWrap.innerHTML =
+                '<div class="chat-turn-avatar">' + botAvHtml + '</div>' +
+                '<div class="chat-turn-content">' +
+                '<div class="chat-turn-bubble"></div>' +
+                '<div class="chat-turn-actions"><span>' + escapeHtml(state.chats[c.id][streamDraftIndex].createdAt) + '</span>' +
+                '<button type="button" class="chat-msg-copy" data-copy-msg="' + streamDraftIndex + '">Sao chép</button>' +
+                '<button type="button" class="chat-msg-del" data-del-chat-msg="' + streamDraftIndex + '">Xóa</button></div>' +
+                '</div>';
+              streamBubbleEl = turnWrap.querySelector('.chat-turn-bubble');
+              logContainer.appendChild(turnWrap);
+            }
+          };
+
+          var handleSseLine = function (rawLine) {
+            var trimmed = rawLine.trim();
+            if (!trimmed || trimmed.indexOf('data:') !== 0) return;
+            var jsonStr = trimmed.slice(5).trim();
+            if (!jsonStr) return;
+            var payload = null;
+            try { payload = JSON.parse(jsonStr); } catch (_e) { return; }
+            if (payload.error) {
+              throw new Error(payload.error);
+            }
+            if (payload.text) {
+              replyText += payload.text;
+              ensureStreamDraft();
+              state.chats[c.id][streamDraftIndex].content = replyText;
+              if (streamBubbleEl) streamBubbleEl.textContent = replyText;
+              if (logContainer) logContainer.scrollTop = logContainer.scrollHeight;
+            }
+            if (payload.done) {
+              streamMeta = payload;
+            }
+          };
+
+          while (true) {
+            var chunk = await reader.read();
+            if (chunk.done) break;
+            sseBuffer += decoder.decode(chunk.value, { stream: true });
+            var lines = sseBuffer.split('\n');
+            sseBuffer = lines.pop() || '';
+            for (var li = 0; li < lines.length; li++) {
+              handleSseLine(lines[li]);
+            }
+          }
+          if (sseBuffer.trim()) handleSseLine(sseBuffer);
+
+          if (streamMeta && streamMeta.user) {
+            applyServerUser(streamMeta.user);
+            if (streamMeta.gemsCost > 0) addTransaction('gems', 'spend', -streamMeta.gemsCost, 'Chat mô-đun ' + (streamMeta.moduleName || (activeMod ? activeMod.name : '')));
+            renderTopAndSidebar();
+          }
+        } else {
+          var res = await chatRes.json();
+          replyText = res && res.reply ? res.reply : '';
+          if (res && res.user) {
+            applyServerUser(res.user);
+            if (res.gemsCost > 0) addTransaction('gems', 'spend', -res.gemsCost, 'Chat mô-đun ' + (res.moduleName || ''));
+            else if (res.goldCost > 0) addTransaction('coins', 'spend', -res.goldCost, 'Chat mô-đun ' + (res.moduleName || ''));
+            renderTopAndSidebar();
+          }
         }
       }
     } catch (err) {
       apiFailed = true;
+      if (streamDraftIndex !== -1 && !replyText.trim()) {
+        state.chats[c.id].splice(streamDraftIndex, 1);
+      }
       toast('Chưa nhận được phản hồi AI: ' + (err && err.message ? err.message : 'lỗi kết nối.'), 'error');
     } finally {
       state.isSendingChat = false;
@@ -5348,12 +5485,16 @@
         : '*' + c.name + ' lắng nghe chăm chú* Mình hiểu điều bạn vừa chia sẻ. Hãy kể thêm cho mình nghe nhé!';
     }
 
-    state.chats[c.id].push({
-      id: uid('a'),
-      role: 'assistant',
-      content: replyText,
-      createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-    });
+    if (streamDraftIndex === -1) {
+      state.chats[c.id].push({
+        id: uid('a'),
+        role: 'assistant',
+        content: replyText,
+        createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      });
+    } else if (state.chats[c.id][streamDraftIndex]) {
+      state.chats[c.id][streamDraftIndex].content = replyText;
+    }
     persistAll();
     renderChatRoom();
   }
@@ -6321,6 +6462,81 @@
     }
   }
 
+  function openNewDmModal() {
+    openGenericModal(
+      'Nhắn tin trực tiếp với thành viên',
+      '<div class="field"><label for="new-dm-name">Tên thành viên</label><input id="new-dm-name" class="input" placeholder="Ví dụ: Phạm Thanh Ngân" autocomplete="off" /></div>',
+      '<button type="button" class="btn btn-primary btn-sm" id="create-dm-confirm">Tạo hội thoại</button>'
+    );
+    var dmNameInput = document.getElementById('new-dm-name');
+    var createDm = function () {
+      var name = dmNameInput.value.trim();
+      if (!name) {
+        toast('Vui lòng nhập tên thành viên.', 'error');
+        dmNameInput.focus();
+        return;
+      }
+      var dm = { id: uid('dm'), peerName: name, peerRole: 'none', unread: 0, updatedAt: 'Vừa xong', messages: [] };
+      state.dms.unshift(dm);
+      state.activeDmId = dm.id;
+      state.msgTab = 'dms';
+      state.mobileThreadOpen = true;
+      persistAll();
+      closeModal('generic-modal');
+      renderTopAndSidebar();
+      renderMessages();
+      if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    document.getElementById('create-dm-confirm').onclick = createDm;
+    if (dmNameInput) {
+      dmNameInput.focus();
+      dmNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createDm(); } };
+    }
+  }
+
+  function openNewGroupModal() {
+    openGenericModal(
+      'Tạo nhóm chat cộng đồng',
+      '<div class="stack-sm"><div class="field"><label for="new-grp-name">Tên nhóm</label><input id="new-grp-name" class="input" placeholder="Ví dụ: Nhóm viết truyện Sci-Fi" autocomplete="off" /></div>' +
+      '<div class="field"><label for="new-grp-desc">Mô tả</label><input id="new-grp-desc" class="input" placeholder="Chủ đề thảo luận..." autocomplete="off" /></div></div>',
+      '<button type="button" class="btn btn-primary btn-sm" id="create-grp-confirm">Tạo nhóm</button>'
+    );
+    var grpNameInput = document.getElementById('new-grp-name');
+    var grpDescInput = document.getElementById('new-grp-desc');
+    var createGrp = function () {
+      var name = grpNameInput.value.trim();
+      if (!name) {
+        toast('Vui lòng nhập tên nhóm.', 'error');
+        grpNameInput.focus();
+        return;
+      }
+      var grp = {
+        id: uid('grp'),
+        name: name,
+        description: grpDescInput.value.trim() || 'Nhóm cộng đồng Sublime',
+        members: [state.currentUser.displayName],
+        updatedAt: 'Vừa xong',
+        messages: []
+      };
+      state.groups.unshift(grp);
+      state.activeGroupId = grp.id;
+      state.msgTab = 'groups';
+      state.mobileThreadOpen = true;
+      persistAll();
+      closeModal('generic-modal');
+      renderMessages();
+      if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    document.getElementById('create-grp-confirm').onclick = createGrp;
+    if (grpNameInput) {
+      grpNameInput.focus();
+      grpNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
+    }
+    if (grpDescInput) {
+      grpDescInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
+    }
+  }
+
   // --- Event Listeners ---
   function bindStaticEvents() {
     // Global image error graceful fallback (Zero-Broken-Image Policy)
@@ -6926,81 +7142,10 @@
     });
 
     // Messages: User DMs & Groups
-    function openNewDmModal() {
-      openGenericModal(
-        'Nhắn tin trực tiếp với thành viên',
-        '<div class="field"><label for="new-dm-name">Tên thành viên</label><input id="new-dm-name" class="input" placeholder="Ví dụ: Phạm Thanh Ngân" autocomplete="off" /></div>',
-        '<button type="button" class="btn btn-primary btn-sm" id="create-dm-confirm">Tạo hội thoại</button>'
-      );
-      var dmNameInput = document.getElementById('new-dm-name');
-      var createDm = function () {
-        var name = dmNameInput.value.trim();
-        if (!name) {
-          toast('Vui lòng nhập tên thành viên.', 'error');
-          dmNameInput.focus();
-          return;
-        }
-        var dm = { id: uid('dm'), peerName: name, peerRole: 'none', unread: 0, updatedAt: 'Vừa xong', messages: [] };
-        state.dms.unshift(dm);
-        state.activeDmId = dm.id;
-        state.msgTab = 'dms';
-        state.mobileThreadOpen = true;
-        persistAll();
-        closeModal('generic-modal');
-        renderTopAndSidebar();
-        renderMessages();
-        if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
-      };
-      document.getElementById('create-dm-confirm').onclick = createDm;
-      if (dmNameInput) {
-        dmNameInput.focus();
-        dmNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createDm(); } };
-      }
-    }
-    function openNewGroupModal() {
-      openGenericModal(
-        'Tạo nhóm chat cộng đồng',
-        '<div class="stack-sm"><div class="field"><label for="new-grp-name">Tên nhóm</label><input id="new-grp-name" class="input" placeholder="Ví dụ: Nhóm viết truyện Sci-Fi" autocomplete="off" /></div>' +
-        '<div class="field"><label for="new-grp-desc">Mô tả</label><input id="new-grp-desc" class="input" placeholder="Chủ đề thảo luận..." autocomplete="off" /></div></div>',
-        '<button type="button" class="btn btn-primary btn-sm" id="create-grp-confirm">Tạo nhóm</button>'
-      );
-      var grpNameInput = document.getElementById('new-grp-name');
-      var grpDescInput = document.getElementById('new-grp-desc');
-      var createGrp = function () {
-        var name = grpNameInput.value.trim();
-        if (!name) {
-          toast('Vui lòng nhập tên nhóm.', 'error');
-          grpNameInput.focus();
-          return;
-        }
-        var grp = {
-          id: uid('grp'),
-          name: name,
-          description: grpDescInput.value.trim() || 'Nhóm cộng đồng Sublime',
-          members: [state.currentUser.displayName],
-          updatedAt: 'Vừa xong',
-          messages: []
-        };
-        state.groups.unshift(grp);
-        state.activeGroupId = grp.id;
-        state.msgTab = 'groups';
-        state.mobileThreadOpen = true;
-        persistAll();
-        closeModal('generic-modal');
-        renderMessages();
-        if (window.innerWidth < 960) window.scrollTo({ top: 0, behavior: 'auto' });
-      };
-      document.getElementById('create-grp-confirm').onclick = createGrp;
-      if (grpNameInput) {
-        grpNameInput.focus();
-        grpNameInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
-      }
-      if (grpDescInput) {
-        grpDescInput.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); createGrp(); } };
-      }
-    }
-    document.getElementById('new-dm-btn').addEventListener('click', openNewDmModal);
-    document.getElementById('new-group-btn').addEventListener('click', openNewGroupModal);
+    var newDmBtn = document.getElementById('new-dm-btn');
+    if (newDmBtn) newDmBtn.addEventListener('click', openNewDmModal);
+    var newGrpBtn = document.getElementById('new-group-btn');
+    if (newGrpBtn) newGrpBtn.addEventListener('click', openNewGroupModal);
     document.getElementById('dm-chat-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var input = document.getElementById('dm-chat-input');
@@ -7079,6 +7224,14 @@
       state.activeModuleId = e.target.value;
       renderChatRoom();
     });
+    var chatSpeedSel = document.getElementById('chat-speed-select');
+    if (chatSpeedSel) {
+      chatSpeedSel.addEventListener('change', function (e) {
+        state.chatSpeed = e.target.value || 'auto';
+        persistAll();
+        renderChatRoom();
+      });
+    }
     var personaSelEl = document.getElementById('chat-persona-select');
     if (personaSelEl) {
       personaSelEl.addEventListener('change', function (e) {
@@ -8477,14 +8630,12 @@
     }
 
     if (target.closest('[data-trigger-new-dm]')) {
-      var newDmEl = document.getElementById('new-dm-btn');
-      if (newDmEl) newDmEl.click();
+      openNewDmModal();
       return;
     }
 
     if (target.closest('[data-trigger-new-group]')) {
-      var newGrpEl = document.getElementById('new-group-btn');
-      if (newGrpEl) newGrpEl.click();
+      openNewGroupModal();
       return;
     }
 

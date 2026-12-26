@@ -2109,7 +2109,8 @@ function enforceOptionalChatApiKey(req: express.Request, res: express.Response):
 
 // --- ADMIN-MANAGED CHAT MODULES (NO PLAINTEXT KEYS EXPOSED) ---
 type ChatModuleModel = 'gemini-helium' | 'gemini-4-neon';
-type ChatModuleSpeedTier = 'instant' | 'balanced' | 'deep';
+type ChatModuleSpeedTier = 'instant' | 'fast' | 'balanced' | 'deep';
+type ChatResponseSpeedMode = 'auto' | 'ultra' | 'fast' | 'max5s';
 
 interface ChatModuleRecord {
   id: string;
@@ -2118,6 +2119,7 @@ interface ChatModuleRecord {
   description: string;
   model: ChatModuleModel;
   speedTier: ChatModuleSpeedTier;
+  speedLabel: string;
   gemsCost: number;
   goldCost: number;
   freeForVip: boolean;
@@ -2143,9 +2145,10 @@ const chatModules = new Map<string, ChatModuleRecord>([
       id: 'mod-ai-spark',
       name: '✨ Spark',
       code: 'AI_SPARK',
-      description: 'Phản hồi siêu tốc, tự nhiên, hỗ trợ nhìn ảnh và trò chuyện hằng ngày.',
+      description: 'Phản hồi siêu tốc 0.1–1.2s, tự nhiên, hỗ trợ nhìn ảnh hằng ngày.',
       model: 'gemini-helium',
       speedTier: 'instant',
+      speedLabel: '0.1–1.2s',
       gemsCost: 2,
       goldCost: 0,
       freeForVip: false,
@@ -2165,9 +2168,10 @@ const chatModules = new Map<string, ChatModuleRecord>([
       id: 'mod-ai-velvet',
       name: '💤 Velvet',
       code: 'AI_VELVET',
-      description: 'Giọng điệu dịu dàng, lắng nghe sâu, chữa lành và tâm sự nhẹ nhàng.',
+      description: 'Giọng điệu dịu dàng, lắng nghe sâu và chữa lành nhanh 0.2–1.5s.',
       model: 'gemini-helium',
       speedTier: 'instant',
+      speedLabel: '0.2–1.5s',
       gemsCost: 5,
       goldCost: 0,
       freeForVip: false,
@@ -2187,9 +2191,10 @@ const chatModules = new Map<string, ChatModuleRecord>([
       id: 'mod-ai-astral',
       name: '⭐ Astral',
       code: 'AI_ASTRAL',
-      description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ ràng.',
+      description: 'Nhịp thoại gọn gàng, duyên dáng và giữ nét tính cách rõ nét.',
       model: 'gemini-helium',
       speedTier: 'instant',
+      speedLabel: '0.3–1.8s',
       gemsCost: 8,
       goldCost: 0,
       freeForVip: false,
@@ -2211,7 +2216,8 @@ const chatModules = new Map<string, ChatModuleRecord>([
       code: 'AI_GLOW',
       description: 'Ấm áp, giàu cảm xúc và nhập vai liền mạch cho câu chuyện dài.',
       model: 'gemini-helium',
-      speedTier: 'balanced',
+      speedTier: 'fast',
+      speedLabel: '0.5–2.4s',
       gemsCost: 12,
       goldCost: 0,
       freeForVip: false,
@@ -2233,7 +2239,8 @@ const chatModules = new Map<string, ChatModuleRecord>([
       code: 'AI_MIRAGE',
       description: 'Mơ mộng, lãng mạn kỳ ảo với lời thoại mềm mại cuốn hút.',
       model: 'gemini-helium',
-      speedTier: 'balanced',
+      speedTier: 'fast',
+      speedLabel: '0.8–2.8s',
       gemsCost: 20,
       goldCost: 0,
       freeForVip: false,
@@ -2256,6 +2263,7 @@ const chatModules = new Map<string, ChatModuleRecord>([
       description: 'Rung động nồng nhiệt, gần gũi tinh tế và đầy cảm xúc sâu lắng.',
       model: 'gemini-4-neon',
       speedTier: 'balanced',
+      speedLabel: '1.0–3.5s',
       gemsCost: 30,
       goldCost: 0,
       freeForVip: false,
@@ -2278,6 +2286,7 @@ const chatModules = new Map<string, ChatModuleRecord>([
       description: 'Phản ứng sắc bén, đối đáp thông minh và chiều sâu tâm lý trưởng thành.',
       model: 'gemini-4-neon',
       speedTier: 'balanced',
+      speedLabel: '1.2–3.8s',
       gemsCost: 40,
       goldCost: 0,
       freeForVip: false,
@@ -2300,6 +2309,7 @@ const chatModules = new Map<string, ChatModuleRecord>([
       description: 'Cao trào kịch tính, nhịp nhanh bùng nổ và tạo tình huống bất ngờ.',
       model: 'gemini-4-neon',
       speedTier: 'balanced',
+      speedLabel: '1.5–4.2s',
       gemsCost: 55,
       goldCost: 0,
       freeForVip: false,
@@ -2322,6 +2332,7 @@ const chatModules = new Map<string, ChatModuleRecord>([
       description: 'Văn phong đêm muộn sâu lắng, bí ẩn ma mị và cảm xúc đa tầng.',
       model: 'gemini-4-neon',
       speedTier: 'deep',
+      speedLabel: '1.8–4.8s',
       gemsCost: 75,
       goldCost: 0,
       freeForVip: false,
@@ -2344,6 +2355,7 @@ const chatModules = new Map<string, ChatModuleRecord>([
       description: 'Đỉnh cao nhập vai điện ảnh, trí nhớ tinh tế và hóa thân trọn vẹn.',
       model: 'gemini-4-neon',
       speedTier: 'deep',
+      speedLabel: '2.0–5.0s',
       gemsCost: 100,
       goldCost: 0,
       freeForVip: false,
@@ -2374,11 +2386,34 @@ function clampModuleCost(val: unknown, max: number, min = 0): number {
   return Math.min(max, n);
 }
 
-function getThinkingLevelForModel(model: string, speedTier: ChatModuleSpeedTier): 'minimal' | 'low' | 'medium' {
+function getThinkingLevelForModel(model: string, speedTier: ChatModuleSpeedTier): 'minimal' | 'low' {
   if (model === 'gemini-3.5-flash-lite') return 'minimal';
-  if (model === 'gemini-helium') return speedTier === 'instant' ? 'minimal' : 'low';
-  // gemini-4-neon & gemini-4-hydrogen do not support 'minimal'
-  return speedTier === 'deep' ? 'medium' : 'low';
+  if (model === 'gemini-helium') {
+    return speedTier === 'instant' || speedTier === 'fast' ? 'minimal' : 'low';
+  }
+  // Cap reasoning at 'low' on gemini-4-neon / gemini-4-hydrogen to stay within 0.1s–5s response target
+  return 'low';
+}
+
+function resolveEffectiveChatSpeed(
+  requestedSpeed: unknown,
+  moduleTier: ChatModuleSpeedTier,
+  moduleModel: ChatModuleModel
+): { speedTier: ChatModuleSpeedTier; model: ChatModuleModel; historyLimit: number } {
+  if (requestedSpeed === 'ultra') {
+    return { speedTier: 'instant', model: 'gemini-helium', historyLimit: 10 };
+  }
+  if (requestedSpeed === 'fast') {
+    return { speedTier: 'fast', model: moduleModel, historyLimit: 14 };
+  }
+  if (requestedSpeed === 'max5s') {
+    return { speedTier: moduleTier === 'instant' ? 'balanced' : moduleTier, model: moduleModel, historyLimit: 18 };
+  }
+  return {
+    speedTier: moduleTier,
+    model: moduleModel,
+    historyLimit: moduleTier === 'instant' ? 12 : moduleTier === 'fast' ? 15 : 18,
+  };
 }
 
 function toPublicChatModule(record: ChatModuleRecord) {
@@ -2393,6 +2428,7 @@ function toPublicChatModule(record: ChatModuleRecord) {
     description: record.description,
     model: record.model,
     speedTier: record.speedTier,
+    speedLabel: record.speedLabel,
     gemsCost: record.gemsCost,
     goldCost: record.goldCost,
     freeForVip: record.freeForVip,
@@ -2484,21 +2520,39 @@ function getModelFallbackChain(primary: string): string[] {
 
 async function createInteractionWithFallback<T = { output_text?: string }>(
   primaryModel: string,
-  buildParams: (model: string) => Parameters<typeof ai.interactions.create>[0]
+  buildParams: (model: string) => Parameters<typeof ai.interactions.create>[0],
+  options?: { timeoutMs?: number }
 ): Promise<{ interaction: T; usedModel: string }> {
   const chain = getModelFallbackChain(primaryModel);
   const now = Date.now();
   const activeCandidates = chain.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
   // If every model is in cooldown, probe only the fallback models once in case transient limits cleared
   const toTry = activeCandidates.length > 0 ? activeCandidates : [chain[chain.length - 1]];
+  const timeoutMs = options?.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : 0;
 
   let lastError: unknown = null;
   for (const model of toTry) {
+    let timer: ReturnType<typeof setTimeout> | null = null;
     try {
-      const interaction = (await ai.interactions.create(buildParams(model))) as T;
+      const requestPromise = ai.interactions.create(buildParams(model)) as Promise<T>;
+      const interaction =
+        timeoutMs > 0
+          ? await Promise.race([
+              requestPromise,
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  const timeoutErr = new Error('Máy chủ AI phản hồi quá 5 giây.') as Error & { status?: number };
+                  timeoutErr.status = 504;
+                  reject(timeoutErr);
+                }, timeoutMs);
+              }),
+            ])
+          : await requestPromise;
+      if (timer) clearTimeout(timer);
       modelCooldownUntil.delete(model);
       return { interaction, usedModel: model };
     } catch (err) {
+      if (timer) clearTimeout(timer);
       lastError = err;
       const { status, message } = extractAiErrorDetails(err);
       if (isAiRateLimitError(status, message)) {
@@ -5054,6 +5108,7 @@ async function createServer() {
       description: safeDesc || '',
       model: safeModel,
       speedTier: safeModel === 'gemini-4-neon' ? 'balanced' : 'instant',
+      speedLabel: safeModel === 'gemini-4-neon' ? '1.2–4.2s' : '0.2–1.8s',
       gemsCost: clampModuleCost(gemsCost, MAX_MODULE_GEMS, MIN_MODULE_GEMS),
       goldCost: 0,
       freeForVip: false,
@@ -5195,6 +5250,7 @@ async function createServer() {
         persona,
         memoryNote,
         responseLength,
+        responseSpeed,
         stream,
         moduleId,
         moduleCode,
@@ -5205,6 +5261,7 @@ async function createServer() {
         persona?: { name?: string; age?: string; gender?: string; bio?: string };
         memoryNote?: string;
         responseLength?: 'short' | 'medium' | 'long';
+        responseSpeed?: ChatResponseSpeedMode;
         stream?: boolean;
         moduleId?: string;
         moduleCode?: string;
@@ -5212,8 +5269,11 @@ async function createServer() {
       };
 
       const activeModule = findChatModule(moduleId, moduleCode);
-      const selectedModel: ChatModuleModel = activeModule?.model === 'gemini-4-neon' ? 'gemini-4-neon' : 'gemini-helium';
-      const activeSpeedTier: ChatModuleSpeedTier = activeModule?.speedTier || 'instant';
+      const baseModel: ChatModuleModel = activeModule?.model === 'gemini-4-neon' ? 'gemini-4-neon' : 'gemini-helium';
+      const baseSpeedTier: ChatModuleSpeedTier = activeModule?.speedTier || 'instant';
+      const resolvedSpeed = resolveEffectiveChatSpeed(responseSpeed, baseSpeedTier, baseModel);
+      const selectedModel: ChatModuleModel = resolvedSpeed.model;
+      const activeSpeedTier: ChatModuleSpeedTier = resolvedSpeed.speedTier;
       const effectiveGemsCost = clampModuleCost(activeModule?.gemsCost ?? MIN_MODULE_GEMS, MAX_MODULE_GEMS, MIN_MODULE_GEMS);
 
       if (!character?.name || !Array.isArray(messages) || messages.length === 0) {
@@ -5333,12 +5393,13 @@ async function createServer() {
         `- Dùng *...* cho hành động/cảm xúc và "..." hoặc câu thoại trực tiếp tự nhiên.`,
         `- Bạn CÓ THỂ nhìn thấy hình ảnh (bao gồm ảnh tải lên và ảnh Pinterest) cũng như ảnh thu nhỏ/tiêu đề của video YouTube/TikTok người dùng chia sẻ. Khi có ảnh hoặc video đính kèm, hãy quan sát kỹ chi tiết (vật thể, chữ viết/OCR, màu sắc, biểu cảm, bối cảnh, tiêu đề/tác giả video) và phản hồi chính xác, tự nhiên theo đúng nhân vật.`,
         `- Trả lời bằng ngôn ngữ ${character.language === 'en' ? 'tiếng Anh' : character.language === 'ja' ? 'tiếng Nhật' : character.language === 'ko' ? 'tiếng Hàn' : 'tiếng Việt'}.`,
+        `- Phản hồi trực diện, mượt mà và hoàn thành nhanh (mục tiêu 0.1–5 giây).`,
         `- ${lengthHint}`,
       ]
         .filter(Boolean)
         .join('\n');
 
-      const slicedHistory = messages.slice(-18);
+      const slicedHistory = messages.slice(-resolvedSpeed.historyLimit);
       // Keep images (and video thumbnails) only on the most recent messages up to MAX_TOTAL_IMAGES_IN_HISTORY
       let remainingImageBudget = MAX_TOTAL_IMAGES_IN_HISTORY;
       const imageBlocksPerMsg: Array<Array<{ type: 'image'; mime_type: string; data: string }>> =
@@ -5438,41 +5499,71 @@ async function createServer() {
 
         const { interaction: interactionStream } = await createInteractionWithFallback<
           AsyncIterable<{ event_type?: string; delta?: { type?: string; text?: string } }>
-        >(selectedModel, (model) => ({
-          model,
-          input: inputSteps as unknown as string,
-          system_instruction: systemInstruction,
-          generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
-          stream: true,
-          store: false,
-        }));
+        >(
+          selectedModel,
+          (model) => ({
+            model,
+            input: inputSteps as unknown as string,
+            system_instruction: systemInstruction,
+            generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
+            stream: true,
+            store: false,
+          }),
+          { timeoutMs: 4500 }
+        );
 
         res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, no-transform');
         res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders?.();
 
+        let streamedChars = 0;
         for await (const event of interactionStream) {
           if (clientClosed) break;
           if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
+            streamedChars += event.delta.text.length;
             res.write(`data: ${JSON.stringify({ text: event.delta.text })}\n\n`);
           }
         }
-        if (activeModule) activeModule.usageCount += 1;
+        if (streamedChars === 0 && !clientClosed) {
+          res.write(`data: ${JSON.stringify({ error: 'Không nhận được phản hồi từ mô hình AI.' })}\n\n`);
+          res.end();
+          return;
+        }
+        if (activeModule) {
+          activeModule.usageCount += 1;
+          activeModule.updatedAt = new Date().toISOString();
+        }
         const updatedUser = commitChatModuleCharge();
         if (!clientClosed) {
-          res.write(`data: ${JSON.stringify({ done: true, ...(updatedUser ? { user: updatedUser } : {}) })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({
+              done: true,
+              moduleId: activeModule?.id || 'mod-ai-spark',
+              moduleCode: activeModule?.code || 'AI_SPARK',
+              moduleName: activeModule?.name || '✨ Spark',
+              gemsCost: effectiveGemsCost,
+              goldCost: 0,
+              ...(updatedUser ? { user: updatedUser } : {}),
+            })}\n\n`
+          );
           res.end();
         }
         return;
       }
 
-      const { interaction } = await createInteractionWithFallback(selectedModel, (model) => ({
-        model,
-        input: inputSteps as unknown as string,
-        system_instruction: systemInstruction,
-        generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
-        store: false,
-      }));
+      const { interaction } = await createInteractionWithFallback(
+        selectedModel,
+        (model) => ({
+          model,
+          input: inputSteps as unknown as string,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: getThinkingLevelForModel(model, activeSpeedTier) },
+          store: false,
+        }),
+        { timeoutMs: 5000 }
+      );
 
       const reply = interaction.output_text?.trim();
       if (!reply) {

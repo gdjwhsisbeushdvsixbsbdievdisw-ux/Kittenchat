@@ -2,7 +2,7 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Sublime — Nền tảng Nhân vật AI &amp; Cộng đồng Sáng tạo</title>
     <meta
       name="description"
@@ -264,13 +264,6 @@
 
           <!-- 2. VIEW: KHÁM PHÁ -->
           <section id="view-explore" class="view-section hidden">
-            <div class="section-head">
-              <div>
-                <h1 class="page-title">Khám phá</h1>
-                <p class="page-sub">Nhân vật AI, cộng đồng và tác giả nổi bật</p>
-              </div>
-            </div>
-
             <div class="genre-tabs explore-main-tabs" id="explore-main-tabs">
               <button type="button" class="tab-btn is-active" data-explore-tab="characters">Nhân vật</button>
               <button type="button" class="tab-btn" data-explore-tab="leaderboard">Bảng xếp hạng</button>
@@ -636,20 +629,6 @@
           <!-- 5. VIEW: TIN NHẮN (MOBILE-FIRST INBOX & DRILL-IN) -->
           <section id="view-messages" class="view-section hidden">
             <div class="msg-inbox-chrome">
-              <div class="section-head">
-                <div>
-                  <h1 class="page-title">Tin nhắn</h1>
-                  <p class="page-sub">Trò chuyện AI, tin nhắn riêng, nhóm và thông báo</p>
-                </div>
-                <div class="menu-anchor shrink-0">
-                  <button type="button" class="btn btn-sm" data-menu-toggle="msg-new-menu" aria-expanded="false" aria-controls="msg-new-menu">+ Mới</button>
-                  <div id="msg-new-menu" class="popover-panel hidden" role="menu">
-                    <button type="button" id="new-dm-btn" class="popover-item" role="menuitem">Nhắn thành viên</button>
-                    <button type="button" id="new-group-btn" class="popover-item" role="menuitem">Tạo nhóm chat</button>
-                  </div>
-                </div>
-              </div>
-
               <div class="genre-tabs msg-tabs-scroll" id="messages-tabs" role="tablist" aria-label="Loại tin nhắn">
                 <button type="button" class="tab-btn is-active" data-msg-tab="bots" role="tab">Nhân vật AI</button>
                 <button type="button" class="tab-btn" data-msg-tab="dms" role="tab">Riêng tư</button>
@@ -732,14 +711,18 @@
                     <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
                   <div id="chat-char-avatar" class="avatar-sm">S</div>
-                  <div class="min-w-0">
+                  <div class="min-w-0 flex-fill">
                     <strong id="chat-char-name" class="truncate block">Nhân vật</strong>
-                    <div id="chat-char-sub" class="meta-line truncate-meta">Thiện cảm · Mô-đun chuẩn</div>
+                    <div id="chat-char-sub" class="chat-affection-status" title="Trạng thái thiện cảm">
+                      <span id="chat-affection-track" class="chat-affection-track" role="progressbar" aria-label="Thanh thiện cảm" aria-valuemin="0" aria-valuemax="500" aria-valuenow="15">
+                        <span id="chat-affection-fill" class="chat-affection-fill"></span>
+                      </span>
+                      <span id="chat-affection-text" class="chat-affection-text">Người quen · 15/500</span>
+                    </div>
                   </div>
                 </div>
-                <button type="button" id="chat-tools-open-btn" class="btn btn-sm" aria-label="Mở công cụ phòng chat">
-                  <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
-                  <span class="hide-mobile-sm">Công cụ</span>
+                <button type="button" id="chat-tools-open-btn" class="icon-btn" title="Cài đặt phòng chat" aria-label="Cài đặt phòng chat">
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>
               </div>
 
@@ -1041,16 +1024,6 @@
             <div id="notif-page-body" class="stack"></div>
           </section>
         </main>
-
-        <footer class="site-footer">
-          <div class="footer-inner">
-            <div class="footer-brand">
-              <strong>Sublime</strong>
-              <span>· Nền tảng Nhân vật AI &amp; Sáng tạo HTML</span>
-            </div>
-            <span class="footer-copy">© 2026 Sublime</span>
-          </div>
-        </footer>
       </div>
 
       <!-- Thanh điều hướng di động dưới cùng (<= 15% viewport height) -->
@@ -1272,6 +1245,15 @@
             <label for="chat-module-select">Mô-đun AI</label>
             <select id="chat-module-select" class="select" aria-label="Mô-đun AI"></select>
             <div id="chat-module-hint" class="meta-line"></div>
+          </div>
+          <div class="field">
+            <label for="chat-speed-select">Tốc độ phản hồi (0.1s – 5s)</label>
+            <select id="chat-speed-select" class="select" aria-label="Tốc độ phản hồi">
+              <option value="auto">Theo mô-đun (0.1s – 5.0s)</option>
+              <option value="ultra">Siêu nhanh (0.1s – 1.2s)</option>
+              <option value="fast">Nhanh (0.5s – 2.5s)</option>
+              <option value="max5s">Cân bằng (tối đa 5.0s)</option>
+            </select>
           </div>
           <div class="field">
             <label for="chat-length-select">Độ dài phản hồi</label>
