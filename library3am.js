@@ -3,7 +3,27 @@
 
   var LIB3AM_PREFS_KEY = 'sublime_lib3am_prefs_v1';
   var LIB3AM_PROGRESS_KEY = 'sublime_lib3am_progress_v1';
-  var LIB3AM_MAX_IMPLEMENTED = 2;
+  var LIB3AM_MAX_IMPLEMENTED = 1;
+
+  var LIB3AM_ROOM = {
+    width: 12,
+    depth: 10,
+    height: 4.2,
+    halfW: 6,
+    halfD: 5,
+    wallPad: 0.55
+  };
+
+  var LIB3AM_LEVEL_DEFS = [
+    {
+      level: 1,
+      title: 'Phòng đọc nhỏ · 3 Giờ Sáng',
+      desc: 'Một phòng thư viện nhỏ 3D góc nhìn thứ ba: nhân vật đầy đủ đầu, mặt, thân, tay, chân và tủ sách, bàn đọc, cửa sổ ánh trăng.',
+      timeLimit: 300,
+      batteryDrain: 0.35,
+      implemented: true
+    }
+  ];
 
   var host = {
     render: function () {},
@@ -17,115 +37,6 @@
     },
     setMobilePlaying: function () {}
   };
-
-  var LIB3AM_MAP_L1 = [
-    '####################',
-    '#1..RB..C..B.R.2..T#',
-    '#.##.B..R..B.##.##.#',
-    '#.R..H..G..H..R....#',
-    '#.BBBB..R.BBBB..B..#',
-    '#T..RB....B.R..C...#',
-    '#.##..R.3...##.##.R#',
-    '#.R..BBB.BB.R..B..4#',
-    '#.C..B.R..B.H..B.R.#',
-    '#...RB.K..B..R.B...#',
-    '#.BB..R.B..R.BB..C.#',
-    '#T.R.H..B....R.....#',
-    '#P..R...R......B..5#',
-    '#########E##########'
-  ];
-
-  var LIB3AM_MAP_L2 = [
-    '####################',
-    '#1.RB...T.R..B..R.2#',
-    '#.#.B.BB.B.B.B.##..#',
-    '#.RH....G.R..H..C..#',
-    '#.BBBB.BBBBB.BBBB.R#',
-    '#C.R.B..R....B....3#',
-    '#.##.B.BBBBB.B.##..#',
-    '#.R4...R.K..R..B...#',
-    '#.BBBBB..BB.BB.B.H.#',
-    '#...RB.R.T..RB..R..#',
-    '#.C..B.BBBB..B..##.#',
-    '#.RH....R.B..R...5.#',
-    '#P...R....B.R..C...#',
-    '#########E##########'
-  ];
-
-  var LIB3AM_LEVEL_DEFS = [
-    {
-      level: 1,
-      title: 'Cấp 1 · Hành lang Tầng Một',
-      desc: 'Tối vừa phải, 3 viên pin dự phòng, nhiều rào cản để nhảy vượt, Người Gác Sách đi tuần chậm.',
-      timeLimit: 165,
-      darknessAlpha: 0.87,
-      flashRange: 230,
-      flashCone: 0.56,
-      batteryDrain: 0.9,
-      watcherPatrolSpeed: 74,
-      watcherInvestigateSpeed: 102,
-      watcherChaseSpeed: 130,
-      hearingMult: 1,
-      watcherVisionOn: 208,
-      watcherVisionOff: 132,
-      map: LIB3AM_MAP_L1,
-      waypoints: [
-        { col: 8, row: 3 },
-        { col: 17, row: 3 },
-        { col: 17, row: 11 },
-        { col: 9, row: 11 },
-        { col: 3, row: 11 },
-        { col: 3, row: 5 }
-      ],
-      implemented: true
-    },
-    {
-      level: 2,
-      title: 'Cấp 2 · Kho Lưu Trữ Cấm',
-      desc: 'Không gian tối hơn (pin còn 2 viên), rào chắn dày đặc, Người Gác Sách nghe xa và đuổi nhanh hơn.',
-      timeLimit: 150,
-      darknessAlpha: 0.93,
-      flashRange: 205,
-      flashCone: 0.49,
-      batteryDrain: 1.2,
-      watcherPatrolSpeed: 88,
-      watcherInvestigateSpeed: 116,
-      watcherChaseSpeed: 144,
-      hearingMult: 1.35,
-      watcherVisionOn: 235,
-      watcherVisionOff: 145,
-      map: LIB3AM_MAP_L2,
-      waypoints: [
-        { col: 8, row: 3 },
-        { col: 17, row: 3 },
-        { col: 17, row: 7 },
-        { col: 9, row: 7 },
-        { col: 3, row: 7 },
-        { col: 6, row: 11 },
-        { col: 17, row: 11 },
-        { col: 1, row: 7 }
-      ],
-      implemented: true
-    },
-    {
-      level: 3,
-      title: 'Cấp 3 · Hành Lang Gió Hú',
-      desc: 'Người Gác Sách di chuyển nhanh và đổi lộ trình tuần tra.',
-      implemented: false
-    },
-    {
-      level: 4,
-      title: 'Cấp 4 · Tầng Hầm Mất Dấu',
-      desc: 'Bóng tối dày đặc, pin cạn nhanh, truy đuổi quyết liệt.',
-      implemented: false
-    },
-    {
-      level: 5,
-      title: 'Cấp 5 · Ảo Ảnh Lúc 3 Giờ',
-      desc: 'Đèn chập chờn, manh mối giả và kệ sách đổi vị trí.',
-      implemented: false
-    }
-  ];
 
   function readLib3amPrefs() {
     var def = { allowLoudAudio: true, allowFlashing: true };
@@ -479,8 +390,8 @@
     rotatePromptDismissed: false,
     rotateCheckTimerId: 0,
     camMode: 'face34',
-    camYawOffset: 2.62,
-    camPitch: 0.28,
+    camYawOffset: 0.34,
+    camPitch: 0.24,
     rafId: 0,
     paceTimerId: 0,
     lastFrameMs: 0,
@@ -701,376 +612,94 @@
     if (nextPhase) lib3am.phase = nextPhase;
   }
 
-  function lib3amBuildBgCache(world) {
-    var cnv = document.createElement('canvas');
-    cnv.width = world.width;
-    cnv.height = world.height;
-    var g = cnv.getContext('2d');
-    var tile = world.tile;
-
-    g.fillStyle = '#1c140e';
-    g.fillRect(0, 0, world.width, world.height);
-    var plankH = 12;
-    var plankW = 48;
-    for (var py = 0; py < world.height; py += plankH) {
-      var rowIdx = Math.floor(py / plankH);
-      var xOff = (rowIdx % 2) * (plankW / 2);
-      for (var px = -plankW; px < world.width + plankW; px += plankW) {
-        var shade = ((rowIdx * 7 + Math.floor(px / plankW) * 13) & 3);
-        g.fillStyle = shade === 0 ? '#241a12' : shade === 1 ? '#1e150f' : shade === 2 ? '#291d14' : '#211811';
-        g.fillRect(px + xOff, py, plankW - 1, plankH - 1);
-      }
-    }
-
-    [3, 7, 11].forEach(function (cr) {
-      var cy = cr * tile + 9;
-      var ch = tile - 18;
-      g.fillStyle = 'rgba(88, 22, 28, 0.58)';
-      g.fillRect(tile, cy, world.width - tile * 2, ch);
-      g.strokeStyle = 'rgba(217, 160, 72, 0.32)';
-      g.lineWidth = 1.4;
-      g.strokeRect(tile + 2, cy + 2, world.width - tile * 2 - 4, ch - 4);
-    });
-
-    var bookColors = ['#7f1d1d', '#14532d', '#1e3a8a', '#78350f', '#581c87', '#92400e', '#334155'];
-    for (var r = 0; r < world.rows; r++) {
-      for (var c = 0; c < world.cols; c++) {
-        var cell = world.grid[r][c];
-        var x = c * tile;
-        var y = r * tile;
-        if (cell === '#') {
-          g.fillStyle = '#1d2330';
-          g.fillRect(x, y, tile, tile);
-          g.strokeStyle = '#090b10';
-          g.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
-        } else if (cell === 'B') {
-          g.fillStyle = '#3b2213';
-          g.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-          [y + 7, y + 26].forEach(function (sy, rowBand) {
-            g.fillStyle = '#1d1008';
-            g.fillRect(x + 5, sy, tile - 10, 14);
-            for (var bx = 0; bx < 6; bx++) {
-              g.fillStyle = bookColors[(r * 5 + c * 3 + bx + rowBand * 2) % bookColors.length];
-              g.fillRect(x + 6 + bx * 6, sy + 1, 5, 12);
-            }
-          });
-        } else if (cell === 'R') {
-          g.fillStyle = '#92400e';
-          g.fillRect(x + 6, y + 18, tile - 12, 12);
-          g.strokeStyle = '#fbbf24';
-          g.lineWidth = 1.5;
-          g.strokeRect(x + 6, y + 18, tile - 12, 12);
-        }
-      }
-    }
-
-    for (var hi = 0; hi < world.hideSpots.length; hi++) {
-      var hs = world.hideSpots[hi];
-      if (hs.kind === 'closet') {
-        g.fillStyle = '#382419';
-        g.fillRect(hs.x - 15, hs.y - 15, 30, 30);
-        g.strokeStyle = '#7c583c';
-        g.lineWidth = 1.6;
-        g.strokeRect(hs.x - 15, hs.y - 15, 30, 30);
-      }
-    }
-    return cnv;
-  }
-
   function lib3amCreateWorld(levelNum) {
     var def = LIB3AM_LEVEL_DEFS.find(function (d) { return d.level === levelNum; }) || LIB3AM_LEVEL_DEFS[0];
-    var tile = 48;
-    var levelMap = def.map || LIB3AM_MAP_L1;
-    var rows = levelMap.length;
-    var cols = levelMap[0].length;
-    var grid = [];
-    var pages = [];
-    var batteries = [];
-    var hideSpots = [];
-    var hurdles = [];
-    var keyItem = null;
-    var exitDoor = { col: 9, row: 13, x: 9.5 * tile, y: 13.5 * tile };
-    var playerStart = { x: 1.5 * tile, y: 12.5 * tile };
-    var watcherStart = { x: 8.5 * tile, y: 3.5 * tile };
+    lib3am.camMode = 'face34';
+    lib3am.camYawOffset = 0.34;
+    lib3am.camPitch = 0.24;
 
-    for (var r = 0; r < rows; r++) {
-      var line = levelMap[r];
-      var rowArr = [];
-      for (var c = 0; c < cols; c++) {
-        var ch = line.charAt(c);
-        var cx = (c + 0.5) * tile;
-        var cy = (r + 0.5) * tile;
-        if (ch === '#' || ch === 'B') {
-          rowArr.push(ch);
-        } else if (ch === 'R') {
-          rowArr.push('R');
-          hurdles.push({
-            id: 'hur-' + r + '-' + c,
-            col: c,
-            row: r,
-            x: cx,
-            y: cy,
-            kind: (r * 3 + c) % 3,
-            horizontal: line.charAt(Math.max(0, c - 1)) === '#' || line.charAt(Math.min(cols - 1, c + 1)) === '#' || line.charAt(Math.max(0, c - 1)) === 'B' || line.charAt(Math.min(cols - 1, c + 1)) === 'B'
-          });
-        } else if (ch === 'E') {
-          rowArr.push('E');
-          exitDoor = { col: c, row: r, x: cx, y: cy };
-        } else {
-          rowArr.push('.');
-          if (ch === 'P') playerStart = { x: cx, y: cy };
-          else if (ch === 'G') watcherStart = { x: cx, y: cy };
-          else if (ch === 'C' || ch === 'H') {
-            hideSpots.push({
-              id: 'hs-' + r + '-' + c,
-              kind: ch === 'C' ? 'closet' : 'shelf',
-              col: c,
-              row: r,
-              x: cx,
-              y: cy
-            });
-          } else if (ch >= '1' && ch <= '5') {
-            pages.push({ id: 'pg-' + ch, num: Number(ch), x: cx, y: cy, collected: false });
-          } else if (ch === 'K') {
-            keyItem = { x: cx, y: cy, collected: false };
-          } else if (ch === 'T') {
-            batteries.push({ id: 'bat-' + r + '-' + c, x: cx, y: cy, collected: false });
-          }
-        }
-      }
-      grid.push(rowArr);
-    }
-
-    var patrolWaypoints = def.waypoints || [
-      { col: 8, row: 3 },
-      { col: 17, row: 3 },
-      { col: 17, row: 11 },
-      { col: 9, row: 11 },
-      { col: 3, row: 11 },
-      { col: 3, row: 5 }
+    var colliders = [
+      // Back wall bookshelves flanking door
+      { id: 'shelf-bl', minX: -4.6, maxX: -2.0, minZ: -4.95, maxZ: -4.15, low: false },
+      { id: 'shelf-br', minX: 2.0, maxX: 4.6, minZ: -4.95, maxZ: -4.15, low: false },
+      // Left wall bookshelf & hiding closet
+      { id: 'shelf-l', minX: -5.95, maxX: -5.15, minZ: -3.7, maxZ: -1.3, low: false },
+      { id: 'closet-l', minX: -5.95, maxX: -4.95, minZ: -0.5, maxZ: 1.3, low: false },
+      // Right wall reading desk
+      { id: 'desk-r', minX: 3.3, maxX: 5.1, minZ: 0.7, maxZ: 2.4, low: false },
+      // Low wooden reading bench (can walk around or jump over)
+      { id: 'bench-c', minX: -2.4, maxX: -0.8, minZ: 1.75, maxZ: 2.4, low: true }
     ];
 
-    var dust = [];
-    for (var di = 0; di < 48; di++) {
-      dust.push({
-        x: Math.random() * cols * tile,
-        y: Math.random() * rows * tile,
-        vx: (Math.random() - 0.5) * 9,
-        vy: (Math.random() - 0.5) * 6,
-        size: 0.9 + Math.random() * 1.6,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
-
-    var ghosts = [
-      { x: 14.5 * tile, y: 1.5 * tile, vx: -22, vy: 10, phase: 0.4 },
-      { x: 4.5 * tile, y: 7.5 * tile, vx: 20, vy: -12, phase: 2.1 },
-      { x: 16.5 * tile, y: 10.5 * tile, vx: -18, vy: -14, phase: 4.0 },
-      { x: 9.5 * tile, y: 11.5 * tile, vx: 24, vy: 9, phase: 5.2 }
+    var hideSpots = [
+      { id: 'hs-closet', kind: 'closet', x: -4.55, z: 0.4 }
     ];
 
-    lib3am.camYawOffset = 2.62;
-    lib3am.camPitch = 0.28;
-
-    var worldObj = {
+    return {
       def: def,
-      tile: tile,
-      cellMeters: 3.0,
-      cols: cols,
-      rows: rows,
-      width: cols * tile,
-      height: rows * tile,
+      room: LIB3AM_ROOM,
       viewW: 960,
       viewH: 540,
-      camX: 0,
-      camY: 130,
-      camZoom: 1.24,
-      grid: grid,
-      pages: pages,
-      keyItem: keyItem,
-      batteries: batteries,
+      colliders: colliders,
       hideSpots: hideSpots,
-      hurdles: hurdles,
-      exitDoor: exitDoor,
-      dust: dust,
-      ghosts: ghosts,
-      footprints: [],
-      shadowParticles: [],
-      nightmareHunt: false,
-      exitSealed: false,
       player: {
-        x: playerStart.x,
-        y: playerStart.y,
-        radius: 13,
-        angle: -Math.PI / 2,
+        x: 0.2,
+        z: 1.15,
+        radius: 0.34,
+        angle: Math.PI / 2,
+        visualYaw: 0,
         flashOn: true,
         battery: 100,
         stamina: 100,
         sprintToggle: false,
         jumpY: 0,
         jumpVy: 0,
-        vaultBoostTimer: 0,
-        hurdlesVaulted: 0,
         hidden: false,
         hideSpot: null,
-        hideWasSeen: false,
-        pagesCollected: 0,
-        hasKey: false,
         sprinting: false,
         walkPhase: 0,
         stepAcc: 0
       },
-      watcher: {
-        x: watcherStart.x,
-        y: watcherStart.y,
-        radius: 14,
-        angle: 0,
-        mode: 'PATROL',
-        patrolIdx: 0,
-        waypoints: patrolWaypoints,
-        targetPos: null,
-        investigateTimer: 0,
-        lostSightTimer: 0,
-        walkPhase: 0,
-        stepAcc: 0
-      },
-      ripples: [],
       timeLeft: def.timeLimit,
       elapsed: 0,
-      heartbeatAcc: 0,
-      ambientCreakAcc: 10,
-      whisperAcc: 13,
-      lastFlashToggleMs: 0,
-      flashTintOn: false,
-      scareOverlayMs: 0,
-      rareScareUsed: false,
-      hintText: 'Tìm 5 trang sách & Chìa khóa! Bấm Vượt rào để nhảy qua vật cản, Chạy để tăng tốc.',
-      hintTimer: 5.8,
-      endReason: ''
+      ambientCreakAcc: 18,
+      hintText: 'Phòng đọc nhỏ 3D · Kéo màn hình để xoay góc nhìn, WASD/joystick để đi.',
+      hintTimer: 5.0
     };
-    lib3am.bgCanvas = lib3amBuildBgCache(worldObj);
-    return worldObj;
   }
 
-  function lib3amIsBlocked(world, col, row, ignoreHurdles, jumpY) {
-    if (row < 0 || row >= world.rows || col < 0 || col >= world.cols) return true;
-    var t = world.grid[row][col];
-    if (t === '#' || t === 'B') return true;
-    if (t === 'R') {
-      if (ignoreHurdles) return false;
-      return (jumpY || 0) < 0.48;
-    }
-    if (t === 'E') {
-      if (world.exitSealed) return true;
-      return !(world.player.pagesCollected >= 5 && world.player.hasKey);
-    }
-    return false;
-  }
+  function lib3amResolveRoomMove(world, p, dx, dz) {
+    var r = p.radius;
+    var room = world.room || LIB3AM_ROOM;
+    var minRX = -room.halfW + room.wallPad;
+    var maxRX = room.halfW - room.wallPad;
+    var minRZ = -room.halfD + room.wallPad;
+    var maxRZ = room.halfD - room.wallPad;
 
-  function lib3amMoveCircle(world, ent, dx, dy, ignoreHurdles) {
-    var tile = world.tile;
-    var r = ent.radius;
-    var jy = ent.jumpY || 0;
-    var resolve = function (nx, ny) {
-      var minC = Math.max(0, Math.floor((nx - r) / tile));
-      var maxC = Math.min(world.cols - 1, Math.floor((nx + r) / tile));
-      var minR = Math.max(0, Math.floor((ny - r) / tile));
-      var maxR = Math.min(world.rows - 1, Math.floor((ny + r) / tile));
-      for (var rr = minR; rr <= maxR; rr++) {
-        for (var cc = minC; cc <= maxC; cc++) {
-          if (lib3amIsBlocked(world, cc, rr, ignoreHurdles, jy)) return true;
+    var blocked = function (nx, nz) {
+      if (nx < minRX || nx > maxRX || nz < minRZ || nz > maxRZ) return true;
+      for (var i = 0; i < world.colliders.length; i++) {
+        var c = world.colliders[i];
+        if (c.low && p.jumpY >= 0.48) continue;
+        if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+          return true;
         }
       }
       return false;
     };
-    if (dx !== 0 && !resolve(ent.x + dx, ent.y)) ent.x += dx;
-    if (dy !== 0 && !resolve(ent.x, ent.y + dy)) ent.y += dy;
+
+    if (dx !== 0 && !blocked(p.x + dx, p.z)) p.x += dx;
+    if (dz !== 0 && !blocked(p.x, p.z + dz)) p.z += dz;
   }
 
-  function lib3amPushOutOfHurdle(world, p) {
-    var tile = world.tile;
-    var c = Math.max(0, Math.min(world.cols - 1, Math.floor(p.x / tile)));
-    var r = Math.max(0, Math.min(world.rows - 1, Math.floor(p.y / tile)));
-    if (world.grid[r][c] !== 'R') return;
-    var step = tile * 0.65;
-    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (var i = 0; i < dirs.length; i++) {
-      var nx = p.x + dirs[i][0] * step;
-      var ny = p.y + dirs[i][1] * step;
-      var nc = Math.floor(nx / tile);
-      var nr = Math.floor(ny / tile);
-      if (nr >= 0 && nr < world.rows && nc >= 0 && nc < world.cols && world.grid[nr][nc] !== '#' && world.grid[nr][nc] !== 'B' && world.grid[nr][nc] !== 'R') {
-        p.x = nx;
-        p.y = ny;
-        return;
-      }
-    }
-  }
-
-  function lib3amHasLos(world, x1, y1, x2, y2) {
-    var dist = Math.hypot(x2 - x1, y2 - y1);
-    var steps = Math.max(1, Math.ceil(dist / 9));
-    var tile = world.tile;
-    for (var i = 1; i < steps; i++) {
-      var t = i / steps;
-      var px = x1 + (x2 - x1) * t;
-      var py = y1 + (y2 - y1) * t;
-      var c = Math.floor(px / tile);
-      var r = Math.floor(py / tile);
-      if (r < 0 || r >= world.rows || c < 0 || c >= world.cols) return false;
-      var cell = world.grid[r][c];
-      if (cell === '#' || cell === 'B') return false;
-    }
-    return true;
-  }
-
-  function lib3amFindGridStep(world, fromX, fromY, toX, toY, ignoreHurdles) {
-    var tile = world.tile;
-    var sc = Math.max(0, Math.min(world.cols - 1, Math.floor(fromX / tile)));
-    var sr = Math.max(0, Math.min(world.rows - 1, Math.floor(fromY / tile)));
-    var tc = Math.max(0, Math.min(world.cols - 1, Math.floor(toX / tile)));
-    var tr = Math.max(0, Math.min(world.rows - 1, Math.floor(toY / tile)));
-    if (sc === tc && sr === tr) return { x: toX, y: toY };
-
-    var queue = [{ c: sc, r: sr }];
-    var visited = {};
-    var parent = {};
-    visited[sc + ',' + sr] = true;
-    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    var found = false;
-
-    for (var qi = 0; qi < queue.length; qi++) {
-      var cur = queue[qi];
-      if (cur.c === tc && cur.r === tr) { found = true; break; }
-      for (var di = 0; di < dirs.length; di++) {
-        var nc = cur.c + dirs[di][0];
-        var nr = cur.r + dirs[di][1];
-        var key = nc + ',' + nr;
-        if (visited[key] || lib3amIsBlocked(world, nc, nr, ignoreHurdles, 0)) continue;
-        visited[key] = true;
-        parent[key] = cur;
-        queue.push({ c: nc, r: nr });
-      }
-    }
-    if (!found) return { x: toX, y: toY };
-    var step = { c: tc, r: tr };
-    while (parent[step.c + ',' + step.r]) {
-      var p = parent[step.c + ',' + step.r];
-      if (p.c === sc && p.r === sr) break;
-      step = p;
-    }
-    return { x: (step.c + 0.5) * tile, y: (step.r + 0.5) * tile };
-  }
-
-  function lib3amEmitNoise(world, x, y, radius, alertWatcher) {
-    world.ripples.push({ x: x, y: y, r: 6, maxR: radius, alpha: 0.65 });
-    if (alertWatcher) {
-      var w = world.watcher;
-      var dist = Math.hypot(w.x - x, w.y - y);
-      if (dist <= radius && w.mode !== 'CHASE') {
-        w.mode = 'INVESTIGATE';
-        w.targetPos = { x: x, y: y };
-        w.investigateTimer = 5.4;
+  function lib3amPushOutOfLowProp(world, p) {
+    var r = p.radius;
+    for (var i = 0; i < world.colliders.length; i++) {
+      var c = world.colliders[i];
+      if (!c.low) continue;
+      if (p.x + r > c.minX && p.x - r < c.maxX && p.z + r > c.minZ && p.z - r < c.maxZ) {
+        var cz = (c.minZ + c.maxZ) * 0.5;
+        p.z = p.z < cz ? c.minZ - r - 0.05 : c.maxZ + r + 0.05;
       }
     }
   }
@@ -1078,23 +707,11 @@
   function lib3amGetNearestHideSpot(world) {
     var p = world.player;
     var best = null;
-    var bestDist = 52;
+    var bestDist = 1.45;
     for (var i = 0; i < world.hideSpots.length; i++) {
       var hs = world.hideSpots[i];
-      var d = Math.hypot(hs.x - p.x, hs.y - p.y);
+      var d = Math.hypot(hs.x - p.x, hs.z - p.z);
       if (d <= bestDist) { bestDist = d; best = hs; }
-    }
-    return best;
-  }
-
-  function lib3amGetNearestHurdle(world) {
-    var p = world.player;
-    var best = null;
-    var bestDist = 72;
-    for (var i = 0; i < world.hurdles.length; i++) {
-      var hr = world.hurdles[i];
-      var d = Math.hypot(hr.x - p.x, hr.y - p.y);
-      if (d <= bestDist) { bestDist = d; best = hr; }
     }
     return best;
   }
@@ -1107,17 +724,9 @@
       lib3amToggleHide();
       return;
     }
-    if (p.jumpY <= 0.05) {
-      p.jumpVy = 6.2;
-      p.vaultBoostTimer = 0.44;
-      var nearH = lib3amGetNearestHurdle(w);
-      if (nearH) {
-        p.hurdlesVaulted = (p.hurdlesVaulted || 0) + 1;
-        w.hintText = 'Vượt rào! (' + p.hurdlesVaulted + ' lần)';
-        w.hintTimer = 1.4;
-      }
-      lib3amAudio.playFootstep(0, 0.09, false);
-      lib3amEmitNoise(w, p.x, p.y, 130, false);
+    if (p.jumpY <= 0.03) {
+      p.jumpVy = 5.4;
+      lib3amAudio.playFootstep(0, 0.08, false);
       lib3amSyncTouchBtnState();
     }
   }
@@ -1136,20 +745,18 @@
   }
 
   function lib3amCycleCamMode() {
-    var modes = ['face34', 'chase', 'wide'];
+    var modes = ['face34', 'chase'];
     var idx = modes.indexOf(lib3am.camMode);
     lib3am.camMode = modes[(idx + 1) % modes.length];
     if (lib3am.camMode === 'face34') {
-      lib3am.camYawOffset = 2.62;
-      lib3am.camPitch = 0.28;
-    } else if (lib3am.camMode === 'wide') {
-      lib3am.camPitch = 0.68;
+      lib3am.camYawOffset = 0.34;
+      lib3am.camPitch = 0.24;
     } else {
-      lib3am.camPitch = 0.34;
+      lib3am.camPitch = 0.28;
     }
     var btn = document.getElementById('lib3am-btn-cam');
     if (btn) {
-      btn.textContent = lib3am.camMode === 'face34' ? 'Góc: Thấy mặt' : (lib3am.camMode === 'chase' ? 'Góc: Sau lưng' : 'Góc: Rộng');
+      btn.textContent = lib3am.camMode === 'face34' ? 'Góc: Thấy mặt' : 'Góc: Sau lưng';
     }
   }
 
@@ -1160,33 +767,27 @@
     if (p.hidden) {
       p.hidden = false;
       p.hideSpot = null;
-      p.hideWasSeen = false;
       lib3amAudio.playCreak(0);
-      w.hintText = 'Đã rời khỏi chỗ trốn.';
+      w.hintText = 'Đã bước ra khỏi tủ gỗ.';
       w.hintTimer = 1.6;
       lib3amSyncTouchBtnState();
       return;
     }
     var nearSpot = lib3amGetNearestHideSpot(w);
     if (!nearSpot) {
-      w.hintText = 'Hãy đến sát Tủ gỗ hoặc Kệ sách để trốn!';
+      w.hintText = 'Hãy lại gần tủ gỗ bên trái để trốn!';
       w.hintTimer = 2.0;
       return;
     }
-    var distW = Math.hypot(w.watcher.x - p.x, w.watcher.y - p.y);
-    var sawEnter = (w.watcher.mode === 'CHASE' && distW < 155 && lib3amHasLos(w, w.watcher.x, w.watcher.y, p.x, p.y));
     p.hidden = true;
     p.hideSpot = nearSpot;
-    p.hideWasSeen = sawEnter || w.nightmareHunt;
     p.x = nearSpot.x;
-    p.y = nearSpot.y;
+    p.z = nearSpot.z;
     p.jumpY = 0;
     p.jumpVy = 0;
-    if (nearSpot.kind === 'closet') lib3amAudio.playCreak(0);
-    w.hintText = p.hideWasSeen
-      ? 'Ác quỷ đã đánh hơi thấy bạn chui vào!'
-      : (nearSpot.kind === 'closet' ? 'Đang trốn trong tủ gỗ. Giữ im lặng!' : 'Đang nấp khuất sau kệ sách.');
-    w.hintTimer = 2.6;
+    lib3amAudio.playCreak(0);
+    w.hintText = 'Đang trốn trong tủ gỗ. Bấm [E] hoặc Ra ngoài để thoát.';
+    w.hintTimer = 2.4;
     lib3amSyncTouchBtnState();
   }
 
@@ -1195,22 +796,11 @@
     if (!w || lib3am.phase !== 'PLAYING') return;
     var p = w.player;
     if (!p.flashOn && p.battery <= 0) {
-      w.hintText = 'Đèn pin đã hết pin! Hãy tìm pin dự phòng.';
-      w.hintTimer = 2.2;
-      return;
+      p.battery = 100;
     }
     p.flashOn = !p.flashOn;
     lib3amAudio.playPickup('battery');
-    lib3amEmitNoise(w, p.x, p.y, 110, false);
     lib3amSyncTouchBtnState();
-  }
-
-  function lib3amFormatClock(world) {
-    var ratio = Math.max(0, Math.min(1, 1 - world.timeLeft / world.def.timeLimit));
-    var totalMins = Math.floor(ratio * 150);
-    var hh = 3 + Math.floor(totalMins / 60);
-    var mm = totalMins % 60;
-    return '0' + hh + ':' + (mm < 10 ? '0' + mm : mm) + ' AM';
   }
 
   function lib3amSyncTouchBtnState() {
@@ -1228,39 +818,27 @@
       if (hLbl) hLbl.textContent = w.player.hidden ? 'Ra ngoài' : 'Trốn';
     }
     if (flashBtn) {
-      flashBtn.classList.toggle('is-active', Boolean(w.player.flashOn && w.player.battery > 0));
+      var isLit = Boolean(w.player.flashOn && w.player.battery > 0);
+      flashBtn.classList.toggle('is-active', isLit);
       var fLbl = flashBtn.querySelector('.lib3am-btn-lbl');
-      if (fLbl) fLbl.textContent = 'Đèn (' + Math.ceil(w.player.battery) + '%)';
+      if (fLbl) fLbl.textContent = isLit ? 'Đèn bật' : 'Đèn tắt';
     }
     if (sprintBtn) {
       var isSprinting = Boolean(w.player.sprintToggle || lib3am.keys['ShiftLeft'] || lib3am.keys['ShiftRight']);
       sprintBtn.classList.toggle('is-active', isSprinting);
       var sLbl = sprintBtn.querySelector('.lib3am-btn-lbl');
-      if (sLbl) sLbl.textContent = 'Chạy (' + Math.round(w.player.stamina) + '%)';
+      if (sLbl) sLbl.textContent = isSprinting ? 'Đang chạy' : 'Chạy';
     }
     if (vaultBtn) {
-      var nearH = lib3amGetNearestHurdle(w);
-      vaultBtn.classList.toggle('is-active', w.player.jumpY > 0.05);
-      vaultBtn.classList.toggle('is-ready', Boolean(nearH && w.player.jumpY <= 0.05));
+      vaultBtn.classList.toggle('is-active', w.player.jumpY > 0.04);
     }
   }
 
   function lib3amUpdateHud() {
     var w = lib3am.world;
     if (!w) return;
-    var pagesEl = document.getElementById('lib3am-hud-pages');
-    var keyEl = document.getElementById('lib3am-hud-key');
     var batEl = document.getElementById('lib3am-hud-battery');
     var stamEl = document.getElementById('lib3am-hud-stamina');
-    var timeEl = document.getElementById('lib3am-hud-time');
-    if (pagesEl) {
-      pagesEl.textContent = 'Trang: ' + w.player.pagesCollected + '/5';
-      pagesEl.className = w.player.pagesCollected >= 5 ? 'lib3am-stat-ok' : '';
-    }
-    if (keyEl) {
-      keyEl.textContent = w.exitSealed ? 'Cửa: NIÊM PHONG' : (w.player.hasKey ? 'Chìa khóa: Đã có' : 'Chìa khóa: Chưa');
-      keyEl.className = w.exitSealed ? 'lib3am-stat-danger' : (w.player.hasKey ? 'lib3am-stat-ok' : 'lib3am-stat-warn');
-    }
     if (batEl) {
       var pct = Math.ceil(w.player.battery);
       batEl.textContent = 'Pin: ' + pct + '%';
@@ -1271,72 +849,50 @@
       stamEl.textContent = 'Thể lực: ' + st + '%';
       stamEl.className = st <= 20 ? 'lib3am-stat-danger' : (st <= 45 ? 'lib3am-stat-warn' : '');
     }
-    if (timeEl) {
-      timeEl.textContent = lib3amFormatClock(w);
-      timeEl.className = w.timeLeft <= 25 ? 'lib3am-stat-danger' : '';
-    }
     var bannerEl = document.getElementById('lib3am-banner-hint');
     if (bannerEl) {
       var nearHide = !w.player.hidden ? lib3amGetNearestHideSpot(w) : null;
-      var nearHur = !w.player.hidden ? lib3amGetNearestHurdle(w) : null;
       var msg = (w.hintTimer > 0 && w.hintText)
         ? w.hintText
-        : (nearHur ? 'Trước mặt có vật cản — bấm [Space] hoặc Vượt rào!' : (nearHide ? (nearHide.kind === 'closet' ? 'Gần Tủ gỗ — bấm [E] hoặc Trốn' : 'Gần Kệ khuất — bấm [E] hoặc Trốn') : ''));
+        : (nearHide ? 'Gần tủ gỗ — bấm [E] hoặc nút Trốn' : '');
       bannerEl.textContent = msg;
       bannerEl.style.display = msg ? 'block' : 'none';
-      bannerEl.classList.toggle('is-danger', Boolean(w.exitSealed || w.nightmareHunt));
+      bannerEl.classList.remove('is-danger');
     }
     lib3amSyncTouchBtnState();
   }
 
-  function lib3amStepWorld(dt, nowMs) {
+  function lib3amShortestAngleDiff(a, b) {
+    var d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function lib3amStepWorld(dt) {
     var w = lib3am.world;
     if (!w) return;
     var p = w.player;
-    var wt = w.watcher;
-    var def = w.def;
-    var scale = 48 / 36;
-
     w.elapsed += dt;
-    w.timeLeft -= dt;
-    if (w.hintTimer > 0) w.hintTimer -= dt;
-    if (w.scareOverlayMs > 0) w.scareOverlayMs = Math.max(0, w.scareOverlayMs - dt * 1000);
-
-    if (lib3am.prefs.allowFlashing && (wt.mode === 'CHASE' || w.scareOverlayMs > 0 || w.nightmareHunt)) {
-      if (nowMs - w.lastFlashToggleMs >= 370) {
-        w.lastFlashToggleMs = nowMs;
-        w.flashTintOn = !w.flashTintOn;
-      }
-    } else {
-      w.flashTintOn = false;
-    }
-
-    if (w.timeLeft <= 0) {
-      w.timeLeft = 0;
-      w.endReason = 'Trời đã sáng nhưng lời nguyền 03:00 AM vẫn giữ chặt bạn trong thư viện...';
-      lib3amStopEngine('GAME_OVER');
-      host.render();
-      return;
-    }
+    if (w.hintTimer > 0) w.hintTimer = Math.max(0, w.hintTimer - dt);
 
     if (p.flashOn) {
-      p.battery = Math.max(0, p.battery - def.batteryDrain * 1.12 * dt);
+      p.battery = Math.max(0, p.battery - (w.def.batteryDrain || 0.35) * dt);
       if (p.battery <= 0) {
         p.flashOn = false;
-        w.hintText = 'Đèn pin đã cạn! Bóng tối nuốt chửng hành lang...';
-        w.hintTimer = 3.2;
+        w.hintText = 'Đèn pin tạm hết — bấm [F] để nạp lại pin.';
+        w.hintTimer = 2.6;
       }
     }
 
-    if (p.vaultBoostTimer > 0) p.vaultBoostTimer = Math.max(0, p.vaultBoostTimer - dt);
     if (p.jumpY > 0 || p.jumpVy > 0) {
       p.jumpY += p.jumpVy * dt;
-      p.jumpVy -= 17.5 * dt;
+      p.jumpVy -= 14.5 * dt;
       if (p.jumpY <= 0) {
         p.jumpY = 0;
         p.jumpVy = 0;
-        lib3amPushOutOfHurdle(w, p);
-        lib3amAudio.playFootstep(0, 0.08, false);
+        lib3amPushOutOfLowProp(w, p);
+        lib3amAudio.playFootstep(0, 0.06, false);
       }
     }
 
@@ -1352,29 +908,20 @@
         inY += lib3am.joy.dy;
       }
       var mLen = Math.hypot(inX, inY);
-      if (mLen > 0.05 || p.vaultBoostTimer > 0) {
-        var ux = mLen > 0.05 ? inX / mLen : 0;
-        var uy = mLen > 0.05 ? inY / mLen : 0;
-        var nx, ny;
-        if (mLen > 0.05) {
-          var camYaw = lib3am.camYawOffset;
-          if (lib3am.camMode === 'chase') {
-            camYaw = -p.angle - Math.PI / 2;
-          }
-          var fwdX = -Math.sin(camYaw);
-          var fwdY = -Math.cos(camYaw);
-          var rightX = Math.cos(camYaw);
-          var rightY = -Math.sin(camYaw);
-          var mvX = rightX * ux + fwdX * (-uy);
-          var mvY = rightY * ux + fwdY * (-uy);
-          var mvLen = Math.hypot(mvX, mvY) || 1;
-          nx = mvX / mvLen;
-          ny = mvY / mvLen;
-          p.angle = Math.atan2(ny, nx);
-        } else {
-          nx = Math.cos(p.angle);
-          ny = Math.sin(p.angle);
-        }
+      if (mLen > 0.05) {
+        var ux = inX / mLen;
+        var uy = inY / mLen;
+        var camYaw = lib3am.camMode === 'chase' ? (-Math.PI / 2 - p.angle) : lib3am.camYawOffset;
+        var fwdX = -Math.sin(camYaw);
+        var fwdZ = -Math.cos(camYaw);
+        var rightX = Math.cos(camYaw);
+        var rightZ = -Math.sin(camYaw);
+        var mvX = rightX * ux + fwdX * (-uy);
+        var mvZ = rightZ * ux + fwdZ * (-uy);
+        var mvLen = Math.hypot(mvX, mvZ) || 1;
+        var nx = mvX / mvLen;
+        var nz = mvZ / mvLen;
+        p.angle = Math.atan2(nz, nx);
 
         var wantSprint = Boolean(
           p.sprintToggle ||
@@ -1383,289 +930,41 @@
           (lib3am.joy.active && lib3am.joy.mag > 0.82)
         );
         var isSprint = wantSprint && p.stamina > 2;
-        if (wantSprint && p.stamina <= 2) {
-          p.sprintToggle = false;
-        }
+        if (wantSprint && p.stamina <= 2) p.sprintToggle = false;
         p.sprinting = isSprint;
-        if (isSprint) {
-          p.stamina = Math.max(0, p.stamina - 22 * dt);
-        } else {
-          p.stamina = Math.min(100, p.stamina + 14 * dt);
-        }
-        var baseSpd = isSprint ? 172 : 112;
-        if (p.vaultBoostTimer > 0) baseSpd = Math.max(baseSpd, 186);
-        var spd = baseSpd * scale;
-        lib3amMoveCircle(w, p, nx * spd * dt, ny * spd * dt, false);
+        p.stamina = isSprint ? Math.max(0, p.stamina - 18 * dt) : Math.min(100, p.stamina + 16 * dt);
 
-        if (p.jumpY <= 0.05) {
-          p.walkPhase += (isSprint ? 15 : 9.5) * dt;
+        var spd = isSprint ? 4.35 : 2.65;
+        lib3amResolveRoomMove(w, p, nx * spd * dt, nz * spd * dt);
+
+        if (p.jumpY <= 0.04) {
+          p.walkPhase += (isSprint ? 13 : 8.5) * dt;
           p.stepAcc += spd * dt;
-          var stepEvery = (isSprint ? 34 : 44) * scale;
-          if (p.stepAcc >= stepEvery) {
+          if (p.stepAcc >= (isSprint ? 1.0 : 1.15)) {
             p.stepAcc = 0;
-            var hMult = (def.hearingMult || 1) * 1.15;
-            var walkHearAlert = !isSprint && (hMult > 1.08 || w.nightmareHunt);
-            var noiseRad = (isSprint ? 245 : 75) * hMult * scale;
-            lib3amAudio.playFootstep(0, isSprint ? 0.11 : 0.04, false);
-            lib3amEmitNoise(w, p.x, p.y, noiseRad, isSprint || walkHearAlert);
+            lib3amAudio.playFootstep(0, isSprint ? 0.09 : 0.04, false);
           }
         }
       } else {
         p.sprinting = false;
-        p.stamina = Math.min(100, p.stamina + 18 * dt);
+        p.stamina = Math.min(100, p.stamina + 20 * dt);
       }
     } else {
-      p.stamina = Math.min(100, p.stamina + 20 * dt);
+      p.sprinting = false;
+      p.stamina = Math.min(100, p.stamina + 22 * dt);
     }
 
-    var lookAhead = p.flashOn ? 28 : 10;
-    var visW = w.viewW / w.camZoom;
-    var visH = w.viewH / w.camZoom;
-    var targetCamX = Math.max(0, Math.min(w.width - visW, p.x + Math.cos(p.angle) * lookAhead - visW / 2));
-    var targetCamY = Math.max(0, Math.min(w.height - visH, p.y + Math.sin(p.angle) * lookAhead - visH / 2));
-    w.camX += (targetCamX - w.camX) * Math.min(1, 8.5 * dt);
-    w.camY += (targetCamY - w.camY) * Math.min(1, 8.5 * dt);
-
-    for (var di = 0; di < w.dust.length; di++) {
-      var dm = w.dust[di];
-      dm.x += dm.vx * dt;
-      dm.y += dm.vy * dt;
-      if (dm.x < 0) dm.x += w.width;
-      if (dm.x > w.width) dm.x -= w.width;
-      if (dm.y < 0) dm.y += w.height;
-      if (dm.y > w.height) dm.y -= w.height;
-    }
-
-    for (var gi = 0; gi < w.ghosts.length; gi++) {
-      var gh = w.ghosts[gi];
-      gh.phase += 2.6 * dt;
-      if (w.nightmareHunt) {
-        var gxDir = w.exitDoor.x - gh.x;
-        var gyDir = w.exitDoor.y - 38 - gh.y;
-        var gd = Math.hypot(gxDir, gyDir);
-        if (gd > 12) {
-          gh.x += (gxDir / gd) * 44 * dt;
-          gh.y += (gyDir / gd) * 44 * dt;
-        }
-      } else {
-        gh.x += gh.vx * dt;
-        gh.y += gh.vy * dt;
-        if (gh.x < w.tile || gh.x > w.width - w.tile) gh.vx *= -1;
-        if (gh.y < w.tile || gh.y > w.height - w.tile) gh.vy *= -1;
-      }
-      if (Math.hypot(gh.x - p.x, gh.y - p.y) < 34 && !p.hidden && w.elapsed > 8) {
-        p.battery = Math.max(0, p.battery - 9 * dt);
-      }
-    }
-
-    for (var pi = 0; pi < w.pages.length; pi++) {
-      var pg = w.pages[pi];
-      if (!pg.collected && Math.hypot(pg.x - p.x, pg.y - p.y) < 30) {
-        pg.collected = true;
-        p.pagesCollected++;
-        lib3amAudio.playPickup('page');
-        w.hintText = p.pagesCollected >= 5
-          ? 'Đủ 5 trang sách! Tiếng gào thét vang lên khắp thư viện!'
-          : 'Nhặt được Trang sách (' + p.pagesCollected + '/5).';
-        w.hintTimer = 3.2;
-      }
-    }
-    if (w.keyItem && !w.keyItem.collected && Math.hypot(w.keyItem.x - p.x, w.keyItem.y - p.y) < 30) {
-      w.keyItem.collected = true;
-      p.hasKey = true;
-      lib3amAudio.playPickup('key');
-      w.hintText = 'Đã cầm Chìa khóa đồng! Bóng ma đang tràn về cửa thoát!';
-      w.hintTimer = 3.4;
-    }
-    for (var bi = 0; bi < w.batteries.length; bi++) {
-      var bat = w.batteries[bi];
-      if (!bat.collected && Math.hypot(bat.x - p.x, bat.y - p.y) < 30) {
-        bat.collected = true;
-        p.battery = Math.min(100, p.battery + 28);
-        lib3amAudio.playPickup('battery');
-        w.hintText = 'Đã thay pin (+28% pin).';
-        w.hintTimer = 2.0;
-      }
-    }
-
-    if (!w.nightmareHunt && (p.pagesCollected >= 4 || (p.hasKey && p.pagesCollected >= 3))) {
-      w.nightmareHunt = true;
-      w.scareOverlayMs = 520;
-      wt.mode = 'CHASE';
-      wt.targetPos = { x: p.x, y: p.y };
-      lib3amAudio.playJumpscare(lib3am.prefs.allowLoudAudio);
-      lib3amAudio.playWhisper(0);
-      w.hintText = 'BÁO ĐỘNG ĐỎ: Người Gác Sách hóa Ác Quỷ và ma quỷ đang săn bạn!';
-      w.hintTimer = 4.2;
-    }
-
-    if (p.pagesCollected >= 5 && p.hasKey && !w.exitSealed) {
-      var distExit = Math.hypot(w.exitDoor.x - p.x, w.exitDoor.y - p.y);
-      if (distExit < 42) {
-        w.exitSealed = true;
-        w.nightmareHunt = true;
-        w.scareOverlayMs = 700;
-        lib3amAudio.playJumpscare(lib3am.prefs.allowLoudAudio);
-        lib3amAudio.playCreak(0);
-        wt.x = Math.max(w.tile * 1.5, Math.min(w.width - w.tile * 1.5, p.x));
-        wt.y = Math.max(w.tile * 1.5, p.y - w.tile * 2.1);
-        wt.mode = 'CHASE';
-        wt.targetPos = { x: p.x, y: p.y };
-        w.hintText = 'KHÔNG THỂ THOÁT! Ma quỷ đã niêm phong cánh cửa bằng xiềng xích!';
-        w.hintTimer = 5.0;
-      }
-    }
-
-    var distToP = Math.hypot(wt.x - p.x, wt.y - p.y);
-    var visOn = (def.watcherVisionOn || 208) * scale;
-    var visOff = (def.watcherVisionOff || 132) * scale;
-    var visionDist = p.flashOn ? visOn : visOff;
-    var canSeePlayer = w.nightmareHunt || (!p.hidden && distToP <= visionDist && lib3amHasLos(w, wt.x, wt.y, p.x, p.y));
-
-    if (canSeePlayer) {
-      if (wt.mode !== 'CHASE') {
-        w.hintText = 'Người Gác Sách đã phát hiện ra bạn!';
-        w.hintTimer = 2.6;
-      }
-      wt.mode = 'CHASE';
-      wt.targetPos = { x: p.x, y: p.y };
-      wt.lostSightTimer = 0;
-    } else if (wt.mode === 'CHASE') {
-      if (p.hidden && p.hideWasSeen) {
-        wt.targetPos = { x: p.x, y: p.y };
-      } else {
-        wt.lostSightTimer += dt;
-        if (wt.lostSightTimer >= 2.8) {
-          wt.mode = 'INVESTIGATE';
-          wt.investigateTimer = 4.6;
-        }
-      }
-    }
-
-    var dest = null;
-    var huntBoost = w.nightmareHunt ? 1.38 : 1.06;
-    var wSpeed = def.watcherPatrolSpeed * scale * huntBoost;
-    if (wt.mode === 'CHASE') {
-      wSpeed = Math.max(def.watcherChaseSpeed, w.nightmareHunt ? 174 : 138) * scale;
-      dest = wt.targetPos || { x: p.x, y: p.y };
-    } else if (wt.mode === 'INVESTIGATE') {
-      wSpeed = def.watcherInvestigateSpeed * scale * huntBoost;
-      dest = wt.targetPos;
-      wt.investigateTimer -= dt;
-      if (!dest || Math.hypot(dest.x - wt.x, dest.y - wt.y) < 18 || wt.investigateTimer <= 0) {
-        wt.mode = 'PATROL';
-        wt.targetPos = null;
-      }
-    }
-    if (wt.mode === 'PATROL') {
-      var wp = wt.waypoints[wt.patrolIdx % wt.waypoints.length];
-      dest = { x: (wp.col + 0.5) * w.tile, y: (wp.row + 0.5) * w.tile };
-      if (Math.hypot(dest.x - wt.x, dest.y - wt.y) < 18) {
-        wt.patrolIdx = (wt.patrolIdx + 1) % wt.waypoints.length;
-        wp = wt.waypoints[wt.patrolIdx];
-        dest = { x: (wp.col + 0.5) * w.tile, y: (wp.row + 0.5) * w.tile };
-      }
-    }
-
-    if (dest) {
-      var nextStep = lib3amFindGridStep(w, wt.x, wt.y, dest.x, dest.y, true);
-      var wdx = nextStep.x - wt.x;
-      var wdy = nextStep.y - wt.y;
-      var wLen = Math.hypot(wdx, wdy);
-      if (wLen > 1) {
-        wt.x += (wdx / wLen) * wSpeed * dt;
-        wt.y += (wdy / wLen) * wSpeed * dt;
-        wt.angle = Math.atan2(wdy, wdx);
-        wt.walkPhase += (wt.mode === 'CHASE' ? 14 : 8) * dt;
-        wt.stepAcc += wSpeed * dt;
-        if (wt.stepAcc >= 36 * scale) {
-          wt.stepAcc = 0;
-          w.footprints.push({ x: wt.x, y: wt.y, angle: wt.angle, alpha: 0.72 });
-          if (w.footprints.length > 18) w.footprints.shift();
-          var pan = Math.max(-1, Math.min(1, (wt.x - p.x) / 280));
-          var prox = Math.max(0, 1 - distToP / 460);
-          if (prox > 0.03) lib3amAudio.playFootstep(pan, prox * 0.26, true);
-        }
-      }
-    }
-
-    if (Math.random() < 26 * dt) {
-      w.shadowParticles.push({
-        x: wt.x + (Math.random() - 0.5) * 18,
-        y: wt.y + (Math.random() - 0.5) * 18,
-        vx: (Math.random() - 0.5) * 16,
-        vy: -10 - Math.random() * 14,
-        r: 4 + Math.random() * 6,
-        alpha: 0.55
-      });
-    }
-    for (var spi = w.shadowParticles.length - 1; spi >= 0; spi--) {
-      var sp = w.shadowParticles[spi];
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
-      sp.alpha -= 0.7 * dt;
-      if (sp.alpha <= 0) w.shadowParticles.splice(spi, 1);
-    }
-    for (var fi = w.footprints.length - 1; fi >= 0; fi--) {
-      w.footprints[fi].alpha -= 0.14 * dt;
-      if (w.footprints[fi].alpha <= 0) w.footprints.splice(fi, 1);
-    }
-
-    if (distToP < 27 && (!p.hidden || p.hideWasSeen || w.nightmareHunt)) {
-      lib3amAudio.playJumpscare(lib3am.prefs.allowLoudAudio);
-      w.endReason = w.exitSealed
-        ? 'Cửa thoát hiểm đã bị ma quỷ niêm phong và Ác Quỷ đã tóm gọn bạn lúc 03:33 AM.'
-        : (p.hideWasSeen
-          ? 'Người Gác Sách đã kéo phăng cánh tủ gỗ ra và bắt lấy bạn...'
-          : 'Ác Quỷ Gác Sách đã đuổi kịp bạn trong hành lang tối.');
-      lib3amStopEngine('GAME_OVER');
-      lib3am.world.scareOverlayMs = 680;
-      host.render();
-      return;
-    }
-
-    for (var ri = w.ripples.length - 1; ri >= 0; ri--) {
-      var rp = w.ripples[ri];
-      rp.r += 230 * dt;
-      rp.alpha -= 1.05 * dt;
-      if (rp.alpha <= 0 || rp.r >= rp.maxR) w.ripples.splice(ri, 1);
-    }
-
-    var heartProx = Math.max(0, 1 - distToP / 340);
-    if (heartProx > 0.08 || wt.mode === 'CHASE') {
-      var bpm = 68 + heartProx * 90 + (wt.mode === 'CHASE' ? 22 : 0);
-      w.heartbeatAcc += dt;
-      if (w.heartbeatAcc >= 60 / bpm) {
-        w.heartbeatAcc = 0;
-        lib3amAudio.playHeartbeat(Math.min(1, heartProx + (wt.mode === 'CHASE' ? 0.22 : 0)));
-      }
-    }
+    var targetYaw = Math.PI / 2 - p.angle;
+    p.visualYaw += lib3amShortestAngleDiff(p.visualYaw, targetYaw) * (1 - Math.exp(-12 * dt));
 
     w.ambientCreakAcc -= dt;
     if (w.ambientCreakAcc <= 0) {
-      w.ambientCreakAcc = 10 + Math.random() * 12;
-      lib3amAudio.playCreak((Math.random() * 2 - 1) * 0.7);
-    }
-
-    w.whisperAcc -= dt;
-    if (w.whisperAcc <= 0) {
-      w.whisperAcc = 11 + Math.random() * 12;
-      if (distToP < 360) {
-        lib3amAudio.playWhisper(Math.max(-1, Math.min(1, (wt.x - p.x) / 280)));
-      }
-    }
-
-    if (!w.rareScareUsed && w.elapsed > 26 && distToP > 100 && distToP < 240 && !p.hidden) {
-      if (Math.random() < 0.09 * dt) {
-        w.rareScareUsed = true;
-        w.scareOverlayMs = 460;
-        lib3amAudio.playJumpscare(lib3am.prefs.allowLoudAudio);
-        lib3amAudio.playWhisper(0);
-      }
+      w.ambientCreakAcc = 16 + Math.random() * 14;
+      lib3amAudio.playCreak((Math.random() * 2 - 1) * 0.6);
     }
   }
 
-  // --- Three.js 3D Engine + Procedural PBR Textures & Multi-part Actors ---
+  // --- Three.js 3D Engine: 1 Small Library Room & Third-Person Character ---
   function lib3amDetectSoftwareGl() {
     try {
       var probe = document.createElement('canvas');
@@ -1687,7 +986,7 @@
     c.width = 256;
     c.height = 256;
     var g = c.getContext('2d');
-    g.fillStyle = '#24180f';
+    g.fillStyle = '#3b2517';
     g.fillRect(0, 0, 256, 256);
     var pH = 32;
     var pW = 128;
@@ -1695,17 +994,83 @@
       var row = Math.floor(y / pH);
       var off = (row % 2) * 64;
       for (var x = -pW; x < 384; x += pW) {
-        g.fillStyle = ((row + Math.floor(x / pW)) & 1) ? '#2b1c12' : '#21150d';
+        var tone = (row * 3 + Math.floor(x / pW)) & 3;
+        g.fillStyle = tone === 0 ? '#4e3220' : (tone === 1 ? '#422919' : (tone === 2 ? '#563724' : '#482d1c'));
         g.fillRect(x + off + 1, y + 1, pW - 2, pH - 2);
-        g.fillStyle = 'rgba(255,215,170,0.04)';
-        g.fillRect(x + off + 4, y + 4, pW - 8, 3);
+        g.fillStyle = 'rgba(255,222,180,0.06)';
+        g.fillRect(x + off + 4, y + 5, pW - 8, 2);
+        g.fillStyle = 'rgba(0,0,0,0.12)';
+        g.fillRect(x + off + 2, y + pH - 4, pW - 4, 2);
       }
     }
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(14, 10);
+    tex.repeat.set(6, 5);
+    tex.anisotropy = maxAniso;
+    return tex;
+  }
+
+  function lib3amMakeWallTexture(THREE, maxAniso) {
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    var g = c.getContext('2d');
+    // Upper muted slate-plum library wallpaper
+    g.fillStyle = '#283044';
+    g.fillRect(0, 0, 256, 178);
+    for (var px = 0; px < 256; px += 32) {
+      g.fillStyle = 'rgba(255,255,255,0.03)';
+      g.fillRect(px, 0, 14, 178);
+    }
+    // Wainscoting chair rail & dark wood panels
+    g.fillStyle = '#4b2e1b';
+    g.fillRect(0, 178, 256, 8);
+    g.fillStyle = '#311d11';
+    g.fillRect(0, 186, 256, 70);
+    for (var wx = 8; wx < 256; wx += 64) {
+      g.strokeStyle = '#4d2e1b';
+      g.lineWidth = 3;
+      g.strokeRect(wx, 196, 48, 46);
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(3, 1);
+    tex.anisotropy = maxAniso;
+    return tex;
+  }
+
+  function lib3amMakeRugTexture(THREE, maxAniso) {
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 192;
+    var g = c.getContext('2d');
+    g.fillStyle = '#6e1e26';
+    g.fillRect(0, 0, 256, 192);
+    g.strokeStyle = '#d4a359';
+    g.lineWidth = 6;
+    g.strokeRect(10, 10, 236, 172);
+    g.strokeStyle = '#261c24';
+    g.lineWidth = 3;
+    g.strokeRect(20, 20, 216, 152);
+    g.strokeStyle = 'rgba(212,163,89,0.55)';
+    g.lineWidth = 2;
+    g.strokeRect(30, 30, 196, 132);
+    g.fillStyle = '#4f141a';
+    g.beginPath();
+    g.moveTo(128, 46);
+    g.lineTo(186, 96);
+    g.lineTo(128, 146);
+    g.lineTo(70, 96);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = '#d4a359';
+    g.stroke();
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = maxAniso;
     return tex;
   }
@@ -1717,16 +1082,17 @@
     var g = c.getContext('2d');
     g.fillStyle = '#3b2011';
     g.fillRect(0, 0, 256, 256);
-    var cols = ['#7f1d1d', '#14532d', '#1e3a8a', '#78350f', '#581c87', '#92400e', '#334155'];
-    for (var sy = 14; sy < 240; sy += 58) {
+    var cols = ['#8c2424', '#1c5c39', '#214296', '#8c4a16', '#60228c', '#a35619', '#3f4c63'];
+    for (var sy = 14; sy < 244; sy += 58) {
       g.fillStyle = '#180c06';
       g.fillRect(10, sy, 236, 44);
       for (var bx = 14; bx < 236; bx += 14) {
         var idx = Math.floor((sy + bx) / 14) % cols.length;
+        var hVar = 34 + ((bx * 7 + sy) % 7);
         g.fillStyle = cols[idx];
-        g.fillRect(bx, sy + 4, 11, 38);
-        g.fillStyle = 'rgba(251,191,36,0.45)';
-        g.fillRect(bx, sy + 10, 11, 3);
+        g.fillRect(bx, sy + 44 - hVar, 11, hVar);
+        g.fillStyle = 'rgba(251,191,36,0.52)';
+        g.fillRect(bx + 1, sy + 44 - hVar + 6, 9, 2);
       }
     }
     var tex = new THREE.CanvasTexture(c);
@@ -1735,110 +1101,168 @@
     return tex;
   }
 
+  function lib3amMakeContactShadowTex(THREE) {
+    var c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(64, 64, 6, 64, 64, 58);
+    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+
   function lib3amBuildHuman3D(THREE) {
     var grp = new THREE.Group();
-    var skinMat = new THREE.MeshStandardMaterial({ color: 0xe6bfa3, roughness: 0.62, metalness: 0.04 });
-    var hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.78, metalness: 0.05 });
-    var coatMat = new THREE.MeshStandardMaterial({ color: 0x2a3548, roughness: 0.72, metalness: 0.08 });
-    var shirtMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8, metalness: 0.02 });
-    var pantsMat = new THREE.MeshStandardMaterial({ color: 0x182030, roughness: 0.75, metalness: 0.05 });
-    var bootMat = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.45, metalness: 0.2 });
-    var metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.88 });
-    var bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfde047, emissiveIntensity: 1.6, roughness: 0.2 });
-    var eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
-    var eyeDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
+    var skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c7a6, roughness: 0.62, metalness: 0.03 });
+    var cheekMat = new THREE.MeshStandardMaterial({ color: 0xe39b86, roughness: 0.72, metalness: 0.02 });
+    var hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1717, roughness: 0.82, metalness: 0.04 });
+    var coatMat = new THREE.MeshStandardMaterial({ color: 0x2c4260, roughness: 0.76, metalness: 0.06 });
+    var lapelMat = new THREE.MeshStandardMaterial({ color: 0x1f3047, roughness: 0.8, metalness: 0.05 });
+    var shirtMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.84, metalness: 0.02 });
+    var pantsMat = new THREE.MeshStandardMaterial({ color: 0x1c2433, roughness: 0.78, metalness: 0.04 });
+    var beltMat = new THREE.MeshStandardMaterial({ color: 0x452715, roughness: 0.52, metalness: 0.12 });
+    var bootMat = new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.42, metalness: 0.18 });
+    var metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.24, metalness: 0.88 });
+    var brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.28, metalness: 0.85 });
+    var bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfde047, emissiveIntensity: 1.5, roughness: 0.2 });
+    var eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28 });
+    var eyeDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.18 });
+    var mouthMat = new THREE.MeshStandardMaterial({ color: 0x9b4642, roughness: 0.65 });
 
-    // Legs articulated at hip (y = 0.82) so boots sit flush at y = 0
+    // Legs pivoted at hip (y = 0.80) so boots sit flush at y = 0.00
     function makeLeg(side) {
       var hip = new THREE.Group();
-      hip.position.set(side * 0.14, 0.82, 0);
-      var thigh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.18), pantsMat);
-      thigh.position.y = -0.22;
+      hip.position.set(side * 0.135, 0.8, 0);
+      var thigh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.42, 0.18), pantsMat);
+      thigh.position.y = -0.21;
       thigh.castShadow = true;
-      var shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.36, 0.15), pantsMat);
-      shin.position.y = -0.58;
+      var knee = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), pantsMat);
+      knee.position.y = -0.41;
+      var shin = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.34, 0.15), pantsMat);
+      shin.position.y = -0.57;
       shin.castShadow = true;
-      var boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.26), bootMat);
-      boot.position.set(0, -0.75, 0.04);
+      var boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.27), bootMat);
+      boot.position.set(0, -0.74, 0.045);
       boot.castShadow = true;
-      hip.add(thigh, shin, boot);
+      hip.add(thigh, knee, shin, boot);
       return hip;
     }
     var leftLeg = makeLeg(-1);
     var rightLeg = makeLeg(1);
     grp.add(leftLeg, rightLeg);
 
-    // Torso (trench coat + shirt collar + belt)
+    // Torso pivoted at waist (y = 0.80)
     var bodyGrp = new THREE.Group();
-    bodyGrp.position.y = 0.82;
-    var torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.26), coatMat);
-    torso.position.y = 0.31;
+    bodyGrp.position.y = 0.8;
+    var torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.6, 0.26), coatMat);
+    torso.position.y = 0.3;
     torso.castShadow = true;
-    var shirt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.46, 0.06), shirtMat);
-    shirt.position.set(0, 0.36, 0.12);
-    var belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.28), bootMat);
-    belt.position.y = 0.08;
-    bodyGrp.add(torso, shirt, belt);
+    var shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.05), shirtMat);
+    shirt.position.set(0, 0.35, 0.12);
+    var lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.04), lapelMat);
+    lapelL.position.set(-0.11, 0.38, 0.13);
+    lapelL.rotation.z = -0.14;
+    var lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.04), lapelMat);
+    lapelR.position.set(0.11, 0.38, 0.13);
+    lapelR.rotation.z = 0.14;
+    var belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.075, 0.28), beltMat);
+    belt.position.y = 0.07;
+    var buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.078, 0.03), brassMat);
+    buckle.position.set(0, 0.07, 0.145);
+    bodyGrp.add(torso, shirt, lapelL, lapelR, belt, buckle);
 
-    // Neck & Head with clearly visible 3D Face facing +Z in local frame
+    // Neck & Head with clear expressive face facing +Z
     var headGrp = new THREE.Group();
-    headGrp.position.set(0, 0.66, 0);
-    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.12, 10), skinMat);
+    headGrp.position.set(0, 0.62, 0);
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.09, 0.12, 12), skinMat);
     neck.position.y = 0.04;
     var skull = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.3), skinMat);
-    skull.position.y = 0.24;
+    skull.position.y = 0.25;
     skull.castShadow = true;
-    var hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.33), hairMat);
-    hairTop.position.set(0, 0.39, -0.01);
-    var hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.14), hairMat);
-    hairBack.position.set(0, 0.24, -0.11);
+    var earL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.065), skinMat);
+    earL.position.set(-0.175, 0.24, -0.01);
+    var earR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.065), skinMat);
+    earR.position.set(0.175, 0.24, -0.01);
 
-    // Face features on +Z front face
-    var eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.02), eyeWhiteMat);
-    eyeL.position.set(-0.07, 0.26, 0.152);
-    var pupilL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.035, 0.024), eyeDarkMat);
-    pupilL.position.set(-0.07, 0.26, 0.156);
-    var eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.02), eyeWhiteMat);
-    eyeR.position.set(0.07, 0.26, 0.152);
-    var pupilR = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.035, 0.024), eyeDarkMat);
-    pupilR.position.set(0.07, 0.26, 0.156);
-    var browL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.025), hairMat);
-    browL.position.set(-0.07, 0.31, 0.155);
-    var browR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.025), hairMat);
-    browR.position.set(0.07, 0.31, 0.155);
-    var nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.045), skinMat);
-    nose.position.set(0, 0.21, 0.165);
-    var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.02), new THREE.MeshStandardMaterial({ color: 0x8f3f3c, roughness: 0.7 }));
-    mouth.position.set(0, 0.14, 0.154);
+    // Hair (crown, back, side locks, bangs above eyes)
+    var hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.355, 0.12, 0.335), hairMat);
+    hairTop.position.set(0, 0.415, -0.01);
+    hairTop.castShadow = true;
+    var hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.345, 0.28, 0.13), hairMat);
+    hairBack.position.set(0, 0.25, -0.115);
+    var hairFringe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.05), hairMat);
+    hairFringe.position.set(0, 0.365, 0.142);
 
-    headGrp.add(neck, skull, hairTop, hairBack, eyeL, pupilL, eyeR, pupilR, browL, browR, nose, mouth);
+    // Facial features on +Z face
+    var eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.048, 0.02), eyeWhiteMat);
+    eyeL.position.set(-0.072, 0.265, 0.151);
+    var pupilL = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.038, 0.024), eyeDarkMat);
+    pupilL.position.set(-0.072, 0.265, 0.155);
+    var glintL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.026), eyeWhiteMat);
+    glintL.position.set(-0.062, 0.276, 0.157);
+
+    var eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.048, 0.02), eyeWhiteMat);
+    eyeR.position.set(0.072, 0.265, 0.151);
+    var pupilR = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.038, 0.024), eyeDarkMat);
+    pupilR.position.set(0.072, 0.265, 0.155);
+    var glintR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.026), eyeWhiteMat);
+    glintR.position.set(0.082, 0.276, 0.157);
+
+    var browL = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.025), hairMat);
+    browL.position.set(-0.072, 0.315, 0.155);
+    var browR = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.025), hairMat);
+    browR.position.set(0.072, 0.315, 0.155);
+
+    var nose = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.068, 0.052), skinMat);
+    nose.position.set(0, 0.215, 0.168);
+    var cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.025, 0.012), cheekMat);
+    cheekL.position.set(-0.105, 0.21, 0.151);
+    var cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.025, 0.012), cheekMat);
+    cheekR.position.set(0.105, 0.21, 0.151);
+    var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.022, 0.02), mouthMat);
+    mouth.position.set(0, 0.145, 0.153);
+
+    headGrp.add(
+      neck, skull, earL, earR, hairTop, hairBack, hairFringe,
+      eyeL, pupilL, glintL, eyeR, pupilR, glintR,
+      browL, browR, nose, cheekL, cheekR, mouth
+    );
     bodyGrp.add(headGrp);
 
-    // Arms (Right arm holds flashlight forward)
+    // Arms pivoted at shoulders
     var leftArm = new THREE.Group();
-    leftArm.position.set(-0.31, 0.56, 0);
-    var lSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), coatMat);
-    lSleeve.position.y = -0.21;
+    leftArm.position.set(-0.305, 0.54, 0);
+    var lSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.44, 0.135), coatMat);
+    lSleeve.position.y = -0.2;
     lSleeve.castShadow = true;
-    var lHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
-    lHand.position.y = -0.47;
-    leftArm.add(lSleeve, lHand);
+    var lCuff = new THREE.Mesh(new THREE.BoxGeometry(0.138, 0.05, 0.138), shirtMat);
+    lCuff.position.y = -0.41;
+    var lHand = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.105, 0.105), skinMat);
+    lHand.position.y = -0.48;
+    leftArm.add(lSleeve, lCuff, lHand);
 
     var rightArm = new THREE.Group();
-    rightArm.position.set(0.31, 0.56, 0);
-    var rSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.14), coatMat);
-    rSleeve.position.set(0, -0.18, 0.12);
-    rSleeve.rotation.x = -0.75;
+    rightArm.position.set(0.305, 0.54, 0);
+    var rSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.42, 0.135), coatMat);
+    rSleeve.position.set(0, -0.17, 0.11);
+    rSleeve.rotation.x = -0.72;
     rSleeve.castShadow = true;
-    var rHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
-    rHand.position.set(0, -0.32, 0.28);
-    var flashBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.28, 10), metalMat);
+    var rHand = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.105, 0.105), skinMat);
+    rHand.position.set(0, -0.31, 0.27);
+    var flashBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.26, 12), metalMat);
     flashBody.rotation.x = Math.PI / 2;
-    flashBody.position.set(0, -0.31, 0.42);
-    var flashLens = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 10), bulbMat);
+    flashBody.position.set(0, -0.3, 0.41);
+    var flashHead = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.044, 0.07, 12), brassMat);
+    flashHead.rotation.x = Math.PI / 2;
+    flashHead.position.set(0, -0.3, 0.53);
+    var flashLens = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.025, 12), bulbMat);
     flashLens.rotation.x = Math.PI / 2;
-    flashLens.position.set(0, -0.31, 0.56);
-    rightArm.add(rSleeve, rHand, flashBody, flashLens);
+    flashLens.position.set(0, -0.3, 0.568);
+    rightArm.add(rSleeve, rHand, flashBody, flashHead, flashLens);
 
     bodyGrp.add(leftArm, rightArm);
     grp.add(bodyGrp);
@@ -1851,125 +1275,197 @@
       rightArm: rightArm,
       bodyGrp: bodyGrp,
       headGrp: headGrp,
-      flashLens: flashLens,
       bulbMat: bulbMat
     };
   }
 
-  function lib3amBuildWatcher3D(THREE) {
-    var grp = new THREE.Group();
-    var robeMat = new THREE.MeshStandardMaterial({ color: 0x18131a, roughness: 0.85, metalness: 0.05 });
-    var skullMat = new THREE.MeshStandardMaterial({ color: 0xb8b8c2, roughness: 0.55, metalness: 0.1 });
-    var eyeGlowMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 2.2, roughness: 0.2 });
-    var clawMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.4, metalness: 0.4 });
-
-    function makeLeg(sx) {
-      var g = new THREE.Group();
-      g.position.set(sx * 0.16, 0.95, 0);
-      var m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.18), robeMat);
-      m.position.y = -0.47;
-      m.castShadow = true;
-      g.add(m);
-      return g;
-    }
-    var leftLeg = makeLeg(-1);
-    var rightLeg = makeLeg(1);
-    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.95, 8), robeMat);
-    torso.position.y = 1.4;
-    torso.castShadow = true;
-
-    var head = new THREE.Group();
-    head.position.set(0, 2.02, 0.04);
-    var cranium = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.34), skullMat);
-    cranium.castShadow = true;
-    var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeGlowMat);
-    eyeL.position.set(-0.08, 0.04, 0.17);
-    var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeGlowMat);
-    eyeR.position.set(0.08, 0.04, 0.17);
-    var jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.26), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
-    jaw.position.set(0, -0.16, 0.07);
-    head.add(cranium, eyeL, eyeR, jaw);
-
-    var leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 0.12), clawMat);
-    leftArm.position.set(-0.36, 1.55, 0.22);
-    leftArm.rotation.x = -0.85;
-    var rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 0.12), clawMat);
-    rightArm.position.set(0.36, 1.55, 0.22);
-    rightArm.rotation.x = -0.85;
-
-    grp.add(leftLeg, rightLeg, torso, head, leftArm, rightArm);
-    return {
-      group: grp,
-      leftLeg: leftLeg,
-      rightLeg: rightLeg,
-      leftArm: leftArm,
-      rightArm: rightArm,
-      eyeGlowMat: eyeGlowMat,
-      robeMat: robeMat
-    };
+  function lib3amBuildBookshelf(THREE, shelfTex, woodMat, width) {
+    var g = new THREE.Group();
+    var body = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 2.75, 0.65),
+      [woodMat, woodMat, woodMat, woodMat, new THREE.MeshStandardMaterial({ map: shelfTex, roughness: 0.68, metalness: 0.05 }), woodMat]
+    );
+    body.position.y = 1.375;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    var crown = new THREE.Mesh(new THREE.BoxGeometry(width + 0.14, 0.16, 0.74), woodMat);
+    crown.position.y = 2.82;
+    crown.castShadow = true;
+    var base = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.14, 0.7), woodMat);
+    base.position.y = 0.07;
+    g.add(body, crown, base);
+    return g;
   }
 
-  function lib3amBuildGhost3D(THREE) {
-    var grp = new THREE.Group();
-    var shroudMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.35,
-      transparent: true,
-      opacity: 0.52,
-      roughness: 0.4
+  function lib3amBuildSmallLibraryRoom(THREE, scene, textures, maxAniso, isSoft) {
+    var room = LIB3AM_ROOM;
+    var floorTex = lib3amMakeFloorTexture(THREE, maxAniso);
+    var wallTex = lib3amMakeWallTexture(THREE, maxAniso);
+    var rugTex = lib3amMakeRugTexture(THREE, maxAniso);
+    var shelfTex = lib3amMakeShelfTexture(THREE, maxAniso);
+    textures.push(floorTex, wallTex, rugTex, shelfTex);
+
+    var woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.62, metalness: 0.06 });
+    var woodWarmMat = new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.58, metalness: 0.05 });
+    var brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.28, metalness: 0.86 });
+    var wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.88, metalness: 0.02 });
+    var ceilMat = new THREE.MeshStandardMaterial({ color: 0x1b2030, roughness: 0.92, metalness: 0.02 });
+
+    // Floor & ornate center rug (offset Y=0.015 to avoid Z-fighting)
+    var floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(room.width, room.depth),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.74, metalness: 0.04 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    var rug = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.02, 3.4),
+      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.94, metalness: 0.01 })
+    );
+    rug.position.set(0, 0.01, 0.35);
+    rug.receiveShadow = true;
+    scene.add(rug);
+
+    // 4 enclosing walls with wainscoting
+    var backWall = new THREE.Mesh(new THREE.BoxGeometry(room.width, room.height, 0.2), wallMat);
+    backWall.position.set(0, room.height / 2, -room.halfD - 0.1);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    var frontWall = new THREE.Mesh(new THREE.BoxGeometry(room.width, room.height, 0.2), wallMat);
+    frontWall.position.set(0, room.height / 2, room.halfD + 0.1);
+    frontWall.receiveShadow = true;
+    scene.add(frontWall);
+
+    var leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, room.height, room.depth), wallMat);
+    leftWall.position.set(-room.halfW - 0.1, room.height / 2, 0);
+    leftWall.receiveShadow = true;
+    scene.add(leftWall);
+
+    var rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, room.height, room.depth), wallMat);
+    rightWall.position.set(room.halfW + 0.1, room.height / 2, 0);
+    rightWall.receiveShadow = true;
+    scene.add(rightWall);
+
+    // Ceiling & cross beams
+    var ceil = new THREE.Mesh(new THREE.PlaneGeometry(room.width, room.depth), ceilMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = room.height;
+    scene.add(ceil);
+
+    [-2.8, 0, 2.8].forEach(function (bz) {
+      var beam = new THREE.Mesh(new THREE.BoxGeometry(room.width, 0.24, 0.28), woodDarkMat);
+      beam.position.set(0, room.height - 0.12, bz);
+      scene.add(beam);
     });
-    var shroud = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.55, 10, 1, true), shroudMat);
-    shroud.position.y = 0.85;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 12), shroudMat);
-    head.position.y = 1.68;
-    var eyeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 2.0 });
-    var eL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
-    eL.position.set(-0.07, 1.7, 0.21);
-    var eR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
-    eR.position.set(0.07, 1.7, 0.21);
-    grp.add(shroud, head, eL, eR);
-    return grp;
-  }
 
-  function lib3amBuildHurdle3D(THREE, hr) {
-    var grp = new THREE.Group();
-    var woodMat = new THREE.MeshStandardMaterial({ color: 0x6b3e22, roughness: 0.65, metalness: 0.05 });
-    var brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
-    var velvetMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.82 });
+    // Hanging brass ceiling lantern
+    var chain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 8), brassMat);
+    chain.position.set(0, room.height - 0.45, 0);
+    var shade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.26, 12, 1, true), brassMat);
+    shade.position.set(0, 3.24, 0);
+    var bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xfbbf24, emissiveIntensity: 1.8, roughness: 0.2 })
+    );
+    bulb.position.set(0, 3.12, 0);
+    scene.add(chain, shade, bulb);
 
-    if (hr.kind === 0) {
-      // Book cart hurdle
-      var base = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.85), woodMat);
-      base.position.y = 0.18;
-      var top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.85), woodMat);
-      top.position.y = 0.72;
-      var p1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.76, 0.75), brassMat);
-      p1.position.set(-0.88, 0.42, 0);
-      var p2 = p1.clone();
-      p2.position.x = 0.88;
-      grp.add(base, top, p1, p2);
-    } else if (hr.kind === 1) {
-      // Velvet rope barrier
-      var postL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.86, 10), brassMat);
-      postL.position.set(-0.95, 0.43, 0);
-      var postR = postL.clone();
-      postR.position.x = 0.95;
-      var bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 10), velvetMat);
-      bar.rotation.z = Math.PI / 2;
-      bar.position.y = 0.76;
-      grp.add(postL, postR, bar);
-    } else {
-      // Stacked crates/books barrier
-      var c1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.56, 0.78), woodMat);
-      c1.position.y = 0.28;
-      var c2 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.36, 0.62), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 }));
-      c2.position.set(0.1, 0.74, 0);
-      grp.add(c1, c2);
-    }
-    grp.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    if (!hr.horizontal) grp.rotation.y = Math.PI / 2;
-    return grp;
+    // Back wall wooden door
+    var doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.75, 0.16), woodDarkMat);
+    doorFrame.position.set(0, 1.375, -room.halfD + 0.06);
+    var doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.58, 0.1), woodWarmMat);
+    doorPanel.position.set(0, 1.29, -room.halfD + 0.12);
+    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), brassMat);
+    knob.position.set(0.5, 1.18, -room.halfD + 0.2);
+    scene.add(doorFrame, doorPanel, knob);
+
+    // Back bookshelves
+    var shelfBL = lib3amBuildBookshelf(THREE, shelfTex, woodDarkMat, 2.5);
+    shelfBL.position.set(-3.3, 0, -4.55);
+    var shelfBR = lib3amBuildBookshelf(THREE, shelfTex, woodDarkMat, 2.5);
+    shelfBR.position.set(3.3, 0, -4.55);
+    scene.add(shelfBL, shelfBR);
+
+    // Left wall bookshelf & hiding closet
+    var shelfL = lib3amBuildBookshelf(THREE, shelfTex, woodDarkMat, 2.2);
+    shelfL.rotation.y = Math.PI / 2;
+    shelfL.position.set(-5.55, 0, -2.5);
+    scene.add(shelfL);
+
+    var closet = new THREE.Group();
+    var clBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.55, 1.75), woodDarkMat);
+    clBody.position.y = 1.275;
+    clBody.castShadow = !isSoft;
+    clBody.receiveShadow = true;
+    var clCrown = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.14, 1.85), woodWarmMat);
+    clCrown.position.y = 2.6;
+    var clHandleL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.05), brassMat);
+    clHandleL.position.set(0.53, 1.25, -0.09);
+    var clHandleR = clHandleL.clone();
+    clHandleR.position.z = 0.09;
+    closet.add(clBody, clCrown, clHandleL, clHandleR);
+    closet.position.set(-5.45, 0, 0.4);
+    scene.add(closet);
+
+    // Right wall moonlight window
+    var winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 2.25), woodDarkMat);
+    winFrame.position.set(room.halfW - 0.04, 2.15, -0.5);
+    var winGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.96, 2.04),
+      new THREE.MeshStandardMaterial({ color: 0x1d3557, emissive: 0x3b82f6, emissiveIntensity: 0.72, roughness: 0.2 })
+    );
+    winGlass.rotation.y = -Math.PI / 2;
+    winGlass.position.set(room.halfW - 0.08, 2.15, -0.5);
+    var mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.1, 0.08), woodDarkMat);
+    mullionV.position.set(room.halfW - 0.1, 2.15, -0.5);
+    var mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.04), woodDarkMat);
+    mullionH.position.set(room.halfW - 0.1, 2.15, -0.5);
+    scene.add(winFrame, winGlass, mullionV, mullionH);
+
+    // Reading desk with books & green banker lamp
+    var desk = new THREE.Group();
+    var deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.1, 1.5), woodWarmMat);
+    deskTop.position.y = 0.82;
+    deskTop.castShadow = !isSoft;
+    deskTop.receiveShadow = true;
+    [[-0.7, -0.62], [0.7, -0.62], [-0.7, 0.62], [0.7, 0.62]].forEach(function (lp) {
+      var leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), woodDarkMat);
+      leg.position.set(lp[0], 0.4, lp[1]);
+      leg.castShadow = !isSoft;
+      desk.add(leg);
+    });
+    var book1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.3), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.75 }));
+    book1.position.set(-0.32, 0.915, 0.18);
+    book1.rotation.y = 0.22;
+    var book2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.26), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.75 }));
+    book2.position.set(-0.3, 1.0, 0.16);
+    var lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.38, 10), brassMat);
+    lampStem.position.set(0.34, 1.06, -0.25);
+    var lampShade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.12, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x22c55e, emissiveIntensity: 0.75, roughness: 0.35 })
+    );
+    lampShade.position.set(0.34, 1.24, -0.25);
+    desk.add(deskTop, book1, book2, lampStem, lampShade);
+    desk.position.set(4.2, 0, 1.55);
+    scene.add(desk);
+
+    // Low wooden reading bench (aligned with low collider)
+    var bench = new THREE.Group();
+    var seat = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.1, 0.56), woodWarmMat);
+    seat.position.y = 0.44;
+    seat.castShadow = !isSoft;
+    seat.receiveShadow = true;
+    var bLegL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.46), woodDarkMat);
+    bLegL.position.set(-0.6, 0.21, 0);
+    var bLegR = bLegL.clone();
+    bLegR.position.x = 0.6;
+    bench.add(seat, bLegL, bLegR);
+    bench.position.set(-1.6, 0, 2.08);
+    scene.add(bench);
   }
 
   var _v3CamTarget = null;
@@ -1996,7 +1492,7 @@
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.18;
     renderer.setPixelRatio(isSoft ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoft;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2007,10 +1503,10 @@
     renderer.setSize(wPx, hPx, false);
 
     var scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05070e);
-    scene.fog = new THREE.FogExp2(0x05070e, 0.052);
+    scene.background = new THREE.Color(0x0b101b);
+    scene.fog = new THREE.FogExp2(0x0b101b, 0.032);
 
-    var camera = new THREE.PerspectiveCamera(54, wPx / hPx, 0.15, 75);
+    var camera = new THREE.PerspectiveCamera(52, wPx / hPx, 0.12, 40);
 
     var textures = [];
     var pmremTarget = null;
@@ -2026,145 +1522,48 @@
     var maxAniso = (renderer.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function')
       ? Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1)
       : 1;
-    var floorTex = lib3amMakeFloorTexture(THREE, maxAniso);
-    var shelfTex = lib3amMakeShelfTexture(THREE, maxAniso);
-    textures.push(floorTex, shelfTex);
 
-    var cellM = world.cellMeters || 3.0;
-    var pxToM = cellM / world.tile;
-    var worldW = world.cols * cellM;
-    var worldD = world.rows * cellM;
+    lib3amBuildSmallLibraryRoom(THREE, scene, textures, maxAniso, isSoft);
 
-    // Warm/cool lighting rig (<= 3 shadow casters)
-    var hemi = new THREE.HemisphereLight(0x3b4d7a, 0x1a120c, 0.85);
+    // Warm/cool studio interior lighting rig
+    var hemi = new THREE.HemisphereLight(0x8ba8d8, 0x3b2618, 1.05);
     scene.add(hemi);
 
-    var moonKey = new THREE.DirectionalLight(0x93c5fd, 0.45);
-    moonKey.position.set(worldW * 0.5, 18, worldD * 0.25);
-    scene.add(moonKey);
+    var ceilingLantern = new THREE.PointLight(0xffd089, 18, 22, 1.45);
+    ceilingLantern.position.set(0, 3.02, 0);
+    ceilingLantern.castShadow = !isSoft;
+    ceilingLantern.shadow.mapSize.set(512, 512);
+    ceilingLantern.shadow.bias = -0.0005;
+    scene.add(ceilingLantern);
 
-    var spot = new THREE.SpotLight(0xfff1c9, 14, 24, Math.PI * 0.26, 0.45, 1.4);
-    spot.castShadow = !isSoft;
-    spot.shadow.mapSize.set(512, 512);
-    spot.shadow.bias = -0.0005;
+    var moonLight = new THREE.DirectionalLight(0x93c5fd, 0.72);
+    moonLight.position.set(6, 4.2, -0.5);
+    scene.add(moonLight);
+
+    var deskGlow = new THREE.PointLight(0x86efac, 3.4, 6, 1.5);
+    deskGlow.position.set(4.5, 1.38, 1.3);
+    scene.add(deskGlow);
+
+    var spot = new THREE.SpotLight(0xfff3c4, 14, 18, Math.PI * 0.25, 0.45, 1.4);
     scene.add(spot);
     scene.add(spot.target);
 
-    var faceGlow = new THREE.PointLight(0xffe8c2, 1.35, 6.5, 1.6);
+    var faceGlow = new THREE.PointLight(0xffe9cc, 1.45, 5.8, 1.5);
     scene.add(faceGlow);
 
-    // Floor & ceiling
-    var floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78, metalness: 0.06 });
-    var floor = new THREE.Mesh(new THREE.PlaneGeometry(worldW, worldD), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(worldW / 2, 0, worldD / 2);
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    // Carpet runners (offset Y=0.025 to prevent Z-fighting)
-    var rugMat = new THREE.MeshStandardMaterial({ color: 0x5c181d, roughness: 0.9, metalness: 0.02 });
-    [3, 7, 11].forEach(function (cr) {
-      var rug = new THREE.Mesh(new THREE.BoxGeometry(worldW - cellM * 2, 0.025, cellM * 0.62), rugMat);
-      rug.position.set(worldW / 2, 0.015, (cr + 0.5) * cellM);
-      rug.receiveShadow = true;
-      scene.add(rug);
-    });
-
-    // Walls & Shelves & Exit Gate
-    var wallMat = new THREE.MeshStandardMaterial({ color: 0x202738, roughness: 0.85, metalness: 0.08 });
-    var shelfMat = new THREE.MeshStandardMaterial({ map: shelfTex, roughness: 0.68, metalness: 0.08 });
-    var wallGeo = new THREE.BoxGeometry(cellM, 3.6, cellM);
-    var shelfGeo = new THREE.BoxGeometry(cellM * 0.9, 3.0, cellM * 0.9);
-    var exitMesh = null;
-    var exitMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x450a0a, emissiveIntensity: 0.6, roughness: 0.5 });
-
-    for (var r = 0; r < world.rows; r++) {
-      for (var c = 0; c < world.cols; c++) {
-        var ch = world.grid[r][c];
-        var mx = (c + 0.5) * cellM;
-        var mz = (r + 0.5) * cellM;
-        if (ch === '#') {
-          var wMesh = new THREE.Mesh(wallGeo, wallMat);
-          wMesh.position.set(mx, 1.8, mz);
-          wMesh.receiveShadow = true;
-          scene.add(wMesh);
-        } else if (ch === 'B') {
-          var sMesh = new THREE.Mesh(shelfGeo, shelfMat);
-          sMesh.position.set(mx, 1.5, mz);
-          sMesh.castShadow = !isSoft;
-          sMesh.receiveShadow = true;
-          scene.add(sMesh);
-        } else if (ch === 'E') {
-          exitMesh = new THREE.Mesh(new THREE.BoxGeometry(cellM * 0.95, 3.2, 0.45), exitMat);
-          exitMesh.position.set(mx, 1.6, mz);
-          scene.add(exitMesh);
-        }
-      }
-    }
-
-    // Closets
-    var closetMat = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.65, metalness: 0.1 });
-    for (var hi = 0; hi < world.hideSpots.length; hi++) {
-      var hs = world.hideSpots[hi];
-      if (hs.kind === 'closet') {
-        var cl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 1.35), closetMat);
-        cl.position.set(hs.x * pxToM, 1.3, hs.y * pxToM);
-        cl.castShadow = !isSoft;
-        cl.receiveShadow = true;
-        scene.add(cl);
-      }
-    }
-
-    // Hurdles
-    for (var hri = 0; hri < world.hurdles.length; hri++) {
-      var hr = world.hurdles[hri];
-      var hMesh = lib3amBuildHurdle3D(THREE, hr);
-      hMesh.position.set(hr.x * pxToM, 0, hr.y * pxToM);
-      scene.add(hMesh);
-    }
-
-    // Collectibles
-    var pageMeshes = [];
-    var pageMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.55, roughness: 0.45 });
-    for (var pi = 0; pi < world.pages.length; pi++) {
-      var pg = world.pages[pi];
-      var pm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.08), pageMat);
-      pm.position.set(pg.x * pxToM, 0.85, pg.y * pxToM);
-      scene.add(pm);
-      pageMeshes.push({ data: pg, mesh: pm });
-    }
-
-    var keyMesh = null;
-    if (world.keyItem) {
-      var kMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.88 });
-      keyMesh = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 8, 16), kMat);
-      keyMesh.position.set(world.keyItem.x * pxToM, 0.9, world.keyItem.y * pxToM);
-      scene.add(keyMesh);
-    }
-
-    var batteryMeshes = [];
-    var batMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.4 });
-    for (var bi = 0; bi < world.batteries.length; bi++) {
-      var bt = world.batteries[bi];
-      var bm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.48, 10), batMat);
-      bm.position.set(bt.x * pxToM, 0.7, bt.y * pxToM);
-      scene.add(bm);
-      batteryMeshes.push({ data: bt, mesh: bm });
-    }
-
-    // Actors
+    // Player character & grounded contact shadow disc
     var human = lib3amBuildHuman3D(THREE);
     scene.add(human.group);
 
-    var watcher = lib3amBuildWatcher3D(THREE);
-    scene.add(watcher.group);
-
-    var ghostMeshes = [];
-    for (var gi = 0; gi < world.ghosts.length; gi++) {
-      var gm = lib3amBuildGhost3D(THREE);
-      scene.add(gm);
-      ghostMeshes.push(gm);
-    }
+    var shadowTex = lib3amMakeContactShadowTex(THREE);
+    textures.push(shadowTex);
+    var contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.52, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.025;
+    scene.add(contactShadow);
 
     if (!_v3CamTarget) {
       _v3CamTarget = new THREE.Vector3();
@@ -2183,116 +1582,64 @@
       spot: spot,
       faceGlow: faceGlow,
       human: human,
-      watcher: watcher,
-      ghostMeshes: ghostMeshes,
-      pageMeshes: pageMeshes,
-      keyMesh: keyMesh,
-      batteryMeshes: batteryMeshes,
-      exitMesh: exitMesh,
-      exitMat: exitMat,
+      contactShadow: contactShadow,
       textures: textures,
-      pmremTarget: pmremTarget,
-      pxToM: pxToM
+      pmremTarget: pmremTarget
     };
   }
 
   function lib3amRender3D(t3, world, dt) {
     var p = world.player;
-    var wt = world.watcher;
-    var pxToM = t3.pxToM;
-    var px = p.x * pxToM;
-    var pz = p.y * pxToM;
+    var room = world.room || LIB3AM_ROOM;
 
-    // Hero human transform & leg/arm articulation
-    t3.human.group.position.set(px, p.jumpY || 0, pz);
-    // In local human space, face looks along +Z.
-    // 2D angle=0 (+X), angle=PI/2 (+Z) -> rotation.y = PI/2 - p.angle
-    t3.human.group.rotation.y = Math.PI / 2 - p.angle;
-    t3.human.group.visible = !(p.hidden && p.hideSpot && p.hideSpot.kind === 'closet');
+    // Character transform & articulation
+    t3.human.group.position.set(p.x, p.jumpY || 0, p.z);
+    t3.human.group.rotation.y = p.visualYaw;
+    t3.human.group.visible = !p.hidden;
 
-    var stride = p.hidden ? 0 : Math.sin(p.walkPhase) * (p.sprinting ? 0.72 : 0.45);
-    if (p.jumpY > 0.05) stride = 0.65;
+    var stride = (p.hidden || p.jumpY > 0.04)
+      ? (p.jumpY > 0.04 ? 0.55 : 0)
+      : Math.sin(p.walkPhase) * (p.sprinting ? 0.68 : 0.42);
     t3.human.leftLeg.rotation.x = stride;
     t3.human.rightLeg.rotation.x = -stride;
-    t3.human.leftArm.rotation.x = -stride * 0.6;
-    t3.human.bodyGrp.position.y = 0.82 + Math.sin(world.elapsed * 2.5) * 0.015;
+    t3.human.leftArm.rotation.x = -stride * 0.58;
+    t3.human.bodyGrp.position.y = 0.8 + Math.sin(world.elapsed * 2.4) * 0.012;
+    t3.human.headGrp.rotation.y = Math.sin(world.elapsed * 0.9) * 0.06;
 
-    // Flashlight beam & face fill
-    var flashActive = Boolean(p.flashOn && p.battery > 0 && !(p.hidden && p.hideSpot && p.hideSpot.kind === 'closet'));
-    t3.spot.intensity = flashActive ? 16 : 0;
-    t3.human.bulbMat.emissiveIntensity = flashActive ? 1.8 : 0.1;
+    // Grounded contact shadow follows player and shrinks slightly during jump
+    var sScale = Math.max(0.55, 1 - (p.jumpY || 0) * 0.35);
+    t3.contactShadow.visible = !p.hidden;
+    t3.contactShadow.position.set(p.x, 0.025, p.z);
+    t3.contactShadow.scale.set(sScale, sScale, 1);
+
+    // Flashlight beam & gentle front face fill
+    var flashActive = Boolean(p.flashOn && p.battery > 0 && !p.hidden);
+    t3.spot.intensity = flashActive ? 14 : 0;
+    t3.human.bulbMat.emissiveIntensity = flashActive ? 1.6 : 0.08;
     var fdx = Math.cos(p.angle);
     var fdz = Math.sin(p.angle);
-    t3.spot.position.set(px + fdx * 0.35, 1.15 + (p.jumpY || 0), pz + fdz * 0.35);
-    _v3FlashTarget.set(px + fdx * 10, 0.75 + (p.jumpY || 0), pz + fdz * 10);
+    t3.spot.position.set(p.x + fdx * 0.36, 1.15 + (p.jumpY || 0), p.z + fdz * 0.36);
+    _v3FlashTarget.set(p.x + fdx * 6, 0.85 + (p.jumpY || 0), p.z + fdz * 6);
     t3.spot.target.position.copy(_v3FlashTarget);
     t3.spot.target.updateMatrixWorld();
 
-    // Soft face illumination so player's face is always crisp and readable in 3D
-    t3.faceGlow.position.set(px + fdx * 0.85, 1.75 + (p.jumpY || 0), pz + fdz * 0.85);
-    t3.faceGlow.color.setHex(world.nightmareHunt ? 0xfca5a5 : 0xffe8c2);
+    t3.faceGlow.position.set(p.x + fdx * 0.95, 1.65 + (p.jumpY || 0), p.z + fdz * 0.95);
 
-    // Watcher 3D
-    var wx = wt.x * pxToM;
-    var wz = wt.y * pxToM;
-    t3.watcher.group.position.set(wx, 0, wz);
-    t3.watcher.group.rotation.y = Math.PI / 2 - wt.angle;
-    var wStride = Math.sin(wt.walkPhase) * 0.55;
-    t3.watcher.leftLeg.rotation.x = wStride;
-    t3.watcher.rightLeg.rotation.x = -wStride;
-    var isAngry = wt.mode === 'CHASE' || world.nightmareHunt;
-    t3.watcher.eyeGlowMat.color.setHex(isAngry ? 0xef4444 : 0xfbbf24);
-    t3.watcher.eyeGlowMat.emissive.setHex(isAngry ? 0xdc2626 : 0xd97706);
+    // Third-person camera clamped inside the small room walls
+    var orbitYaw = lib3am.camMode === 'chase' ? (-Math.PI / 2 - p.angle) : lib3am.camYawOffset;
+    var dist = lib3am.camMode === 'chase' ? 3.55 : 3.35;
+    var camH = 1.48 + lib3am.camPitch * 1.45;
+    var desiredX = p.x + Math.sin(orbitYaw) * dist;
+    var desiredZ = p.z + Math.cos(orbitYaw) * dist;
+    var desiredY = camH + (p.jumpY || 0) * 0.38;
 
-    // Ghosts 3D
-    for (var gi = 0; gi < world.ghosts.length; gi++) {
-      var gh = world.ghosts[gi];
-      var gm = t3.ghostMeshes[gi];
-      if (gm) {
-        gm.position.set(gh.x * pxToM, 0.35 + Math.sin(gh.phase) * 0.22, gh.y * pxToM);
-        gm.rotation.y += 0.8 * dt;
-      }
-    }
+    desiredX = Math.max(-room.halfW + 0.45, Math.min(room.halfW - 0.45, desiredX));
+    desiredZ = Math.max(-room.halfD + 0.45, Math.min(room.halfD - 0.45, desiredZ));
+    desiredY = Math.max(0.65, Math.min(room.height - 0.45, desiredY));
 
-    // Collectibles
-    for (var pi = 0; pi < t3.pageMeshes.length; pi++) {
-      var pm = t3.pageMeshes[pi];
-      pm.mesh.visible = !pm.data.collected;
-      if (pm.mesh.visible) {
-        pm.mesh.rotation.y += 1.4 * dt;
-        pm.mesh.position.y = 0.85 + Math.sin(world.elapsed * 3 + pi) * 0.12;
-      }
-    }
-    if (t3.keyMesh) {
-      t3.keyMesh.visible = Boolean(world.keyItem && !world.keyItem.collected);
-      if (t3.keyMesh.visible) t3.keyMesh.rotation.y += 1.8 * dt;
-    }
-    for (var bi = 0; bi < t3.batteryMeshes.length; bi++) {
-      var bm = t3.batteryMeshes[bi];
-      bm.mesh.visible = !bm.data.collected;
-      if (bm.mesh.visible) bm.mesh.rotation.y += 1.2 * dt;
-    }
+    _v3CamTarget.set(p.x, 1.12 + (p.jumpY || 0) * 0.42, p.z);
+    _v3CamPos.set(desiredX, desiredY, desiredZ);
 
-    // Exit door seal color
-    if (t3.exitMat) {
-      var canExit = !world.exitSealed && p.pagesCollected >= 5 && p.hasKey;
-      t3.exitMat.color.setHex(world.exitSealed ? 0x450a0a : (canExit ? 0x15803d : 0x7f1d1d));
-      t3.exitMat.emissive.setHex(world.exitSealed ? 0x991b1b : (canExit ? 0x22c55e : 0x450a0a));
-    }
-
-    // Camera placement with exponential damping
-    var orbitYaw = lib3am.camYawOffset;
-    if (lib3am.camMode === 'chase') {
-      orbitYaw = -p.angle - Math.PI / 2;
-    }
-    var dist = lib3am.camMode === 'wide' ? 6.8 : (lib3am.camMode === 'chase' ? 4.4 : 4.0);
-    var camH = lib3am.camMode === 'wide' ? 4.4 : (lib3am.camMode === 'chase' ? 2.15 : 1.72 + lib3am.camPitch * 1.1);
-    _v3CamTarget.set(px, 1.05 + (p.jumpY || 0) * 0.5, pz);
-    _v3CamPos.set(
-      px + Math.sin(orbitYaw) * dist,
-      camH + (p.jumpY || 0) * 0.45,
-      pz + Math.cos(orbitYaw) * dist
-    );
     var alpha = 1 - Math.exp(-9.5 * dt);
     if (t3.camera.position.lengthSq() < 0.01) {
       t3.camera.position.copy(_v3CamPos);
@@ -2304,26 +1651,15 @@
   }
 
   function lib3amRenderCanvasFallback(canvas) {
-    var w = lib3am.world;
-    if (!canvas || !w) return;
+    if (!canvas) return;
     var ctx = canvas.getContext('2d');
     if (!ctx) return;
-    var p = w.player;
-    var wt = w.watcher;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.scale(w.camZoom, w.camZoom);
-    ctx.translate(-w.camX, -w.camY);
-    if (lib3am.bgCanvas) ctx.drawImage(lib3am.bgCanvas, 0, 0);
-    ctx.fillStyle = '#e2b89b';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y - (p.jumpY || 0) * 8, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(wt.x, wt.y, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    ctx.fillStyle = '#0b101b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Đang khởi tạo cảnh 3D Three.js...', canvas.width / 2, canvas.height / 2);
   }
 
   function lib3amStartLevel(levelNum) {
@@ -2485,6 +1821,12 @@
         var rotated = Boolean(lib3am.landscape && lib3amIsPortraitViewport());
         var dx = rotated ? sy : sx;
         var dy = rotated ? -sx : sy;
+        if (lib3am.camMode === 'chase' && lib3am.world) {
+          lib3am.camYawOffset = -Math.PI / 2 - lib3am.world.player.angle;
+          lib3am.camMode = 'face34';
+          var camBtn = document.getElementById('lib3am-btn-cam');
+          if (camBtn) camBtn.textContent = 'Góc: Thấy mặt';
+        }
         lib3am.camYawOffset -= dx * 0.008;
         lib3am.camPitch = Math.max(0.05, Math.min(0.95, lib3am.camPitch + dy * 0.005));
       };
@@ -2616,13 +1958,13 @@
         '<div class="lib3am-overlay">' +
         '<div class="game-controls-row">' +
         '<button type="button" class="btn btn-sm" data-lib3am-action="show-warning">Cảnh báo &amp; Cài đặt</button>' +
-        '<span class="meta-line">Thử thách Ác Mộng 3D</span>' +
+        '<span class="meta-line">Phòng đọc nhỏ 3D</span>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-lib3am-action="exit">Thoát</button>' +
         '</div>' +
         '<div class="lib3am-level-grid">' +
         LIB3AM_LEVEL_DEFS.map(function (lv) {
           var canPlay = lv.implemented;
-          var statusTxt = !lv.implemented ? 'Sắp mở' : 'Sẵn sàng · Độ khó Ác Mộng';
+          var statusTxt = !lv.implemented ? 'Sắp mở' : 'Sẵn sàng · Góc nhìn thứ ba';
           return (
             '<div class="lib3am-level-card ' + (canPlay ? 'is-unlocked' : 'is-locked') + '">' +
             '<div class="min-w-0">' +
@@ -2631,7 +1973,7 @@
             '<div class="meta-line" style="margin-top:4px;">' + esc(statusTxt) + '</div>' +
             '</div>' +
             (canPlay
-              ? '<button type="button" class="btn btn-primary btn-sm shrink-0" data-lib3am-start="' + lv.level + '">Vào thư viện</button>'
+              ? '<button type="button" class="btn btn-primary btn-sm shrink-0" data-lib3am-start="' + lv.level + '">Vào phòng</button>'
               : '<button type="button" class="btn btn-sm shrink-0" disabled>Khóa</button>') +
             '</div>'
           );
@@ -2645,38 +1987,25 @@
     if (lib3am.phase === 'PAUSED') {
       modalHtml =
         '<div class="lib3am-overlay lib3am-overlay--modal">' +
-        '<h4 class="section-title-lg no-margin">Đã tạm dừng · Cấp ' + w.def.level + '</h4>' +
-        '<p class="page-sub no-margin">Âm thanh và đồng hồ đã dừng. Chọn Tiếp tục để chơi tiếp hoặc Thoát để quay về menu.</p>' +
+        '<h4 class="section-title-lg no-margin">Đã tạm dừng · Phòng nhỏ 3D</h4>' +
+        '<p class="page-sub no-margin">Âm thanh đã dừng. Chọn Tiếp tục để khám phá tiếp hoặc Thoát để quay về menu.</p>' +
         '<div class="row center">' +
         '<button type="button" class="btn btn-primary btn-sm" data-lib3am-action="resume">Tiếp tục</button>' +
-        '<button type="button" class="btn btn-sm" data-lib3am-action="restart">Chơi lại cấp</button>' +
+        '<button type="button" class="btn btn-sm" data-lib3am-action="restart">Đặt lại phòng</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-lib3am-action="exit">Thoát</button>' +
-        '</div></div>';
-    } else if (lib3am.phase === 'GAME_OVER') {
-      modalHtml =
-        '<div class="lib3am-overlay lib3am-overlay--modal">' +
-        '<h4 class="section-title-lg no-margin" style="color:#f87171;">Bạn không thoát được...</h4>' +
-        '<p class="page-sub no-margin">' + esc(w.endReason || 'Người Gác Sách và bóng ma đã nuốt chửng bạn.') + '</p>' +
-        '<div class="meta-line">Trang sách thu được: ' + w.player.pagesCollected + '/5</div>' +
-        '<div class="row center">' +
-        '<button type="button" class="btn btn-primary btn-sm" data-lib3am-action="restart">Thử lại</button>' +
-        '<button type="button" class="btn btn-sm" data-lib3am-action="exit">Thoát</button>' +
         '</div></div>';
     }
 
-    var camLabel = lib3am.camMode === 'face34' ? 'Góc: Thấy mặt' : (lib3am.camMode === 'chase' ? 'Góc: Sau lưng' : 'Góc: Rộng');
+    var camLabel = lib3am.camMode === 'face34' ? 'Góc: Thấy mặt' : 'Góc: Sau lưng';
 
     return (
       '<div class="card game-stage-card lib3am-stage' + landCls + '">' +
       backHead +
       '<div class="lib3am-hud">' +
       '<div class="lib3am-hud-stats">' +
-      '<strong>Cấp ' + w.def.level + '</strong>' +
-      '<span class="lib3am-hud-sep">·</span><span id="lib3am-hud-pages">Trang: ' + w.player.pagesCollected + '/5</span>' +
-      '<span class="lib3am-hud-sep">·</span><span id="lib3am-hud-key">' + (w.exitSealed ? 'Cửa: NIÊM PHONG' : (w.player.hasKey ? 'Chìa khóa: Đã có' : 'Chìa khóa: Chưa')) + '</span>' +
+      '<strong>Phòng đọc nhỏ 3D</strong>' +
       '<span class="lib3am-hud-sep">·</span><span id="lib3am-hud-battery">Pin: ' + Math.ceil(w.player.battery) + '%</span>' +
       '<span class="lib3am-hud-sep">·</span><span id="lib3am-hud-stamina">Thể lực: ' + Math.round(w.player.stamina) + '%</span>' +
-      '<span class="lib3am-hud-sep">·</span><span id="lib3am-hud-time">' + lib3amFormatClock(w) + '</span>' +
       '</div>' +
       '<div class="row">' +
       '<button type="button" id="lib3am-btn-cam" class="btn btn-sm" data-lib3am-action="cam-mode">' + camLabel + '</button>' +
@@ -2693,23 +2022,27 @@
       '</div>' +
       '<div class="lib3am-touch-controls">' +
       '<div id="lib3am-joystick" class="lib3am-joystick-base" aria-label="Joystick di chuyển">' +
+      '<span class="lib3am-joy-arrow is-up" aria-hidden="true"></span>' +
+      '<span class="lib3am-joy-arrow is-down" aria-hidden="true"></span>' +
+      '<span class="lib3am-joy-arrow is-left" aria-hidden="true"></span>' +
+      '<span class="lib3am-joy-arrow is-right" aria-hidden="true"></span>' +
       '<div id="lib3am-joystick-knob" class="lib3am-joystick-knob"></div>' +
       '</div>' +
       '<div class="lib3am-touch-actions">' +
-      '<button type="button" id="lib3am-btn-sprint" class="lib3am-touch-btn" data-lib3am-action="sprint">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' +
+      '<button type="button" id="lib3am-btn-sprint" class="lib3am-touch-btn" data-lib3am-action="sprint" aria-label="Chạy">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' +
       '<span class="lib3am-btn-lbl">Chạy</span></button>' +
-      '<button type="button" id="lib3am-btn-vault" class="lib3am-touch-btn lib3am-touch-btn--vault" data-lib3am-action="vault">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17l5-5 4 4 6-7"/><polyline points="15 9 20 9 20 14"/></svg>' +
-      '<span class="lib3am-btn-lbl">Vượt rào</span></button>' +
-      '<button type="button" id="lib3am-btn-hide" class="lib3am-touch-btn" data-lib3am-action="hide">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' +
+      '<button type="button" id="lib3am-btn-vault" class="lib3am-touch-btn" data-lib3am-action="vault" aria-label="Nhảy">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V6"/><path d="M6 12l6-6 6 6"/><path d="M5 20h14"/></svg>' +
+      '<span class="lib3am-btn-lbl">Nhảy</span></button>' +
+      '<button type="button" id="lib3am-btn-hide" class="lib3am-touch-btn" data-lib3am-action="hide" aria-label="Trốn">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' +
       '<span class="lib3am-btn-lbl">Trốn</span></button>' +
-      '<button type="button" id="lib3am-btn-flash" class="lib3am-touch-btn" data-lib3am-action="flash">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>' +
+      '<button type="button" id="lib3am-btn-flash" class="lib3am-touch-btn" data-lib3am-action="flash" aria-label="Đèn">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
       '<span class="lib3am-btn-lbl">Đèn</span></button>' +
       '</div></div>' +
-      '<div class="lib3am-key-hint">WASD / Mũi tên di chuyển · Giữ Shift chạy nhanh · Space vượt rào · Kéo chuột xoay góc nhìn · E trốn · F đèn · C đổi góc camera</div>' +
+      '<div class="lib3am-key-hint">WASD / Mũi tên di chuyển · Shift chạy · Space nhảy · Kéo chuột xoay góc nhìn · E trốn · F đèn · C đổi góc</div>' +
       '</div></div>'
     );
   }
