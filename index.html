@@ -14,7 +14,7 @@
     />
     <meta name="author" content="Sublime" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f3f4f7" />
     <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -39,7 +39,7 @@
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='36' font-weight='800' fill='%23ffffff'%3ES%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23161f3f'/%3E%3Ccircle cx='49' cy='15' r='8' fill='%23aabbcf'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='35' font-weight='800' fill='%23f3f4f7'%3ES%3C/text%3E%3C/svg%3E"
     />
     <link rel="alternate icon" href="./favicon.ico" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -49,7 +49,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Nunito:wght@500;600;700;800&display=swap"
     />
 
     <link rel="stylesheet" href="./styles.css" />
@@ -64,7 +64,7 @@
           root.classList.toggle('dark', isDark);
           root.style.colorScheme = isDark ? 'dark' : 'light';
           var themeMeta = document.querySelector('meta[name="theme-color"]');
-          if (themeMeta) themeMeta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+          if (themeMeta) themeMeta.setAttribute('content', isDark ? '#10172f' : '#f3f4f7');
         } catch (e) {}
       })();
     </script>
@@ -1065,96 +1065,168 @@
       </nav>
     </div>
 
-    <!-- MODAL 1: ĐĂNG NHẬP / ĐĂNG KÝ OTP 24/24 / QUÊN MẬT KHẨU / GOOGLE -->
+    <!-- MODAL 1: ĐĂNG NHẬP / ĐĂNG KÝ OTP 24/24 / QUÊN MẬT KHẨU / GOOGLE / FACEBOOK -->
     <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-      <div class="modal-dialog">
-        <div class="modal-head">
-          <h2 id="auth-modal-title" class="modal-title">Tài khoản Sublime</h2>
-          <button type="button" class="btn btn-sm" data-close-modal="auth-modal">Đóng</button>
+      <div class="modal-dialog auth-modal-dialog">
+        <div class="modal-head auth-modal-head">
+          <div class="auth-head-brand">
+            <span class="auth-brand-mark" aria-hidden="true">S</span>
+            <div class="auth-head-copy">
+              <h2 id="auth-modal-title" class="modal-title">Chào mừng trở lại</h2>
+              <p id="auth-modal-subtitle" class="auth-subtitle">Đăng nhập để lưu hồ sơ, nhân vật và đồng bộ dữ liệu.</p>
+            </div>
+          </div>
+          <button type="button" class="auth-close-btn" data-close-modal="auth-modal" aria-label="Đóng" title="Đóng">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
         </div>
-        <div class="modal-body">
-          <div class="segmented-tabs tabs-tight">
-            <button type="button" class="tab-btn is-active" data-auth-tab="login">Đăng nhập</button>
-            <button type="button" class="tab-btn" data-auth-tab="register">Đăng ký OTP</button>
-            <button type="button" class="tab-btn" data-auth-tab="reset">Quên mật khẩu</button>
+        <div class="modal-body auth-modal-body">
+          <div class="segmented-tabs auth-tabs" role="tablist" aria-label="Chế độ tài khoản">
+            <button type="button" role="tab" aria-selected="true" class="tab-btn is-active" data-auth-tab="login">Đăng nhập</button>
+            <button type="button" role="tab" aria-selected="false" class="tab-btn" data-auth-tab="register">Đăng ký OTP</button>
+            <button type="button" role="tab" aria-selected="false" class="tab-btn" data-auth-tab="reset">Quên mật khẩu</button>
           </div>
 
-          <button type="button" id="auth-google-btn" class="btn btn-google">Tiếp tục với Google</button>
-          <div class="auth-divider">hoặc sử dụng Email &amp; Mật khẩu</div>
+          <div id="auth-status-banner" class="auth-status-banner hidden" role="alert" aria-live="polite"></div>
+          <div id="auth-open-tab-row" class="auth-open-tab-row hidden">
+            <a id="auth-open-tab-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Mở trang trong tab mới để đăng nhập</a>
+          </div>
+
+          <div class="auth-form-card">
 
           <!-- Form Đăng nhập -->
-          <form id="auth-login-form" class="stack-sm">
+          <form id="auth-login-form" class="stack-sm auth-form-panel" novalidate>
             <div class="field">
               <label for="login-email">Email</label>
-              <input id="login-email" type="email" class="input" required placeholder="email@example.com" />
+              <input id="login-email" type="email" class="input" required autocomplete="email" placeholder="email@example.com" />
             </div>
             <div class="field">
-              <label for="login-password">Mật khẩu</label>
-              <input id="login-password" type="password" class="input" required placeholder="Nhập mật khẩu..." />
+              <label for="login-password">
+                <span>Mật khẩu</span>
+                <button type="button" class="auth-link-btn" data-auth-switch="reset">Quên mật khẩu?</button>
+              </label>
+              <div class="password-wrap">
+                <input id="login-password" type="password" class="input" required autocomplete="current-password" placeholder="Nhập mật khẩu..." />
+                <button type="button" class="pw-toggle-btn" data-toggle-pw="login-password" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                  <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
             </div>
-            <button type="submit" class="btn btn-primary">Đăng nhập</button>
+            <button type="submit" id="login-submit-btn" class="btn btn-primary auth-submit-btn">Đăng nhập</button>
+            <p class="auth-switch-line">Chưa có tài khoản? <button type="button" class="auth-link-btn" data-auth-switch="register">Đăng ký bằng OTP</button></p>
           </form>
 
           <!-- Form Đăng ký OTP 24/24 -->
-          <form id="auth-register-form" class="stack-sm hidden">
+          <form id="auth-register-form" class="stack-sm auth-form-panel hidden" novalidate>
             <div class="field">
               <label for="reg-name">Tên hiển thị</label>
-              <input id="reg-name" type="text" class="input" required minlength="2" maxlength="80" placeholder="Tên của bạn..." />
+              <input id="reg-name" type="text" class="input" required minlength="2" maxlength="80" autocomplete="name" placeholder="Tên của bạn..." />
             </div>
             <div class="field">
               <label for="reg-email">Email</label>
-              <div class="row">
-                <input id="reg-email" type="email" class="input flex-input" required placeholder="email@example.com" />
-                <button type="button" id="reg-send-otp-btn" class="btn btn-sm">Nhận mã OTP</button>
+              <div class="auth-inline-row">
+                <input id="reg-email" type="email" class="input flex-input" required autocomplete="email" placeholder="email@example.com" />
+                <button type="button" id="reg-send-otp-btn" class="btn btn-sm auth-otp-btn">Nhận mã OTP</button>
               </div>
+              <span class="auth-hint">Kiểm tra cả hộp thư Rác / Spam nếu chưa thấy email mã OTP.</span>
             </div>
             <div id="reg-bot-otp-box" class="warn-box hidden"></div>
             <div class="field">
               <label for="reg-otp">Mã OTP (6 số)</label>
-              <input id="reg-otp" type="text" class="input mono" required maxlength="6" placeholder="000000" />
+              <input id="reg-otp" type="text" class="input mono auth-otp-input" required maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="••••••" />
             </div>
-            <div class="two-col">
+            <div class="auth-pw-grid">
               <div class="field">
                 <label for="reg-password">Mật khẩu</label>
-                <input id="reg-password" type="password" class="input" required minlength="6" placeholder="Tối thiểu 6 ký tự" />
+                <div class="password-wrap">
+                  <input id="reg-password" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" />
+                  <button type="button" class="pw-toggle-btn" data-toggle-pw="reg-password" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                    <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
               </div>
               <div class="field">
                 <label for="reg-confirm">Xác nhận mật khẩu</label>
-                <input id="reg-confirm" type="password" class="input" required minlength="6" placeholder="Nhập lại mật khẩu" />
+                <div class="password-wrap">
+                  <input id="reg-confirm" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="Nhập lại mật khẩu" />
+                  <button type="button" class="pw-toggle-btn" data-toggle-pw="reg-confirm" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                    <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
-            <button type="submit" class="btn btn-primary">Hoàn tất đăng ký</button>
+            <div id="reg-pw-hint" class="auth-hint hidden"></div>
+            <button type="submit" id="reg-submit-btn" class="btn btn-primary auth-submit-btn">Hoàn tất đăng ký</button>
+            <p class="auth-switch-line">Đã có tài khoản? <button type="button" class="auth-link-btn" data-auth-switch="login">Đăng nhập ngay</button></p>
           </form>
 
           <!-- Form Đặt lại mật khẩu -->
-          <form id="auth-reset-form" class="stack-sm hidden">
+          <form id="auth-reset-form" class="stack-sm auth-form-panel hidden" novalidate>
             <div class="field">
               <label for="reset-email">Email đã đăng ký</label>
-              <div class="row">
-                <input id="reset-email" type="email" class="input flex-input" required placeholder="email@example.com" />
-                <button type="button" id="reset-send-otp-btn" class="btn btn-sm">Gửi OTP Email</button>
+              <div class="auth-inline-row">
+                <input id="reset-email" type="email" class="input flex-input" required autocomplete="email" placeholder="email@example.com" />
+                <button type="button" id="reset-send-otp-btn" class="btn btn-sm auth-otp-btn">Gửi OTP</button>
               </div>
+              <span class="auth-hint">Chỉ áp dụng cho tài khoản đã thiết lập mật khẩu riêng.</span>
             </div>
             <div id="reset-otp-status" class="warn-box hidden"></div>
             <div class="field">
               <label for="reset-otp">Mã OTP (6 số)</label>
-              <input id="reset-otp" type="text" class="input mono" required maxlength="6" placeholder="000000" />
+              <input id="reset-otp" type="text" class="input mono auth-otp-input" required maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="••••••" />
             </div>
-            <div class="two-col">
+            <div class="auth-pw-grid">
               <div class="field">
                 <label for="reset-new-password">Mật khẩu mới</label>
-                <input id="reset-new-password" type="password" class="input" required minlength="6" />
+                <div class="password-wrap">
+                  <input id="reset-new-password" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" />
+                  <button type="button" class="pw-toggle-btn" data-toggle-pw="reset-new-password" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                    <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
               </div>
               <div class="field">
-                <label for="reset-confirm-password">Xác nhận</label>
-                <input id="reset-confirm-password" type="password" class="input" required minlength="6" />
+                <label for="reset-confirm-password">Xác nhận mật khẩu</label>
+                <div class="password-wrap">
+                  <input id="reset-confirm-password" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="Nhập lại mật khẩu" />
+                  <button type="button" class="pw-toggle-btn" data-toggle-pw="reset-confirm-password" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                    <svg class="pw-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
-            <button type="submit" class="btn btn-primary">Đặt lại mật khẩu</button>
+            <div id="reset-pw-hint" class="auth-hint hidden"></div>
+            <button type="submit" id="reset-submit-btn" class="btn btn-primary auth-submit-btn">Đặt lại mật khẩu</button>
+            <p class="auth-switch-line">Nhớ mật khẩu rồi? <button type="button" class="auth-link-btn" data-auth-switch="login">Quay lại đăng nhập</button></p>
           </form>
+          </div>
 
-          <details id="auth-backend-config" class="mt-12">
-            <summary class="meta-line pointer">Chạy trên GitHub / web ngoài? Kết nối URL máy chủ (tùy chọn)</summary>
+          <div class="auth-divider">hoặc tiếp tục với</div>
+
+          <div class="auth-social-stack auth-social-grid">
+            <button type="button" id="auth-google-btn" class="btn btn-social btn-google">
+              <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.64v3h3.86c2.26-2.08 3.56-5.15 3.56-8.88Z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.86-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.28v3.11A12 12 0 0 0 12 24Z"/>
+                <path fill="#FBBC05" d="M5.27 14.29A7.18 7.18 0 0 1 4.9 12c0-.8.14-1.57.37-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l3.99-3.11Z"/>
+                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l3.99 3.11C6.22 6.86 8.87 4.75 12 4.75Z"/>
+              </svg>
+              <span>Google</span>
+            </button>
+            <button type="button" id="auth-facebook-btn" class="btn btn-social btn-facebook">
+              <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="12" fill="#1877F2"/>
+                <path fill="#FFFFFF" d="M15.12 15.6l.53-3.49h-3.32V9.85c0-.95.46-1.88 1.95-1.88h1.51V5s-1.37-.24-2.68-.24c-2.74 0-4.53 1.67-4.53 4.69v2.66H5.53v3.49h3.05V24a12.1 12.1 0 0 0 3.75 0v-8.4h2.79Z"/>
+              </svg>
+              <span>Facebook</span>
+            </button>
+          </div>
+
+          <details id="auth-backend-config" class="auth-backend-config">
+            <summary class="auth-config-summary">
+              <span>Kết nối máy chủ tùy chỉnh</span>
+              <svg class="auth-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
             <div class="stack-sm mt-8">
               <input id="auth-api-base-input" type="url" class="input" placeholder="https://kittenchat.onrender.com" />
               <div class="row">

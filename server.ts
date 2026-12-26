@@ -629,7 +629,7 @@ interface OtpEntry {
   logId: string;
 }
 
-type AuthSource = 'otp_email' | 'google' | 'admin';
+type AuthSource = 'otp_email' | 'google' | 'facebook' | 'admin';
 
 interface InventoryItemRecord {
   id: string;
@@ -1472,17 +1472,17 @@ function verifySessionToken(
 
 let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } = { certs: {}, expiresAt: 0 };
 
-async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
-  if (Date.now() < cachedGoogleCerts.expiresAt && Object.keys(cachedGoogleCerts.certs).length > 0) {
+async function getGoogleSecureTokenCerts(forceRefresh = false): Promise<Record<string, string>> {
+  if (!forceRefresh && Date.now() < cachedGoogleCerts.expiresAt && Object.keys(cachedGoogleCerts.certs).length > 0) {
     return cachedGoogleCerts.certs;
   }
   const resp = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com', {
     signal: AbortSignal.timeout(5000),
   });
-  if (!resp.ok) throw new Error('Không tải được chứng chỉ xác thực Google.');
+  if (!resp.ok) throw new Error('Không tải được chứng chỉ xác thực Firebase.');
   const cc = resp.headers.get('cache-control') || '';
   const maxAgeMatch = cc.match(/max-age=(\d+)/i);
-  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600_000;
+  const maxAgeMs = maxAgeMatch ? Math.max(60_000, Number(maxAgeMatch[1]) * 1000) : 3600_000;
   const certs = (await resp.json()) as Record<string, string>;
   cachedGoogleCerts = { certs, expiresAt: Date.now() + maxAgeMs };
   return certs;
@@ -1490,7 +1490,7 @@ async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
 
 async function verifyFirebaseIdToken(
   token: string
-): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+): Promise<{ uid: string; email: string; emailVerified: boolean; signInProvider: string } | null> {
   const projectId = firebasePublicConfig.projectId;
   if (!projectId) return null;
   const segments = token.split('.');
@@ -1508,14 +1508,21 @@ async function verifyFirebaseIdToken(
       iat?: number;
       email?: string;
       email_verified?: boolean;
+      firebase?: { sign_in_provider?: string };
     };
+    const nowSec = Date.now() / 1000;
     if (header.alg !== 'RS256' || !header.kid) return null;
     if (payload.aud !== projectId) return null;
     if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
-    if (!payload.sub || typeof payload.exp !== 'number' || Date.now() / 1000 >= payload.exp) return null;
+    if (!payload.sub || typeof payload.exp !== 'number' || nowSec >= payload.exp) return null;
+    if (typeof payload.iat === 'number' && payload.iat > nowSec + 300) return null;
 
-    const certs = await getGoogleSecureTokenCerts();
-    const pem = certs[header.kid];
+    let certs = await getGoogleSecureTokenCerts(false);
+    let pem = certs[header.kid];
+    if (!pem) {
+      certs = await getGoogleSecureTokenCerts(true);
+      pem = certs[header.kid];
+    }
     if (!pem) return null;
 
     const verifier = crypto.createVerify('RSA-SHA256');
@@ -1524,10 +1531,16 @@ async function verifyFirebaseIdToken(
     const ok = verifier.verify(pem, Buffer.from(segments[2], 'base64url'));
     if (!ok) return null;
 
+    const signInProvider =
+      payload.firebase && typeof payload.firebase.sign_in_provider === 'string'
+        ? payload.firebase.sign_in_provider.toLowerCase()
+        : '';
+
     return {
       uid: payload.sub,
-      email: (payload.email || '').toLowerCase(),
+      email: (payload.email || '').trim().toLowerCase(),
       emailVerified: payload.email_verified === true,
+      signInProvider,
     };
   } catch {
     return null;
@@ -1950,11 +1963,12 @@ async function requireAdminCaller(req: express.Request, res: express.Response, n
     if (acc && acc.isBanned) {
       return res.status(403).json({ error: 'Tài khoản hiện đang bị khóa (403).' });
     }
-    if (['admin', 'super_admin', 'owner'].includes(localSession.staffRole)) {
+    const effectiveRole = acc ? acc.staffRole : (localSession.staffRole as RegisteredAccount['staffRole']);
+    if (['admin', 'super_admin', 'owner'].includes(effectiveRole)) {
       (req as AdminAuthedRequest).adminCaller = {
-        uid: localSession.uid,
-        email: localSession.email,
-        staffRole: localSession.staffRole as RegisteredAccount['staffRole'],
+        uid: acc?.uid || localSession.uid,
+        email: acc?.email || localSession.email,
+        staffRole: effectiveRole,
       };
       return next();
     }
@@ -2622,9 +2636,9 @@ async function sendOtpEmailViaResend(
   otp: string,
   purpose: 'register' | 'reset',
   ttlMinutes: number
-): Promise<boolean> {
+): Promise<{ ok: boolean; status?: number; detail?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) return false;
+  if (!apiKey) return { ok: false, status: 503, detail: 'missing_key' };
   const from = process.env.RESEND_FROM_EMAIL?.trim() || 'Sublime OTP Bot <onboarding@resend.dev>';
   const subject =
     purpose === 'register'
@@ -2648,9 +2662,18 @@ async function sendOtpEmailViaResend(
       body: JSON.stringify({ from, to: [toEmail], subject, html }),
       signal: AbortSignal.timeout(7000),
     });
-    return resp.ok;
+    if (resp.ok) return { ok: true, status: resp.status };
+    let detail = '';
+    try {
+      const errBody = (await resp.json()) as { message?: string; name?: string };
+      detail = typeof errBody?.message === 'string' ? errBody.message.slice(0, 180) : '';
+    } catch {
+      detail = '';
+    }
+    console.warn(`[OTP Email] Resend rejected request (HTTP ${resp.status})`);
+    return { ok: false, status: resp.status, detail };
   } catch {
-    return false;
+    return { ok: false, status: 502, detail: 'network_error' };
   }
 }
 
@@ -2739,8 +2762,17 @@ async function createServer() {
         }
       } else {
         const existingResetAcc = serverAccounts.get(cleanEmail);
-        if (!existingResetAcc || !existingResetAcc.passwordHash || !existingResetAcc.passwordSalt) {
+        if (!existingResetAcc) {
           return res.status(404).json({ error: 'Không tìm thấy tài khoản Email đã đăng ký mật khẩu trong hệ thống.' });
+        }
+        if (existingResetAcc.isBanned) {
+          return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+        }
+        if (!existingResetAcc.passwordHash || !existingResetAcc.passwordSalt) {
+          const providerLabel = existingResetAcc.authSource === 'facebook' ? 'Facebook' : 'Google';
+          return res.status(400).json({
+            error: `Tài khoản này đăng nhập bằng ${providerLabel} và chưa đặt mật khẩu riêng. Hãy đăng nhập bằng ${providerLabel}.`,
+          });
         }
       }
 
@@ -2758,10 +2790,45 @@ async function createServer() {
       const maxAttempts = Math.max(3, Math.min(10, otpBot.maxAttempts || 5));
       const logId = `otp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
-      const sent = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
-      if (!sent) {
+      const sendResult = await sendOtpEmailViaResend(cleanEmail, code, otpPurpose, ttlMinutes);
+      if (!sendResult.ok) {
+        pushOtpLog({
+          id: logId,
+          botId: otpBot.id,
+          botName: otpBot.name,
+          recipientEmail: maskEmail(cleanEmail),
+          purpose: otpPurpose,
+          maskedCode: '••••••',
+          deliveryChannel: 'email',
+          status: 'failed',
+          createdAt: new Date().toISOString(),
+        });
+        if (sendResult.status === 401) {
+          return res.status(502).json({
+            error:
+              'Khóa RESEND_API_KEY trên máy chủ không hợp lệ hoặc đã bị thu hồi (Resend HTTP 401). Hãy kiểm tra lại biến môi trường RESEND_API_KEY.',
+          });
+        }
+        if (sendResult.status === 403) {
+          return res.status(502).json({
+            error:
+              'Dịch vụ gửi email (Resend) từ chối người nhận này vì chưa xác minh tên miền gửi (RESEND_FROM_EMAIL). Bạn có thể đăng nhập bằng Google hoặc xác minh tên miền trên Resend.',
+          });
+        }
+        if (sendResult.status === 422) {
+          return res.status(502).json({
+            error:
+              'Địa chỉ email gửi hoặc nhận không được Resend chấp nhận (HTTP 422). Hãy kiểm tra RESEND_FROM_EMAIL.',
+          });
+        }
+        if (sendResult.status === 429) {
+          return res.status(429).json({
+            error: 'Dịch vụ gửi email tạm đạt giới hạn lượt gửi (HTTP 429). Vui lòng thử lại sau ít phút.',
+          });
+        }
+        const statusHint = sendResult.status ? ` (HTTP ${sendResult.status}${sendResult.detail === 'network_error' ? ' · lỗi mạng/timeout' : ''})` : '';
         return res.status(502).json({
-          error: 'Không thể gửi email mã OTP lúc này. Vui lòng kiểm tra lại cấu hình email hoặc thử lại sau.',
+          error: `Không thể gửi email mã OTP lúc này${statusHint}. Vui lòng kiểm tra lại cấu hình email hoặc thử lại sau.`,
         });
       }
       const deliveryChannel: 'email' = 'email';
@@ -2946,26 +3013,42 @@ async function createServer() {
       if (!fbClaims || !fbClaims.email || !fbClaims.emailVerified) {
         return res.status(401).json({ error: 'Xác thực Google không hợp lệ hoặc email chưa được xác thực.' });
       }
+      if (fbClaims.signInProvider && fbClaims.signInProvider !== 'google.com') {
+        return res.status(401).json({ error: 'Token xác thực không đến từ nhà cung cấp Google.' });
+      }
       const email = fbClaims.email.toLowerCase();
+      const safeName = sanitizeText(displayName, 80);
+      const safeAvatar = safeFirestoreAvatarUrl(typeof avatarUrl === 'string' ? avatarUrl : '');
       let account: RegisteredAccount | null = serverAccounts.get(email) || null;
       if (!account) {
         account = await syncAccountFromFirestore(fbClaims.uid, email, cleanIdToken, {
-          displayName: sanitizeText(displayName, 80),
-          avatarUrl: typeof avatarUrl === 'string' ? avatarUrl.trim().slice(0, 500) : undefined,
+          displayName: safeName,
+          avatarUrl: safeAvatar || undefined,
         });
       }
       if (!account) {
         const nowIso = new Date().toISOString();
         account = createDefaultAccount({
           uid: fbClaims.uid,
-          displayName: sanitizeText(displayName, 80),
+          displayName: safeName,
           email,
-          avatarUrl: typeof avatarUrl === 'string' ? avatarUrl.trim().slice(0, 500) : '',
+          avatarUrl: safeAvatar,
           authSource: 'google',
           nowIso,
         });
         serverAccounts.set(email, account);
         persistServerAccounts();
+      } else {
+        let dirty = false;
+        if (!account.avatarUrl && safeAvatar) {
+          account.avatarUrl = safeAvatar;
+          dirty = true;
+        }
+        if ((!account.displayName || account.displayName === email.split('@')[0]) && safeName) {
+          account.displayName = safeName;
+          dirty = true;
+        }
+        if (dirty) persistServerAccounts();
       }
       if (account.isBanned) {
         return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
@@ -2984,6 +3067,104 @@ async function createServer() {
       });
     } catch {
       return res.status(500).json({ error: 'Không thể hoàn tất đăng nhập Google.' });
+    }
+  });
+
+  app.post('/api/auth/facebook', authLimiter, async (req, res) => {
+    try {
+      const { idToken, displayName, avatarUrl } = (req.body || {}) as {
+        idToken?: string;
+        displayName?: string;
+        avatarUrl?: string;
+      };
+      const cleanIdToken = typeof idToken === 'string' ? idToken.trim() : '';
+      if (!cleanIdToken) {
+        return res.status(400).json({ error: 'Thiếu Firebase ID token.' });
+      }
+      const fbClaims = await verifyFirebaseIdToken(cleanIdToken);
+      if (!fbClaims || fbClaims.signInProvider !== 'facebook.com') {
+        return res.status(401).json({ error: 'Xác thực Facebook không hợp lệ hoặc phiên đã hết hạn.' });
+      }
+
+      const safeUid = fbClaims.uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48).toLowerCase() || crypto.randomBytes(8).toString('hex');
+      const syntheticEmail = `fb-${safeUid}@facebook.local`;
+      const hasVerifiedEmail = Boolean(fbClaims.email && fbClaims.emailVerified);
+      const safeName = sanitizeText(displayName, 80);
+      const safeAvatar = safeFirestoreAvatarUrl(typeof avatarUrl === 'string' ? avatarUrl : '');
+
+      // 1) Always match returning Facebook account by Firebase UID first.
+      let account: RegisteredAccount | null = findServerAccountByUid(fbClaims.uid);
+
+      // 2) Only match/create by real email when Firebase confirms email_verified === true.
+      //    Unverified Facebook emails use a synthetic key to prevent account takeover / owner spoofing.
+      if (!account && hasVerifiedEmail) {
+        const verifiedEmail = fbClaims.email.toLowerCase();
+        account = serverAccounts.get(verifiedEmail) || null;
+        if (!account) {
+          account = await syncAccountFromFirestore(fbClaims.uid, verifiedEmail, cleanIdToken, {
+            displayName: safeName,
+            avatarUrl: safeAvatar || undefined,
+          });
+          if (account && account.authSource === 'google' && !serverAccounts.has(verifiedEmail)) {
+            account.authSource = 'facebook';
+          }
+        }
+      }
+
+      // 3) Check synthetic Facebook email slot if not matched yet.
+      if (!account) {
+        account = serverAccounts.get(syntheticEmail) || null;
+      }
+
+      if (!account) {
+        const accountEmail = hasVerifiedEmail ? fbClaims.email.toLowerCase() : syntheticEmail;
+        const nowIso = new Date().toISOString();
+        account = createDefaultAccount({
+          uid: fbClaims.uid,
+          displayName: safeName || 'Thành viên Facebook',
+          email: accountEmail,
+          avatarUrl: safeAvatar,
+          authSource: 'facebook',
+          staffRole: 'none',
+          tier: 'user',
+          creatorLevel: 'none',
+          nowIso,
+        });
+        serverAccounts.set(accountEmail, account);
+        persistServerAccounts();
+      } else {
+        let dirty = false;
+        if (!account.avatarUrl && safeAvatar) {
+          account.avatarUrl = safeAvatar;
+          dirty = true;
+        }
+        if ((!account.displayName || account.displayName === account.email.split('@')[0]) && safeName) {
+          account.displayName = safeName;
+          dirty = true;
+        }
+        if (dirty) persistServerAccounts();
+      }
+
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+      }
+
+      // Never grant owner role unless email is strictly verified by Firebase.
+      const isVerifiedOwner = hasVerifiedEmail && account.email.toLowerCase() === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
+      if (isVerifiedOwner && account.staffRole !== 'owner') {
+        account.staffRole = 'owner';
+        account.tier = 'vip_creator';
+        account.creatorLevel = 'featured';
+        persistServerAccounts();
+      }
+
+      const token = signSessionToken({ uid: account.uid, email: account.email, staffRole: account.staffRole });
+      return res.json({
+        token,
+        user: toPublicServerUser(account),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Không thể hoàn tất đăng nhập Facebook.' });
     }
   });
 
@@ -3016,6 +3197,9 @@ async function createServer() {
       if (!account) {
         return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
       }
+      if (account.isBanned) {
+        return res.status(403).json({ error: 'Tài khoản này hiện đang bị khóa bởi quản trị viên.' });
+      }
 
       const storeKey = `${cleanEmail}:reset`;
       const entry = otpStore.get(storeKey);
@@ -3037,6 +3221,10 @@ async function createServer() {
       const candidateDigest = hashOtpDigest(cleanEmail, 'reset', cleanOtp);
       if (!crypto.timingSafeEqual(candidateDigest, entry.digest)) {
         entry.attemptsLeft -= 1;
+        if (entry.attemptsLeft <= 0) {
+          otpStore.delete(storeKey);
+          if (logRow) logRow.status = 'failed';
+        }
         return res.status(400).json({ error: `Mã OTP không đúng (còn ${Math.max(0, entry.attemptsLeft)} lần thử).` });
       }
 
@@ -3346,41 +3534,45 @@ async function createServer() {
         return res.json({ ok: true, hasPassword: true, message: 'Đã cập nhật mật khẩu thành công.' });
       }
 
-      // First-time password creation for an authenticated Google account (even if profile was synced without password)
+      // First-time password creation for an authenticated Google / Facebook account
       const isOwner = caller.email === BOOTSTRAP_OWNER_EMAIL.toLowerCase();
       const { salt, hash } = hashPasswordScrypt(rawNew);
       const cleanDisplay =
         sanitizeText(displayName, 80) || existing?.displayName || caller.email.split('@')[0] || 'Thành viên Sublime';
       const nowIso = new Date().toISOString();
-      serverAccounts.set(
-        caller.email,
-        createDefaultAccount({
-          uid: existing?.uid || caller.uid,
-          displayName: cleanDisplay,
-          email: caller.email,
-          passwordSalt: salt,
-          passwordHash: hash,
-          staffRole: isOwner ? 'owner' : existing?.staffRole,
-          tier: isOwner ? 'vip_creator' : existing?.tier,
-          creatorLevel: isOwner ? 'featured' : existing?.creatorLevel,
-          gems: existing ? existing.gems : undefined,
-          coins: existing ? existing.coins : undefined,
-          level: existing ? existing.level ?? 1 : undefined,
-          xp: existing ? existing.xp ?? 0 : undefined,
-          claimedLevelRewards: existing?.claimedLevelRewards,
-          isBanned: existing?.isBanned,
-          avatarUrl: existing?.avatarUrl,
-          bio: existing?.bio,
-          authSource: existing?.authSource || 'google',
-          joinedAt: existing?.joinedAt,
-          nowIso,
-        })
-      );
+      if (existing) {
+        existing.passwordSalt = salt;
+        existing.passwordHash = hash;
+        if (!existing.displayName && cleanDisplay) existing.displayName = cleanDisplay;
+        if (isOwner) {
+          existing.staffRole = 'owner';
+          existing.tier = 'vip_creator';
+          existing.creatorLevel = 'featured';
+        }
+        existing.updatedAt = nowIso;
+        serverAccounts.set(caller.email, existing);
+      } else {
+        serverAccounts.set(
+          caller.email,
+          createDefaultAccount({
+            uid: caller.uid,
+            displayName: cleanDisplay,
+            email: caller.email,
+            passwordSalt: salt,
+            passwordHash: hash,
+            staffRole: isOwner ? 'owner' : 'none',
+            tier: isOwner ? 'vip_creator' : 'user',
+            creatorLevel: isOwner ? 'featured' : 'none',
+            authSource: 'google',
+            nowIso,
+          })
+        );
+      }
       persistServerAccounts();
       return res.status(201).json({
         ok: true,
         hasPassword: true,
-        message: 'Đã thêm mật khẩu cho tài khoản Google! Bạn có thể đăng nhập bằng cả Google hoặc Email & Mật khẩu.',
+        message: 'Đã thêm mật khẩu cho tài khoản! Bạn có thể đăng nhập bằng Email & Mật khẩu.',
       });
     } catch {
       return res.status(500).json({ error: 'Không thể cập nhật mật khẩu lúc này.' });
@@ -4855,8 +5047,8 @@ async function createServer() {
       const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
       let channel: 'email' | 'bot_inbox' = 'bot_inbox';
       if (hasResend && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        const ok = await sendOtpEmailViaResend(cleanEmail, code, 'register', bot.otpTtlMinutes);
-        if (ok) channel = 'email';
+        const resSend = await sendOtpEmailViaResend(cleanEmail, code, 'register', bot.otpTtlMinutes);
+        if (resSend.ok) channel = 'email';
       }
       const logEntry: OtpDispatchLogRecord = {
         id: `otp-test-${Date.now()}`,

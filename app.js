@@ -1029,6 +1029,8 @@
     if (isOffline()) return false;
     if (!isHttpOrigin()) return true;
     if (!err) return false;
+    // Never fall back to local browser auth when the real JSON API server responded (e.g., 404 user not found).
+    if (err.data && typeof err.data === 'object' && typeof err.data.error === 'string') return false;
     if (err.status === 404 || err.status === 405) return true;
     return err.name === 'TypeError';
   }
@@ -2398,20 +2400,20 @@
 
   function startOtpCooldown(btnEl, sec) {
     if (!btnEl) return;
-    if (state.otpCooldownTimer) {
-      window.clearInterval(state.otpCooldownTimer);
-      state.otpCooldownTimer = null;
+    if (btnEl._otpCooldownTimer) {
+      window.clearInterval(btnEl._otpCooldownTimer);
+      btnEl._otpCooldownTimer = null;
     }
     var left = Math.max(10, Number(sec) || 45);
     var defaultLabel = btnEl.getAttribute('data-default-label') || btnEl.textContent;
     btnEl.setAttribute('data-default-label', defaultLabel);
     btnEl.disabled = true;
     btnEl.textContent = 'Chờ ' + left + 's';
-    state.otpCooldownTimer = window.setInterval(function () {
+    btnEl._otpCooldownTimer = window.setInterval(function () {
       left -= 1;
       if (left <= 0) {
-        window.clearInterval(state.otpCooldownTimer);
-        state.otpCooldownTimer = null;
+        window.clearInterval(btnEl._otpCooldownTimer);
+        btnEl._otpCooldownTimer = null;
         btnEl.disabled = false;
         btnEl.textContent = defaultLabel;
       } else {
@@ -7617,46 +7619,235 @@
   }
 
   // --- Auth Handlers ---
+  function setAuthStatus(message, isSuccess) {
+    var el = document.getElementById('auth-status-banner');
+    if (!el) return;
+    if (!message) {
+      el.textContent = '';
+      el.classList.add('hidden');
+      el.classList.remove('is-success');
+      return;
+    }
+    el.textContent = String(message);
+    el.classList.toggle('is-success', Boolean(isSuccess));
+    el.classList.remove('hidden');
+  }
+
+  function clearAuthStatus() {
+    setAuthStatus('', false);
+    var tabRow = document.getElementById('auth-open-tab-row');
+    if (tabRow) tabRow.classList.add('hidden');
+  }
+
+  function showAuthFail(message, displayMessage) {
+    setAuthStatus(displayMessage || message, false);
+    toast(message, 'error');
+  }
+
+  function showOpenTabHelperIfIframe() {
+    var tabRow = document.getElementById('auth-open-tab-row');
+    var tabLink = document.getElementById('auth-open-tab-link');
+    if (!tabRow || !tabLink) return;
+    var inIframe = false;
+    try {
+      inIframe = typeof window !== 'undefined' && window.self !== window.top;
+    } catch (_e) {
+      inIframe = true;
+    }
+    if (inIframe && typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {
+      tabLink.setAttribute('href', location.href);
+      tabRow.classList.remove('hidden');
+    } else {
+      tabRow.classList.add('hidden');
+    }
+  }
+
+  function resetAuthPasswordVisibility() {
+    var modal = document.getElementById('auth-modal');
+    if (!modal) return;
+    modal.querySelectorAll('[data-toggle-pw]').forEach(function (btn) {
+      var targetId = btn.getAttribute('data-toggle-pw');
+      var inp = targetId ? document.getElementById(targetId) : null;
+      if (inp) inp.type = 'password';
+      btn.classList.remove('is-visible');
+      btn.setAttribute('aria-label', 'Hiện mật khẩu');
+    });
+  }
+
+  function updatePasswordPairHint(pwId, confirmId, hintId) {
+    var pwEl = document.getElementById(pwId);
+    var cfEl = document.getElementById(confirmId);
+    var hintEl = document.getElementById(hintId);
+    if (!pwEl || !cfEl || !hintEl) return;
+    var pw = pwEl.value || '';
+    var cf = cfEl.value || '';
+    hintEl.classList.remove('is-error', 'is-ok', 'hidden');
+    if (!pw && !cf) {
+      hintEl.textContent = '';
+      hintEl.classList.add('hidden');
+      return;
+    }
+    if (pw.length < 6) {
+      hintEl.textContent = 'Mật khẩu cần tối thiểu 6 ký tự (hiện có ' + pw.length + ').';
+      hintEl.classList.add('is-error');
+      return;
+    }
+    if (cf && pw !== cf) {
+      hintEl.textContent = 'Mật khẩu xác nhận chưa khớp.';
+      hintEl.classList.add('is-error');
+      return;
+    }
+    if (cf && pw === cf) {
+      hintEl.textContent = 'Mật khẩu hợp lệ và đã khớp.';
+      hintEl.classList.add('is-ok');
+      return;
+    }
+    hintEl.textContent = '';
+    hintEl.classList.add('hidden');
+  }
+
   function switchAuthTab(tab) {
+    var prevLoginEmail = (document.getElementById('login-email') || {}).value || '';
+    var prevRegEmail = (document.getElementById('reg-email') || {}).value || '';
+    var prevResetEmail = (document.getElementById('reset-email') || {}).value || '';
+    var sharedEmail = (prevLoginEmail || prevRegEmail || prevResetEmail).trim();
     state.authTab = tab;
+    clearAuthStatus();
+    resetAuthPasswordVisibility();
+    var tabMeta = {
+      login: {
+        title: 'Chào mừng trở lại',
+        subtitle: 'Đăng nhập để lưu hồ sơ, nhân vật và đồng bộ dữ liệu.'
+      },
+      register: {
+        title: 'Tạo tài khoản mới',
+        subtitle: 'Xác minh email bằng mã OTP 6 số chỉ trong vài giây.'
+      },
+      reset: {
+        title: 'Khôi phục mật khẩu',
+        subtitle: 'Nhận mã OTP qua email để đặt lại mật khẩu an toàn.'
+      }
+    };
+    var meta = tabMeta[tab] || tabMeta.login;
+    var titleEl = document.getElementById('auth-modal-title');
+    var subEl = document.getElementById('auth-modal-subtitle');
+    if (titleEl) titleEl.textContent = meta.title;
+    if (subEl) subEl.textContent = meta.subtitle;
     document.querySelectorAll('[data-auth-tab]').forEach(function (b) {
-      b.classList.toggle('is-active', b.getAttribute('data-auth-tab') === tab);
+      var active = b.getAttribute('data-auth-tab') === tab;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     document.getElementById('auth-login-form').classList.toggle('hidden', tab !== 'login');
     document.getElementById('auth-register-form').classList.toggle('hidden', tab !== 'register');
     document.getElementById('auth-reset-form').classList.toggle('hidden', tab !== 'reset');
+    if (sharedEmail) {
+      if (tab === 'login' && !prevLoginEmail) document.getElementById('login-email').value = sharedEmail;
+      if (tab === 'register' && !prevRegEmail) document.getElementById('reg-email').value = sharedEmail;
+      if (tab === 'reset' && !prevResetEmail) document.getElementById('reset-email').value = sharedEmail;
+    }
   }
 
-  async function handleGoogleLogin() {
+  var sublimeFirebaseCache = null;
+  var socialAuthInFlight = false;
+
+  function setAuthBtnBusy(btnEl, busy, busyLabel) {
+    if (!btnEl) return;
+    if (busy) {
+      if (!btnEl.getAttribute('data-idle-html')) {
+        btnEl.setAttribute('data-idle-html', btnEl.innerHTML);
+      }
+      btnEl.disabled = true;
+      btnEl.textContent = busyLabel || 'Đang xử lý...';
+    } else {
+      btnEl.disabled = false;
+      var idleHtml = btnEl.getAttribute('data-idle-html');
+      if (idleHtml) btnEl.innerHTML = idleHtml;
+    }
+  }
+
+  async function getSublimeFirebaseClient() {
+    if (sublimeFirebaseCache) return sublimeFirebaseCache;
+    var cfg = await apiFetch('/api/auth/firebase-config');
+    var fbAppMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js');
+    var fbAuthMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js');
+    var app = fbAppMod.getApps().length ? fbAppMod.getApps()[0] : fbAppMod.initializeApp(cfg);
+    var auth = fbAuthMod.getAuth(app);
+    window.__sublimeFirebaseSignOut = function () { return fbAuthMod.signOut(auth); };
+    sublimeFirebaseCache = { cfg: cfg, app: app, auth: auth, fbAuthMod: fbAuthMod };
+    return sublimeFirebaseCache;
+  }
+
+  function handleSocialAuthError(err, providerLabel, consoleHint) {
+    var code = (err && err.code) || '';
+    var host = typeof location !== 'undefined' && location.hostname ? location.hostname : '';
+    var msg = '';
+    if (code === 'auth/popup-blocked') {
+      msg = 'Trình duyệt đang chặn cửa sổ bật lên của ' + providerLabel + '. Hãy cho phép popup, mở bằng Chrome ngoài, hoặc dùng Đăng ký OTP / Email.';
+    } else if (code === 'auth/unauthorized-domain') {
+      msg = 'Tên miền "' + host + '" chưa được thêm vào Firebase Console → Authentication → Settings → Authorized domains.';
+    } else if (code === 'auth/operation-not-allowed') {
+      msg = 'Chưa bật nhà cung cấp ' + providerLabel + ' trong Firebase Console → Authentication → Sign-in method' + (consoleHint ? ' (' + consoleHint + ').' : '.');
+    } else if (code === 'auth/popup-closed-by-user') {
+      msg = 'Bạn đã đóng cửa sổ đăng nhập ' + providerLabel + '.';
+    } else if (code === 'auth/cancelled-popup-request') {
+      msg = 'Cửa sổ đăng nhập trước đó đang mở hoặc đã bị hủy. Vui lòng thử lại.';
+    } else if (code === 'auth/account-exists-with-different-credential') {
+      msg = 'Email này đã được liên kết với phương thức đăng nhập khác (Google / Facebook / Email). Hãy đăng nhập bằng phương thức ban đầu.';
+    } else if (code === 'auth/network-request-failed') {
+      msg = 'Không thể kết nối tới dịch vụ xác thực ' + providerLabel + '. Vui lòng kiểm tra kết nối mạng.';
+    } else if (code === 'auth/too-many-requests') {
+      msg = 'Bạn thử đăng nhập quá nhiều lần. Vui lòng chờ một lát rồi thử lại.';
+    } else if (err && err.status === 404 && !(err.data && err.data.error)) {
+      msg = 'Máy chủ chưa có cấu hình Firebase Web (/api/auth/firebase-config). Hãy kiểm tra file firebase-applet-config.json.';
+    } else {
+      msg = (err && err.message) || 'Không thể đăng nhập bằng ' + providerLabel + ' lúc này. Vui lòng thử lại hoặc dùng Email & Mật khẩu.';
+    }
+    var displayMsg = code ? (msg + ' (' + code + ')') : msg;
+    if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || code === 'auth/unauthorized-domain') {
+      showOpenTabHelperIfIframe();
+    }
+    setAuthStatus(displayMsg, false);
+    toast(msg, 'error');
+  }
+
+  async function runSocialLogin(providerKey) {
+    var isFacebook = providerKey === 'facebook';
+    var providerLabel = isFacebook ? 'Facebook' : 'Google';
+    var endpoint = isFacebook ? '/api/auth/facebook' : '/api/auth/google';
+    if (socialAuthInFlight) return;
     if (isOffline()) {
-      toast('Đang ngoại tuyến. Vui lòng kết nối mạng để đăng nhập Google.', 'error');
+      var offMsg = 'Đang ngoại tuyến. Vui lòng kết nối mạng để đăng nhập ' + providerLabel + '.';
+      setAuthStatus(offMsg, false);
+      toast(offMsg, 'error');
       return;
     }
     if (!isHttpOrigin()) {
-      toast('Đăng nhập Google cần máy chủ Backend hoặc tên miền đã cấp quyền Firebase. Trên GitHub Pages / web tĩnh, bạn hãy dùng tab Đăng ký OTP hoặc Đăng nhập Email bên dưới (hoạt động không cần server), hoặc kết nối URL máy chủ.', 'error');
+      var staticMsg = 'Đăng nhập ' + providerLabel + ' cần máy chủ Backend hoặc tên miền đã cấp quyền Firebase. Trên web tĩnh, hãy dùng Đăng ký OTP / Đăng nhập Email hoặc kết nối URL máy chủ.';
+      setAuthStatus(staticMsg, false);
+      toast(staticMsg, 'error');
       return;
     }
+    clearAuthStatus();
+    var gBtn = document.getElementById('auth-google-btn');
+    var fBtn = document.getElementById('auth-facebook-btn');
+    socialAuthInFlight = true;
+    setAuthBtnBusy(isFacebook ? fBtn : gBtn, true, 'Đang mở ' + providerLabel + '...');
+    if (isFacebook ? gBtn : fBtn) (isFacebook ? gBtn : fBtn).disabled = true;
     try {
-      var cfg = await apiFetch('/api/auth/firebase-config');
-      var fbAppMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js');
-      var fbAuthMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js');
-      var fbFsMod = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
-      var app = fbAppMod.getApps().length ? fbAppMod.getApps()[0] : fbAppMod.initializeApp(cfg);
-      var auth = fbAuthMod.getAuth(app);
-      window.__sublimeFirebaseSignOut = function () { return fbAuthMod.signOut(auth); };
-      var db = cfg.firestoreDatabaseId
-        ? fbFsMod.getFirestore(app, cfg.firestoreDatabaseId)
-        : fbFsMod.getFirestore(app);
-      var provider = new fbAuthMod.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      var cred = await fbAuthMod.signInWithPopup(auth, provider);
+      var client = await getSublimeFirebaseClient();
+      var fbAuthMod = client.fbAuthMod;
+      var provider = isFacebook
+        ? new fbAuthMod.FacebookAuthProvider()
+        : new fbAuthMod.GoogleAuthProvider();
+      if (isFacebook) {
+        provider.addScope('email');
+      } else {
+        provider.setCustomParameters({ prompt: 'select_account' });
+      }
+      var cred = await fbAuthMod.signInWithPopup(client.auth, provider);
       var idToken = await cred.user.getIdToken();
-      fbFsMod.getDocFromServer(fbFsMod.doc(db, 'test', 'connection')).catch(function (fsErr) {
-        if (fsErr && fsErr.message && fsErr.message.indexOf('the client is offline') !== -1) {
-          console.error('Please check your Firebase configuration.');
-        }
-      });
-      var authRes = await apiFetch('/api/auth/google', {
+      var authRes = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -7671,26 +7862,29 @@
       if (authRes && authRes.user) {
         applyServerUser(authRes.user);
       }
+      clearAuthStatus();
       closeModal('auth-modal');
-      toast('Đăng nhập Google thành công!', 'success');
+      toast('Đăng nhập ' + providerLabel + ' thành công!', 'success');
       renderAll();
     } catch (err) {
-      var code = (err && err.code) || '';
-      var host = typeof location !== 'undefined' && location.hostname ? location.hostname : '';
-      if (code === 'auth/popup-blocked') {
-        toast('Trình duyệt đang chặn cửa sổ bật lên của Google. Hãy cho phép popup, mở trang bằng Chrome ngoài, hoặc dùng Đăng ký OTP / Email.', 'error');
-      } else if (code === 'auth/unauthorized-domain') {
-        toast('Tên miền "' + host + '" chưa được thêm vào Firebase Console → Authentication → Settings → Authorized domains.', 'error');
-      } else if (code === 'auth/operation-not-allowed') {
-        toast('Chưa bật nhà cung cấp Google trong Firebase Console → Authentication → Sign-in method.', 'error');
-      } else if (code === 'auth/popup-closed-by-user') {
-        toast('Bạn đã đóng cửa sổ đăng nhập Google.', 'error');
-      } else if (err && err.status === 404) {
-        toast('Máy chủ chưa có cấu hình Firebase Web (/api/auth/firebase-config). Hãy kiểm tra file firebase-applet-config.json trên GitHub/Render.', 'error');
-      } else {
-        toast((err && err.message) || 'Không thể đăng nhập bằng Google lúc này. Hãy thử lại sau khi máy chủ thức dậy hoặc dùng Đăng ký OTP / Email.', 'error');
-      }
+      handleSocialAuthError(
+        err,
+        providerLabel,
+        isFacebook ? 'cần App ID & App Secret từ Meta Developer' : ''
+      );
+    } finally {
+      socialAuthInFlight = false;
+      setAuthBtnBusy(gBtn, false);
+      setAuthBtnBusy(fBtn, false);
     }
+  }
+
+  function handleGoogleLogin() {
+    return runSocialLogin('google');
+  }
+
+  function handleFacebookLogin() {
+    return runSocialLogin('facebook');
   }
 
   // --- Excel & CSV Export ---
@@ -8087,7 +8281,7 @@
         document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
         localStorage.setItem(STORAGE_KEYS.theme, nextDark ? 'dark' : 'light');
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', nextDark ? '#09090b' : '#ffffff');
+        if (meta) meta.setAttribute('content', nextDark ? '#10172f' : '#f3f4f7');
         renderTopAndSidebar();
         if (state.view === 'create' && state.createTab === 'html') updateHtmlSandboxPreview();
         if (state.view === 'character') renderCharacterDetail();
@@ -9300,15 +9494,62 @@
       });
     }
 
-    document.getElementById('auth-google-btn').addEventListener('click', handleGoogleLogin);
+    var googleAuthBtn = document.getElementById('auth-google-btn');
+    if (googleAuthBtn) googleAuthBtn.addEventListener('click', handleGoogleLogin);
+    var facebookAuthBtn = document.getElementById('auth-facebook-btn');
+    if (facebookAuthBtn) facebookAuthBtn.addEventListener('click', handleFacebookLogin);
+
+    // Quick switch links inside auth modal
+    document.querySelectorAll('[data-auth-switch]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextTab = btn.getAttribute('data-auth-switch');
+        if (nextTab) switchAuthTab(nextTab);
+      });
+    });
+
+    // Show / hide password toggles inside auth modal
+    document.querySelectorAll('#auth-modal [data-toggle-pw]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var targetId = btn.getAttribute('data-toggle-pw');
+        var inp = targetId ? document.getElementById(targetId) : null;
+        if (!inp) return;
+        var reveal = inp.type === 'password';
+        inp.type = reveal ? 'text' : 'password';
+        btn.classList.toggle('is-visible', reveal);
+        btn.setAttribute('aria-label', reveal ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+      });
+    });
+
+    // Digits-only sanitization for OTP inputs
+    ['reg-otp', 'reset-otp'].forEach(function (id) {
+      var otpEl = document.getElementById(id);
+      if (!otpEl) return;
+      otpEl.addEventListener('input', function () {
+        var digits = otpEl.value.replace(/\D/g, '').slice(0, 6);
+        if (otpEl.value !== digits) otpEl.value = digits;
+      });
+    });
+
+    // Live password match & length feedback
+    ['reg-password', 'reg-confirm'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', function () { updatePasswordPairHint('reg-password', 'reg-confirm', 'reg-pw-hint'); });
+    });
+    ['reset-new-password', 'reset-confirm-password'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', function () { updatePasswordPairHint('reset-new-password', 'reset-confirm-password', 'reset-pw-hint'); });
+    });
+
     document.getElementById('reg-send-otp-btn').addEventListener('click', async function () {
+      clearAuthStatus();
       if (isOffline()) {
-        toast('Đang ngoại tuyến. Đăng ký và gửi mã OTP cần kết nối mạng.', 'error');
+        showAuthFail('Đang ngoại tuyến. Đăng ký và gửi mã OTP cần kết nối mạng.');
         return;
       }
       var btn = document.getElementById('reg-send-otp-btn');
+      if (btn.disabled) return;
       var email = document.getElementById('reg-email').value.trim().toLowerCase();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email hợp lệ.', 'error'); return; }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showAuthFail('Vui lòng nhập email hợp lệ.'); return; }
 
       function issueLocalRegisterOtp() {
         var map = getLocalAuthMap();
@@ -9331,6 +9572,10 @@
         return;
       }
 
+      btn.disabled = true;
+      var prevLabel = btn.getAttribute('data-default-label') || btn.textContent;
+      btn.setAttribute('data-default-label', prevLabel);
+      btn.textContent = 'Đang gửi...';
       try {
         var res = await apiFetch('/api/auth/otp/send', {
           method: 'POST',
@@ -9342,30 +9587,37 @@
         startOtpCooldown(btn, res.cooldownSec || 45);
         toast('Đã gửi mã OTP!', 'success');
       } catch (err) {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
         if (shouldFallbackStaticAuth(err)) {
           issueLocalRegisterOtp();
         } else {
+          setAuthStatus(err.message, false);
           toast(err.message, 'error');
         }
       }
     });
+
     document.getElementById('auth-register-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      clearAuthStatus();
       if (isOffline()) {
-        toast('Đang ngoại tuyến. Đăng ký tài khoản cần kết nối mạng.', 'error');
+        showAuthFail('Đang ngoại tuyến. Đăng ký tài khoản cần kết nối mạng.');
         return;
       }
       var name = document.getElementById('reg-name').value.trim();
       var email = document.getElementById('reg-email').value.trim().toLowerCase();
-      var otp = document.getElementById('reg-otp').value.trim();
+      var otp = document.getElementById('reg-otp').value.replace(/\D/g, '');
       var password = document.getElementById('reg-password').value;
       var confirmPassword = document.getElementById('reg-confirm').value;
 
+      if (name.length < 2) { showAuthFail('Tên hiển thị phải có ít nhất 2 ký tự.'); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showAuthFail('Email không hợp lệ.'); return; }
+      if (!/^\d{6}$/.test(otp)) { showAuthFail('Mã OTP phải gồm đúng 6 chữ số.'); return; }
+      if (password.length < 6 || password.length > 128) { showAuthFail('Mật khẩu phải từ 6 đến 128 ký tự.'); return; }
+      if (password !== confirmPassword) { showAuthFail('Mật khẩu xác nhận không khớp.'); return; }
+
       async function completeLocalRegister() {
-        if (name.length < 2) { toast('Tên hiển thị phải có ít nhất 2 ký tự.', 'error'); return; }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Email không hợp lệ.', 'error'); return; }
-        if (password.length < 6) { toast('Mật khẩu phải từ 6 ký tự trở lên.', 'error'); return; }
-        if (password !== confirmPassword) { toast('Mật khẩu xác nhận không khớp.', 'error'); return; }
         var map = getLocalAuthMap();
         if (map[email]) { toast('Email này đã tồn tại trên trình duyệt. Hãy chuyển sang tab Đăng nhập.', 'error'); return; }
         var pending = localPendingOtp[email + ':register'];
@@ -9373,7 +9625,7 @@
           toast('Mã OTP không đúng hoặc đã hết hạn.', 'error');
           return;
         }
-        if (!pending && !/^\d{6}$/.test(otp)) {
+        if (!pending) {
           toast('Vui lòng bấm Nhận mã OTP để lấy mã xác thực 6 số.', 'error');
           return;
         }
@@ -9412,6 +9664,8 @@
         return;
       }
 
+      var submitBtn = document.getElementById('reg-submit-btn');
+      setAuthBtnBusy(submitBtn, true, 'Đang đăng ký...');
       try {
         var res = await apiFetch('/api/auth/register', {
           method: 'POST',
@@ -9426,6 +9680,9 @@
         if (res.token && res.user) {
           setAuthToken(res.token);
           applyServerUser(res.user);
+          document.getElementById('auth-register-form').reset();
+          var regBox = document.getElementById('reg-bot-otp-box');
+          if (regBox) { regBox.textContent = ''; regBox.classList.add('hidden'); }
           closeModal('auth-modal');
           toast('Đăng ký thành công!', 'success');
           renderAll();
@@ -9434,18 +9691,31 @@
         if (shouldFallbackStaticAuth(err)) {
           await completeLocalRegister();
         } else {
+          setAuthStatus(err.message, false);
           toast(err.message, 'error');
         }
+      } finally {
+        setAuthBtnBusy(submitBtn, false);
       }
     });
+
     document.getElementById('auth-login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      clearAuthStatus();
       if (isOffline()) {
-        toast('Đang ngoại tuyến. Đăng nhập tài khoản cần kết nối mạng.', 'error');
+        showAuthFail('Đang ngoại tuyến. Đăng nhập tài khoản cần kết nối mạng.');
         return;
       }
       var email = document.getElementById('login-email').value.trim().toLowerCase();
       var password = document.getElementById('login-password').value;
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAuthFail('Vui lòng nhập email hợp lệ.');
+        return;
+      }
+      if (!password) {
+        showAuthFail('Vui lòng nhập mật khẩu.');
+        return;
+      }
 
       async function completeLocalLogin() {
         var map = getLocalAuthMap();
@@ -9472,6 +9742,8 @@
         return;
       }
 
+      var submitBtn = document.getElementById('login-submit-btn');
+      setAuthBtnBusy(submitBtn, true, 'Đang đăng nhập...');
       try {
         var res = await apiFetch('/api/auth/login', {
           method: 'POST',
@@ -9483,6 +9755,7 @@
         if (res.token && res.user) {
           setAuthToken(res.token);
           applyServerUser(res.user);
+          document.getElementById('login-password').value = '';
           closeModal('auth-modal');
           toast('Đăng nhập thành công!', 'success');
           renderAll();
@@ -9491,18 +9764,24 @@
         if (shouldFallbackStaticAuth(err)) {
           await completeLocalLogin();
         } else {
+          setAuthStatus(err.message, false);
           toast(err.message, 'error');
         }
+      } finally {
+        setAuthBtnBusy(submitBtn, false);
       }
     });
+
     document.getElementById('reset-send-otp-btn').addEventListener('click', async function () {
+      clearAuthStatus();
       if (isOffline()) {
-        toast('Đang ngoại tuyến. Gửi OTP đặt lại mật khẩu cần kết nối mạng.', 'error');
+        showAuthFail('Đang ngoại tuyến. Gửi OTP đặt lại mật khẩu cần kết nối mạng.');
         return;
       }
       var btn = document.getElementById('reset-send-otp-btn');
+      if (btn.disabled) return;
       var email = document.getElementById('reset-email').value.trim().toLowerCase();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Vui lòng nhập email đã đăng ký.', 'error'); return; }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showAuthFail('Vui lòng nhập email đã đăng ký.'); return; }
 
       function issueLocalResetOtp() {
         var map = getLocalAuthMap();
@@ -9527,6 +9806,10 @@
         return;
       }
 
+      btn.disabled = true;
+      var prevLabel = btn.getAttribute('data-default-label') || btn.textContent;
+      btn.setAttribute('data-default-label', prevLabel);
+      btn.textContent = 'Đang gửi...';
       try {
         var res = await apiFetch('/api/auth/otp/send', { method: 'POST', body: JSON.stringify({ email: email, purpose: 'reset' }) });
         var stBox = document.getElementById('reset-otp-status');
@@ -9537,23 +9820,33 @@
         startOtpCooldown(btn, res.cooldownSec || 45);
         toast('Đã gửi mã OTP đặt lại mật khẩu qua Email.', 'success');
       } catch (err) {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
         if (shouldFallbackStaticAuth(err)) {
           issueLocalResetOtp();
         } else {
+          setAuthStatus(err.message, false);
           toast(err.message, 'error');
         }
       }
     });
+
     document.getElementById('auth-reset-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      clearAuthStatus();
       if (isOffline()) {
-        toast('Đang ngoại tuyến. Đặt lại mật khẩu cần kết nối mạng.', 'error');
+        showAuthFail('Đang ngoại tuyến. Đặt lại mật khẩu cần kết nối mạng.');
         return;
       }
       var email = document.getElementById('reset-email').value.trim().toLowerCase();
-      var otp = document.getElementById('reset-otp').value.trim();
+      var otp = document.getElementById('reset-otp').value.replace(/\D/g, '');
       var newPassword = document.getElementById('reset-new-password').value;
       var confirmPassword = document.getElementById('reset-confirm-password').value;
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showAuthFail('Email không hợp lệ.'); return; }
+      if (!/^\d{6}$/.test(otp)) { showAuthFail('Mã OTP phải gồm đúng 6 chữ số.'); return; }
+      if (newPassword.length < 6 || newPassword.length > 128) { showAuthFail('Mật khẩu mới phải từ 6 đến 128 ký tự.'); return; }
+      if (newPassword !== confirmPassword) { showAuthFail('Mật khẩu xác nhận không khớp.'); return; }
 
       async function completeLocalReset() {
         var map = getLocalAuthMap();
@@ -9561,12 +9854,13 @@
         var pending = localPendingOtp[email + ':reset'];
         if (!record) { toast('Không tìm thấy tài khoản cục bộ.', 'error'); return; }
         if (!pending || Date.now() > pending.expiresAt || otp !== pending.code) { toast('Mã OTP không đúng hoặc đã hết hạn.', 'error'); return; }
-        if (newPassword.length < 6 || newPassword !== confirmPassword) { toast('Mật khẩu mới không hợp lệ hoặc không khớp.', 'error'); return; }
         delete localPendingOtp[email + ':reset'];
         var salt = uid('salt');
         record.salt = salt;
         record.hash = await hashLocalPassword(email, newPassword, salt);
         saveLocalAuthMap(map);
+        document.getElementById('auth-reset-form').reset();
+        document.getElementById('login-email').value = email;
         toast('Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.', 'success');
         switchAuthTab('login');
       }
@@ -9576,6 +9870,8 @@
         return;
       }
 
+      var submitBtn = document.getElementById('reset-submit-btn');
+      setAuthBtnBusy(submitBtn, true, 'Đang cập nhật...');
       try {
         await apiFetch('/api/auth/reset-password', {
           method: 'POST',
@@ -9586,14 +9882,21 @@
             confirmPassword: confirmPassword
           })
         });
+        document.getElementById('auth-reset-form').reset();
+        var stBox = document.getElementById('reset-otp-status');
+        if (stBox) { stBox.textContent = ''; stBox.classList.add('hidden'); }
+        document.getElementById('login-email').value = email;
         toast('Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.', 'success');
         switchAuthTab('login');
       } catch (err) {
         if (shouldFallbackStaticAuth(err)) {
           await completeLocalReset();
         } else {
+          setAuthStatus(err.message, false);
           toast(err.message, 'error');
         }
+      } finally {
+        setAuthBtnBusy(submitBtn, false);
       }
     });
 

@@ -4,7 +4,18 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
   const isPagesBuild = process.env.GITHUB_PAGES === 'true';
-  const rawApiBase = String(process.env.VITE_API_BASE || '').trim().replace(/\/+$/, '');
+  const rawCandidate = String(process.env.VITE_API_BASE || '').trim().replace(/\/+$/, '');
+  let rawApiBase = '';
+  if (rawCandidate) {
+    try {
+      const parsed = new URL(rawCandidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        rawApiBase = parsed.origin + parsed.pathname.replace(/\/+$/, '');
+      }
+    } catch {
+      rawApiBase = '';
+    }
+  }
   const apiBase = rawApiBase || (isPagesBuild ? 'https://kittenchat.onrender.com' : '');
   return {
     base: './',
@@ -49,6 +60,9 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+    },
+    build: {
+      chunkSizeWarningLimit: 1000,
     },
     server: {
       allowedHosts: true as const,
