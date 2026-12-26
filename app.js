@@ -4327,7 +4327,7 @@
       : formatNumber(prog.into) + ' / ' + formatNumber(prog.reqNext) + ' XP để lên Cấp ' + (prog.level + 1);
     document.getElementById('profile-xp-fill').style.width = prog.pct + '%';
 
-    if (['chars', 'saved', 'shop', 'transactions', 'tickets'].indexOf(state.profileTab) === -1) {
+    if (['chars', 'saved', 'shop', 'transactions', 'games', 'tickets'].indexOf(state.profileTab) === -1) {
       state.profileTab = 'chars';
     }
     document.querySelectorAll('[data-profile-tab]').forEach(function (b) {
@@ -4335,7 +4335,7 @@
       b.classList.toggle('is-active', isAct);
       b.setAttribute('aria-selected', isAct ? 'true' : 'false');
     });
-    ['chars', 'saved', 'shop', 'transactions', 'tickets'].forEach(function (tab) {
+    ['chars', 'saved', 'shop', 'transactions', 'games', 'tickets'].forEach(function (tab) {
       var panelEl = document.getElementById('profile-' + tab + '-panel');
       if (panelEl) panelEl.classList.toggle('hidden', state.profileTab !== tab);
     });
@@ -4390,6 +4390,8 @@
             );
           }).join('')
         : '<div class="empty-state">Chưa có giao dịch nào.</div>';
+    } else if (state.profileTab === 'games') {
+      renderProfileGames();
     } else if (state.profileTab === 'tickets') {
       document.getElementById('profile-tickets-panel').innerHTML =
         '<div class="card-soft stack-sm"><strong>Gửi yêu cầu hỗ trợ</strong>' +
@@ -4408,6 +4410,901 @@
             }).join('')
           : '<div class="empty-state">Chưa có yêu cầu hỗ trợ nào.</div>');
     }
+  }
+
+  // --- Profile Games Hub (1. Kéo Búa Bao 2P, 2. Nối từ, 3. Cờ vua, 4. Cờ ca rô) ---
+  var WORD_CHAIN_BANK = (
+    'hòa bình,bình minh,minh bạch,bạch tuộc,bình yên,yên tĩnh,tĩnh tâm,tâm lý,lý tưởng,tưởng tượng,tượng đài,đài các,' +
+    'học tập,tập thể,thể thao,thao tác,tác phẩm,phẩm chất,chất lượng,lượng mưa,mưa rào,học sinh,sinh viên,viên mãn,' +
+    'mãn nhãn,nhãn hiệu,hiệu quả,quả cảm,cảm xúc,xúc động,động lực,lực lượng,ánh sáng,sáng tạo,tạo hình,hình ảnh,' +
+    'ảnh hưởng,hưởng ứng,ứng dụng,dụng cụ,cụ thể,thể hiện,hiện đại,đại dương,dương cầm,cầm tay,tay nghề,nghề nghiệp,' +
+    'nghiệp vụ,vụ mùa,mùa thu,thu hoạch,hoạch định,định hướng,hướng dẫn,dẫn đầu,đầu tư,tư duy,duy trì,trì hoãn,' +
+    'hoa hồng,hồng hào,hào phóng,phóng khoáng,khoáng đạt,đạt chuẩn,chuẩn mực,mực thước,thước đo,đo đạc,đạc điền,' +
+    'thành công,công bằng,bằng hữu,hữu ích,ích kỷ,kỷ niệm,niệm Phật,tình bạn,bạn bè,bè phái,phái đẹp,đẹp đẽ,' +
+    'ước mơ,mơ mộng,mộng ước,niềm tin,tin tưởng,tưởng nhớ,nhớ nhung,nhung lụa,lụa là,tâm hồn,hồn nhiên,nhiên liệu,' +
+    'liệu pháp,pháp luật,luật sư,sư tử,tử tế,tế nhị,nhị phân,phân tích,tích cực,cực quang,quang cảnh,cảnh đẹp,' +
+    'ngôn ngữ,ngữ pháp,văn hóa,hóa học,học bổng,bổng lộc,lộc vừng,trí tuệ,tuệ giác,giác quan,quan tâm,tâm sự,' +
+    'sự kiện,kiện toàn,toàn diện,diện mạo,mạo hiểm,hiểm trở,trở ngại,ngại ngùng,ngùng...,' +
+    'bầu trời,trời xanh,xanh biếc,biển cả,cả tin,tin tức,tức giận,giận dữ,dữ dội,dội ngược,ngược dòng,dòng sông,' +
+    'sông ngòi,gió mát,mát mẻ,mùa xuân,xuân sắc,sắc màu,màu sắc,sắc bén,bén duyên,duyên dáng,dáng vẻ,vẻ đẹp,' +
+    'kết quả,quả quyết,quyết tâm,tâm huyết,huyết áp,áp lực,lực học,nhân vật,vật lý,lý do,do dự,dự án,án ngữ,' +
+    'kiến trúc,trúc mai,mai sau,sau này,thời gian,gian nan,nan giải,giải pháp,pháp thuật,thuật toán,toán học,học hỏi,' +
+    'hỏi thăm,thăm dò,dò tìm,tìm kiếm,kiếm tìm,tìm hiểu,hiểu biết,biết ơn,ơn nghĩa,nghĩa vụ,vụ việc,việc làm,' +
+    'làm quen,quen biết,bình tĩnh,tĩnh lặng,lặng lẽ,lẽ phải,phải chăng,trăng tròn,tròn trịa,mặt trời,trời đất,' +
+    'đất nước,nước mắt,mắt biếc,nụ cười,cười đùa,đùa giỡn,giỡn mặt,mặt trăng,trăng sáng,sáng kiến,kiến thức,' +
+    'thức tỉnh,tỉnh táo,táo bạo,bạo lực,năng lượng,lượng tử,tử vi,vi diệu,diệu kỳ,kỳ tích,tích lũy,lũy tre,' +
+    'tre xanh,xanh tươi,tươi cười,tươi sáng,sáng suốt,suốt đời,đời sống,sống động,động viên,viên chức,chức năng,' +
+    'năng động,động vật,vật chất,chất phác,tự tin,tin cậy,cậy nhờ,nhờ vả,bảo vệ,vệ tinh,tinh thần,thần thái,' +
+    'thái độ,độ lượng,khoan dung,dung hòa,hòa nhã,nhã nhặn,cần cù,cù lao,lao động,động cơ,cơ hội,hội nhập,' +
+    'nhập vai,vai trò,trò chơi,chơi đùa,vui vẻ,vẻ vang,vang dội,tiếng hát,hát ca,ca ngợi,ngợi khen,khen ngợi,' +
+    'ngọn lửa,lửa hồng,hồng tâm,tâm đắc,đắc ý,ý nghĩa,nghĩa tình,tình cảm,cảm thông,thông minh,minh mẫn,mẫn cảm,' +
+    'cảm ơn,ơn huệ,trung thực,thực tế,tế bào,bào chế,chế tạo,tạo hóa,hòa hợp,hợp tác,tác động,đồng hành,' +
+    'hành trình,trình độ,độ cao,cao thượng,thượng lưu,lưu giữ,giữ gìn,gìn giữ,bảo tồn,tồn tại,tại sao,' +
+    'tự do,tự hào,hào quang,quang minh,minh họa,họa sĩ,sĩ tử,người thân,thân thiện,thiện cảm,cảm giác,giác ngộ'
+  ).split(',').map(function (w) { return w.trim().toLowerCase(); }).filter(function (w) {
+    return w && w.indexOf('...') === -1 && w.split(' ').length >= 2;
+  });
+
+  var WORD_CHAIN_DICT = Array.from(new Set(WORD_CHAIN_BANK));
+
+  var profileGames = {
+    activeGame: 'rps',
+    rps: {
+      mode: 'bo3',
+      phase: 'p1',
+      p1Pick: null,
+      p2Pick: null,
+      scores: { p1: 0, draw: 0, p2: 0 },
+      lastRound: null,
+      history: []
+    },
+    wordchain: {
+      mode: 'ai',
+      status: 'playing',
+      turn: 'p1',
+      currentWord: 'học tập',
+      usedWords: ['học tập'],
+      chainLog: [{ word: 'học tập', by: 'Hệ thống' }],
+      hintWord: '',
+      errorMsg: '',
+      bestStreak: Number(localStorage.getItem('sublime_wordchain_best_v1') || 0) || 0,
+      aiTimer: null
+    },
+    chess: null,
+    caro: null
+  };
+
+  function wcFirstSyl(w) {
+    var parts = String(w || '').trim().toLowerCase().split(/\s+/);
+    return parts[0] || '';
+  }
+
+  function wcLastSyl(w) {
+    var parts = String(w || '').trim().toLowerCase().split(/\s+/);
+    return parts[parts.length - 1] || '';
+  }
+
+  function wcFindFollowUps(syl, usedSet) {
+    return WORD_CHAIN_DICT.filter(function (w) {
+      return !usedSet[w] && wcFirstSyl(w) === syl;
+    });
+  }
+
+  function wcResetGame(newMode) {
+    var wc = profileGames.wordchain;
+    if (wc.aiTimer) { clearTimeout(wc.aiTimer); wc.aiTimer = null; }
+    if (newMode) wc.mode = newMode;
+    var starters = WORD_CHAIN_DICT.filter(function (w) {
+      var tempUsed = {};
+      tempUsed[w] = true;
+      return wcFindFollowUps(wcLastSyl(w), tempUsed).length >= 2;
+    });
+    var firstWord = starters.length
+      ? starters[Math.floor(Math.random() * starters.length)]
+      : 'học tập';
+    wc.status = 'playing';
+    wc.turn = 'p1';
+    wc.currentWord = firstWord;
+    wc.usedWords = [firstWord];
+    wc.chainLog = [{ word: firstWord, by: 'Khởi đầu' }];
+    wc.hintWord = '';
+    wc.errorMsg = '';
+  }
+
+  function rpsResetMatch(newMode) {
+    var r = profileGames.rps;
+    if (newMode) r.mode = newMode;
+    r.phase = 'p1';
+    r.p1Pick = null;
+    r.p2Pick = null;
+    r.scores = { p1: 0, draw: 0, p2: 0 };
+    r.lastRound = null;
+    r.history = [];
+  }
+
+  function rpsTargetWins(mode) {
+    return mode === 'bo3' ? 2 : mode === 'bo5' ? 3 : 0;
+  }
+
+  function rpsJudge(p1, p2) {
+    if (p1 === p2) return 'draw';
+    if ((p1 === 'rock' && p2 === 'scissors') || (p1 === 'scissors' && p2 === 'paper') || (p1 === 'paper' && p2 === 'rock')) return 'p1';
+    return 'p2';
+  }
+
+  // --- Chess Engine ---
+  function createInitialChessState(mode) {
+    var backB = ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'];
+    var backW = ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR'];
+    var board = [
+      backB.slice(),
+      ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+      backW.slice()
+    ];
+    return {
+      mode: mode || 'ai',
+      board: board,
+      turn: 'w',
+      castling: { wK: true, wQ: true, bK: true, bQ: true },
+      enPassant: null,
+      selected: null,
+      legalForSelected: [],
+      lastMove: null,
+      captured: { w: [], b: [] },
+      history: [],
+      promotionPending: null,
+      flipped: false,
+      status: 'playing',
+      statusText: 'Lượt Trắng đi',
+      aiTimer: null
+    };
+  }
+
+  function cloneChessBoard(b) {
+    return b.map(function (row) { return row.slice(); });
+  }
+
+  function chessInBounds(r, c) {
+    return r >= 0 && r < 8 && c >= 0 && c < 8;
+  }
+
+  function isSquareAttacked(board, r, c, byColor) {
+    var opp = byColor;
+    // Pawn
+    var pDir = opp === 'w' ? 1 : -1;
+    for (var pdc = -1; pdc <= 1; pdc += 2) {
+      var pr = r + pDir;
+      var pc = c + pdc;
+      if (chessInBounds(pr, pc) && board[pr][pc] === opp + 'P') return true;
+    }
+    // Knight
+    var kJumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+    for (var ki = 0; ki < kJumps.length; ki++) {
+      var nr = r + kJumps[ki][0];
+      var nc = c + kJumps[ki][1];
+      if (chessInBounds(nr, nc) && board[nr][nc] === opp + 'N') return true;
+    }
+    // King
+    for (var dr = -1; dr <= 1; dr++) {
+      for (var dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        var kr = r + dr;
+        var kc = c + dc;
+        if (chessInBounds(kr, kc) && board[kr][kc] === opp + 'K') return true;
+      }
+    }
+    // Orthogonals (R/Q)
+    var ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (var oi = 0; oi < 4; oi++) {
+      var sr = r + ortho[oi][0];
+      var sc = c + ortho[oi][1];
+      while (chessInBounds(sr, sc)) {
+        var sq = board[sr][sc];
+        if (sq) {
+          if (sq === opp + 'R' || sq === opp + 'Q') return true;
+          break;
+        }
+        sr += ortho[oi][0];
+        sc += ortho[oi][1];
+      }
+    }
+    // Diagonals (B/Q)
+    var diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    for (var di = 0; di < 4; di++) {
+      var br = r + diag[di][0];
+      var bc = c + diag[di][1];
+      while (chessInBounds(br, bc)) {
+        var bsq = board[br][bc];
+        if (bsq) {
+          if (bsq === opp + 'B' || bsq === opp + 'Q') return true;
+          break;
+        }
+        br += diag[di][0];
+        bc += diag[di][1];
+      }
+    }
+    return false;
+  }
+
+  function findKingPos(board, color) {
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        if (board[r][c] === color + 'K') return { r: r, c: c };
+      }
+    }
+    return null;
+  }
+
+  function isKingInCheck(board, color) {
+    var k = findKingPos(board, color);
+    if (!k) return false;
+    return isSquareAttacked(board, k.r, k.c, color === 'w' ? 'b' : 'w');
+  }
+
+  function applyChessMoveRaw(board, castling, enPassant, mv) {
+    var nb = cloneChessBoard(board);
+    var nc = { wK: castling.wK, wQ: castling.wQ, bK: castling.bK, bQ: castling.bQ };
+    var piece = nb[mv.fromR][mv.fromC];
+    var color = piece[0];
+    var type = piece[1];
+    var captured = nb[mv.toR][mv.toC];
+    nb[mv.fromR][mv.fromC] = null;
+
+    if (mv.isEnPassant) {
+      captured = nb[mv.fromR][mv.toC];
+      nb[mv.fromR][mv.toC] = null;
+    }
+
+    if (mv.promo) {
+      nb[mv.toR][mv.toC] = color + mv.promo;
+    } else {
+      nb[mv.toR][mv.toC] = piece;
+    }
+
+    if (mv.castle === 'K') {
+      nb[mv.fromR][5] = nb[mv.fromR][7];
+      nb[mv.fromR][7] = null;
+    } else if (mv.castle === 'Q') {
+      nb[mv.fromR][3] = nb[mv.fromR][0];
+      nb[mv.fromR][0] = null;
+    }
+
+    if (type === 'K') {
+      if (color === 'w') { nc.wK = false; nc.wQ = false; }
+      else { nc.bK = false; nc.bQ = false; }
+    }
+    if (type === 'R') {
+      if (mv.fromR === 7 && mv.fromC === 7) nc.wK = false;
+      if (mv.fromR === 7 && mv.fromC === 0) nc.wQ = false;
+      if (mv.fromR === 0 && mv.fromC === 7) nc.bK = false;
+      if (mv.fromR === 0 && mv.fromC === 0) nc.bQ = false;
+    }
+    if (mv.toR === 7 && mv.toC === 7) nc.wK = false;
+    if (mv.toR === 7 && mv.toC === 0) nc.wQ = false;
+    if (mv.toR === 0 && mv.toC === 7) nc.bK = false;
+    if (mv.toR === 0 && mv.toC === 0) nc.bQ = false;
+
+    var nextEp = null;
+    if (type === 'P' && Math.abs(mv.toR - mv.fromR) === 2) {
+      nextEp = { r: (mv.fromR + mv.toR) / 2, c: mv.fromC };
+    }
+    return { board: nb, castling: nc, enPassant: nextEp, captured: captured };
+  }
+
+  function generateLegalMovesForColor(board, color, castling, enPassant) {
+    var moves = [];
+    var opp = color === 'w' ? 'b' : 'w';
+    var pushIfLegal = function (mv) {
+      var sim = applyChessMoveRaw(board, castling, enPassant, mv);
+      if (!isKingInCheck(sim.board, color)) moves.push(mv);
+    };
+
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var sq = board[r][c];
+        if (!sq || sq[0] !== color) continue;
+        var type = sq[1];
+        if (type === 'P') {
+          var dir = color === 'w' ? -1 : 1;
+          var startRow = color === 'w' ? 6 : 1;
+          var promoRow = color === 'w' ? 0 : 7;
+          if (chessInBounds(r + dir, c) && !board[r + dir][c]) {
+            if (r + dir === promoRow) {
+              pushIfLegal({ fromR: r, fromC: c, toR: r + dir, toC: c, promo: 'Q', needsPromoChoice: true });
+            } else {
+              pushIfLegal({ fromR: r, fromC: c, toR: r + dir, toC: c });
+              if (r === startRow && !board[r + 2 * dir][c]) {
+                pushIfLegal({ fromR: r, fromC: c, toR: r + 2 * dir, toC: c });
+              }
+            }
+          }
+          for (var dc = -1; dc <= 1; dc += 2) {
+            var tr = r + dir;
+            var tc = c + dc;
+            if (!chessInBounds(tr, tc)) continue;
+            var target = board[tr][tc];
+            if (target && target[0] === opp) {
+              if (tr === promoRow) {
+                pushIfLegal({ fromR: r, fromC: c, toR: tr, toC: tc, promo: 'Q', needsPromoChoice: true, isCapture: true });
+              } else {
+                pushIfLegal({ fromR: r, fromC: c, toR: tr, toC: tc, isCapture: true });
+              }
+            } else if (enPassant && enPassant.r === tr && enPassant.c === tc && board[r][tc] === opp + 'P') {
+              pushIfLegal({ fromR: r, fromC: c, toR: tr, toC: tc, isEnPassant: true, isCapture: true });
+            }
+          }
+        } else if (type === 'N') {
+          var nj = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+          for (var ni = 0; ni < nj.length; ni++) {
+            var nr = r + nj[ni][0];
+            var nc = c + nj[ni][1];
+            if (!chessInBounds(nr, nc)) continue;
+            var nsq = board[nr][nc];
+            if (!nsq || nsq[0] === opp) pushIfLegal({ fromR: r, fromC: c, toR: nr, toC: nc, isCapture: Boolean(nsq) });
+          }
+        } else if (type === 'B' || type === 'R' || type === 'Q') {
+          var dirs = [];
+          if (type === 'B' || type === 'Q') dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+          if (type === 'R' || type === 'Q') dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
+          for (var di = 0; di < dirs.length; di++) {
+            var sr = r + dirs[di][0];
+            var sc = c + dirs[di][1];
+            while (chessInBounds(sr, sc)) {
+              var ssq = board[sr][sc];
+              if (!ssq) {
+                pushIfLegal({ fromR: r, fromC: c, toR: sr, toC: sc });
+              } else {
+                if (ssq[0] === opp) pushIfLegal({ fromR: r, fromC: c, toR: sr, toC: sc, isCapture: true });
+                break;
+              }
+              sr += dirs[di][0];
+              sc += dirs[di][1];
+            }
+          }
+        } else if (type === 'K') {
+          for (var kdr = -1; kdr <= 1; kdr++) {
+            for (var kdc = -1; kdc <= 1; kdc++) {
+              if (!kdr && !kdc) continue;
+              var kr = r + kdr;
+              var kc = c + kdc;
+              if (!chessInBounds(kr, kc)) continue;
+              var ksq = board[kr][kc];
+              if (!ksq || ksq[0] === opp) pushIfLegal({ fromR: r, fromC: c, toR: kr, toC: kc, isCapture: Boolean(ksq) });
+            }
+          }
+          var homeR = color === 'w' ? 7 : 0;
+          if (r === homeR && c === 4 && !isSquareAttacked(board, homeR, 4, opp)) {
+            var canK = color === 'w' ? castling.wK : castling.bK;
+            var canQ = color === 'w' ? castling.wQ : castling.bQ;
+            if (canK && !board[homeR][5] && !board[homeR][6] && board[homeR][7] === color + 'R' &&
+                !isSquareAttacked(board, homeR, 5, opp) && !isSquareAttacked(board, homeR, 6, opp)) {
+              moves.push({ fromR: homeR, fromC: 4, toR: homeR, toC: 6, castle: 'K' });
+            }
+            if (canQ && !board[homeR][3] && !board[homeR][2] && !board[homeR][1] && board[homeR][0] === color + 'R' &&
+                !isSquareAttacked(board, homeR, 3, opp) && !isSquareAttacked(board, homeR, 2, opp)) {
+              moves.push({ fromR: homeR, fromC: 4, toR: homeR, toC: 2, castle: 'Q' });
+            }
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  var CHESS_VALS = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+
+  function evaluateChessBoard(board) {
+    var score = 0;
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var sq = board[r][c];
+        if (!sq) continue;
+        var val = CHESS_VALS[sq[1]] || 0;
+        var centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+        var total = val + (sq[1] === 'K' ? 0 : centerBonus);
+        score += sq[0] === 'b' ? total : -total;
+      }
+    }
+    return score;
+  }
+
+  function pickChessAiMove(st) {
+    var bMoves = generateLegalMovesForColor(st.board, 'b', st.castling, st.enPassant);
+    if (!bMoves.length) return null;
+    bMoves.sort(function (a, b) { return (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0); });
+    var bestMove = bMoves[0];
+    var bestVal = -9999999;
+    var alpha = -9999999;
+    var beta = 9999999;
+
+    for (var i = 0; i < bMoves.length; i++) {
+      var mv = bMoves[i];
+      var s1 = applyChessMoveRaw(st.board, st.castling, st.enPassant, mv);
+      var wMoves = generateLegalMovesForColor(s1.board, 'w', s1.castling, s1.enPassant);
+      var val;
+      if (!wMoves.length) {
+        val = isKingInCheck(s1.board, 'w') ? 500000 - i : 0;
+      } else {
+        wMoves.sort(function (a, b) { return (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0); });
+        var minW = 9999999;
+        var capW = Math.min(wMoves.length, 28);
+        for (var j = 0; j < capW; j++) {
+          var s2 = applyChessMoveRaw(s1.board, s1.castling, s1.enPassant, wMoves[j]);
+          var ev = evaluateChessBoard(s2.board);
+          if (ev < minW) minW = ev;
+          if (minW <= alpha) break;
+        }
+        val = minW;
+      }
+      if (val > bestVal) {
+        bestVal = val;
+        bestMove = mv;
+      }
+      if (bestVal > alpha) alpha = bestVal;
+      if (alpha >= beta) break;
+    }
+    return bestMove;
+  }
+
+  function hasInsufficientChessMaterial(board) {
+    var pieces = [];
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var sq = board[r][c];
+        if (sq && sq[1] !== 'K') pieces.push(sq);
+      }
+    }
+    if (pieces.length === 0) return true;
+    if (pieces.length === 1 && (pieces[0][1] === 'B' || pieces[0][1] === 'N')) return true;
+    return false;
+  }
+
+  function executeChessMove(st, mv) {
+    st.history.push({
+      board: cloneChessBoard(st.board),
+      turn: st.turn,
+      castling: Object.assign({}, st.castling),
+      enPassant: st.enPassant ? { r: st.enPassant.r, c: st.enPassant.c } : null,
+      lastMove: st.lastMove ? Object.assign({}, st.lastMove) : null,
+      captured: { w: st.captured.w.slice(), b: st.captured.b.slice() },
+      status: st.status,
+      statusText: st.statusText
+    });
+
+    var res = applyChessMoveRaw(st.board, st.castling, st.enPassant, mv);
+    st.board = res.board;
+    st.castling = res.castling;
+    st.enPassant = res.enPassant;
+    if (res.captured) {
+      st.captured[res.captured[0]].push(res.captured);
+    }
+    st.lastMove = { fromR: mv.fromR, fromC: mv.fromC, toR: mv.toR, toC: mv.toC };
+    st.selected = null;
+    st.legalForSelected = [];
+    st.promotionPending = null;
+    st.turn = st.turn === 'w' ? 'b' : 'w';
+
+    var nextMoves = generateLegalMovesForColor(st.board, st.turn, st.castling, st.enPassant);
+    var inChk = isKingInCheck(st.board, st.turn);
+    if (!nextMoves.length) {
+      if (inChk) {
+        st.status = 'ended';
+        st.statusText = st.turn === 'w' ? 'Chiếu hết! Đen thắng.' : 'Chiếu hết! Trắng thắng.';
+      } else {
+        st.status = 'ended';
+        st.statusText = 'Hòa cờ (Hết nước đi)!';
+      }
+    } else if (hasInsufficientChessMaterial(st.board)) {
+      st.status = 'ended';
+      st.statusText = 'Hòa cờ (Không đủ lực lượng)!';
+    } else {
+      st.status = 'playing';
+      st.statusText = (st.turn === 'w' ? 'Lượt Trắng đi' : 'Lượt Đen đi') + (inChk ? ' · Đang bị chiếu!' : '');
+    }
+  }
+
+  function renderChessPieceSvg(code) {
+    if (!code) return '';
+    var isWhite = code[0] === 'w';
+    var type = code[1];
+    var fill = isWhite ? '#ffffff' : '#18181b';
+    var stroke = isWhite ? '#1e293b' : '#f8fafc';
+    var accent = isWhite ? '#1e293b' : '#cbd5e1';
+    var glyph = '';
+    if (type === 'P') {
+      glyph = '<circle cx="22.5" cy="14" r="5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/><path d="M16 33c0-5 3-9 6.5-9s6.5 4 6.5 9H16z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="34" width="19" height="4" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    } else if (type === 'R') {
+      glyph = '<path d="M13 10h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v12H16V20l-3-3v-7z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><rect x="12" y="33" width="21" height="5" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    } else if (type === 'N') {
+      glyph = '<path d="M15 34c1-7 4-11 8-14-2 0-4.5.5-6 2l-2-3c2-4 6-8 10-9l2-3 2 3c4 1 7 5 7 11 0 5-2 9-4 13H15z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="15" r="1.4" fill="' + accent + '"/><rect x="12" y="34" width="21" height="4" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    } else if (type === 'B') {
+      glyph = '<circle cx="22.5" cy="9" r="2.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.8"/><path d="M22.5 12c-5 4-7 9-5 15h10c2-6 0-11-5-15z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><path d="M19.5 19l6 6" stroke="' + accent + '" stroke-width="2" stroke-linecap="round"/><rect x="12" y="33" width="21" height="5" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    } else if (type === 'Q') {
+      glyph = '<circle cx="11" cy="14" r="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/><circle cx="17" cy="11" r="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/><circle cx="22.5" cy="9.5" r="2.4" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/><circle cx="28" cy="11" r="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/><circle cx="34" cy="14" r="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/><path d="M12 17l5 12h11l5-12-5.5 6-5-7-5 7-5.5-6z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><rect x="12" y="33" width="21" height="5" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    } else if (type === 'K') {
+      glyph = '<path d="M22.5 7v7M19 10.5h7" stroke="' + stroke + '" stroke-width="2.4" stroke-linecap="round"/><path d="M13 21c0-4 4-6 9.5-6s9.5 2 9.5 6c0 4-3 8-4 12H17c-1-4-4-8-4-12z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><rect x="12" y="33" width="21" height="5" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
+    }
+    return '<svg class="chess-piece-svg" viewBox="0 0 45 45" aria-hidden="true">' + glyph + '</svg>';
+  }
+
+  // --- Caro Engine ---
+  function createInitialCaroState(mode, size) {
+    var n = size || 12;
+    var board = [];
+    for (var r = 0; r < n; r++) {
+      var row = [];
+      for (var c = 0; c < n; c++) row.push(null);
+      board.push(row);
+    }
+    return {
+      mode: mode || 'ai',
+      size: n,
+      board: board,
+      turn: 'X',
+      history: [],
+      lastMove: null,
+      winCells: [],
+      status: 'playing',
+      winner: null,
+      scores: { X: 0, draw: 0, O: 0 },
+      aiTimer: null
+    };
+  }
+
+  function checkCaroWin(board, size, r, c, sym) {
+    var axes = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    for (var a = 0; a < axes.length; a++) {
+      var dr = axes[a][0];
+      var dc = axes[a][1];
+      var cells = [{ r: r, c: c }];
+      var nr = r + dr;
+      var nc = c + dc;
+      while (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] === sym) {
+        cells.push({ r: nr, c: nc });
+        nr += dr;
+        nc += dc;
+      }
+      nr = r - dr;
+      nc = c - dc;
+      while (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] === sym) {
+        cells.unshift({ r: nr, c: nc });
+        nr -= dr;
+        nc -= dc;
+      }
+      if (cells.length >= 5) return cells;
+    }
+    return null;
+  }
+
+  function scoreCaroCellFor(board, size, r, c, sym) {
+    var axes = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    var total = 0;
+    for (var a = 0; a < axes.length; a++) {
+      var dr = axes[a][0];
+      var dc = axes[a][1];
+      var count = 1;
+      var openEnds = 0;
+      var sr = r + dr;
+      var sc = c + dc;
+      while (sr >= 0 && sr < size && sc >= 0 && sc < size && board[sr][sc] === sym) {
+        count++;
+        sr += dr;
+        sc += dc;
+      }
+      if (sr >= 0 && sr < size && sc >= 0 && sc < size && !board[sr][sc]) openEnds++;
+      sr = r - dr;
+      sc = c - dc;
+      while (sr >= 0 && sr < size && sc >= 0 && sc < size && board[sr][sc] === sym) {
+        count++;
+        sr -= dr;
+        sc -= dc;
+      }
+      if (sr >= 0 && sr < size && sc >= 0 && sc < size && !board[sr][sc]) openEnds++;
+
+      if (count >= 5) total += 1000000;
+      else if (count === 4 && openEnds === 2) total += 120000;
+      else if (count === 4 && openEnds === 1) total += 24000;
+      else if (count === 3 && openEnds === 2) total += 14000;
+      else if (count === 3 && openEnds === 1) total += 2200;
+      else if (count === 2 && openEnds === 2) total += 1200;
+      else if (count === 2 && openEnds === 1) total += 250;
+      else total += 20;
+    }
+    return total;
+  }
+
+  function pickCaroAiMove(st) {
+    var b = st.board;
+    var n = st.size;
+    var hasAny = false;
+    var candidates = [];
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (b[r][c]) { hasAny = true; continue; }
+        var near = false;
+        for (var dr = -2; dr <= 2 && !near; dr++) {
+          for (var dc = -2; dc <= 2; dc++) {
+            var nr = r + dr;
+            var nc = c + dc;
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n && b[nr][nc]) { near = true; break; }
+          }
+        }
+        if (near) candidates.push({ r: r, c: c });
+      }
+    }
+    if (!hasAny) return { r: Math.floor(n / 2), c: Math.floor(n / 2) };
+    if (!candidates.length) return null;
+    var best = candidates[0];
+    var bestScore = -1;
+    for (var i = 0; i < candidates.length; i++) {
+      var cand = candidates[i];
+      var atk = scoreCaroCellFor(b, n, cand.r, cand.c, 'O');
+      var def = scoreCaroCellFor(b, n, cand.r, cand.c, 'X');
+      var center = (n - Math.abs(cand.r - n / 2) - Math.abs(cand.c - n / 2)) * 3;
+      var val = atk * 1.12 + def + center;
+      if (val > bestScore) { bestScore = val; best = cand; }
+    }
+    return best;
+  }
+
+  function ensureProfileGamesInitialized() {
+    if (!profileGames.chess) profileGames.chess = createInitialChessState('ai');
+    if (!profileGames.caro) profileGames.caro = createInitialCaroState('ai', 12);
+  }
+
+  function renderProfileGames() {
+    ensureProfileGamesInitialized();
+    var container = document.getElementById('profile-games-panel');
+    if (!container) return;
+
+    var gamesMeta = [
+      { id: 'rps', icon: '✊', name: 'Kéo Búa Bao', sub: '2 người chơi' },
+      { id: 'wordchain', icon: '🔤', name: 'Nối từ', sub: 'Tiếng Việt' },
+      { id: 'chess', icon: '♟️', name: 'Cờ vua', sub: 'Bàn 8×8 chuẩn' },
+      { id: 'caro', icon: '⭕', name: 'Cờ ca rô', sub: '5 quân thắng' }
+    ];
+
+    var pickerHtml =
+      '<div class="games-picker-grid">' +
+      gamesMeta.map(function (g) {
+        var act = profileGames.activeGame === g.id;
+        return (
+          '<button type="button" class="game-pick-btn' + (act ? ' is-active' : '') + '" data-select-game="' + g.id + '">' +
+          '<span class="game-pick-icon" aria-hidden="true">' + g.icon + '</span>' +
+          '<span class="game-pick-meta"><strong>' + g.name + '</strong><span>' + g.sub + '</span></span>' +
+          '</button>'
+        );
+      }).join('') +
+      '</div>';
+
+    var stageHtml = '';
+    if (profileGames.activeGame === 'rps') {
+      var r = profileGames.rps;
+      var p1Name = 'Người chơi 1';
+      var p2Name = 'Người chơi 2';
+      var targetWins = rpsTargetWins(r.mode);
+      var matchChamp = targetWins > 0
+        ? (r.scores.p1 >= targetWins ? p1Name : r.scores.p2 >= targetWins ? p2Name : '')
+        : '';
+      var emojiMap = { rock: '✊', paper: '✋', scissors: '✌️' };
+      var labelMap = { rock: 'Búa', paper: 'Bao', scissors: 'Kéo' };
+
+      var bodyRps = '';
+      if (r.phase === 'p1' || r.phase === 'p2') {
+        var curName = r.phase === 'p1' ? p1Name : p2Name;
+        bodyRps =
+          '<div class="rps-banner">' + escapeHtml(curName) + ' hãy chọn kín (lựa chọn sẽ được ẩn)</div>' +
+          '<div class="rps-choices-grid">' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="scissors"><span class="rps-emoji">✌️</span><span class="rps-choice-label">Kéo</span></button>' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="rock"><span class="rps-emoji">✊</span><span class="rps-choice-label">Búa</span></button>' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="paper"><span class="rps-emoji">✋</span><span class="rps-choice-label">Bao</span></button>' +
+          '</div>';
+      } else if (r.phase === 'handoff') {
+        bodyRps =
+          '<div class="rps-handoff-box">' +
+          '<strong>' + p1Name + ' đã khóa lựa chọn!</strong>' +
+          '<p class="page-sub no-margin">Hãy đưa máy cho ' + p2Name + ' rồi bấm nút bên dưới để chọn.</p>' +
+          '<button type="button" class="btn btn-primary" data-rps-action="ready-p2">' + p2Name + ' sẵn sàng chọn</button>' +
+          '</div>';
+      } else if (r.phase === 'reveal' && r.lastRound) {
+        var lr = r.lastRound;
+        bodyRps =
+          '<div class="rps-reveal-arena">' +
+          '<div class="rps-reveal-side"><span class="meta-line">' + p1Name + '</span><span class="rps-emoji">' + emojiMap[lr.p1] + '</span><strong>' + labelMap[lr.p1] + '</strong></div>' +
+          '<div class="rps-reveal-vs">VS</div>' +
+          '<div class="rps-reveal-side"><span class="meta-line">' + p2Name + '</span><span class="rps-emoji">' + emojiMap[lr.p2] + '</span><strong>' + labelMap[lr.p2] + '</strong></div>' +
+          '</div>' +
+          '<div class="rps-banner' + (lr.winner === 'draw' ? ' is-draw' : '') + '">' +
+          (matchChamp ? '🏆 ' + escapeHtml(matchChamp) + ' vô địch trận đấu!' : escapeHtml(lr.text)) +
+          '</div>' +
+          '<div class="row center">' +
+          (matchChamp
+            ? '<button type="button" class="btn btn-primary btn-sm" data-rps-action="reset">Chơi trận mới</button>'
+            : '<button type="button" class="btn btn-primary btn-sm" data-rps-action="next">Ván tiếp theo</button>') +
+          '</div>';
+      }
+
+      stageHtml =
+        '<div class="card game-stage-card">' +
+        '<div class="game-head-row">' +
+        '<div><h3 class="section-title-lg no-margin">✊ Kéo Búa Bao · 2 người chơi</h3><div class="meta-line">Chơi đối kháng kín trên cùng thiết bị</div></div>' +
+        '<div class="row">' +
+        '<select id="rps-mode-select" class="select" aria-label="Thể thức đấu">' +
+        '<option value="free"' + (r.mode === 'free' ? ' selected' : '') + '>Đấu tự do</option>' +
+        '<option value="bo3"' + (r.mode === 'bo3' ? ' selected' : '') + '>BO3 (Chạm 2)</option>' +
+        '<option value="bo5"' + (r.mode === 'bo5' ? ' selected' : '') + '>BO5 (Chạm 3)</option>' +
+        '</select>' +
+        '<button type="button" class="btn btn-sm" data-rps-action="reset">Đặt lại</button>' +
+        '</div></div>' +
+        '<div class="game-score-strip">' +
+        '<div class="game-score-box"><strong>' + r.scores.p1 + '</strong><span>' + p1Name + '</span></div>' +
+        '<div class="game-score-box"><strong>' + r.scores.draw + '</strong><span>Hòa</span></div>' +
+        '<div class="game-score-box"><strong>' + r.scores.p2 + '</strong><span>' + p2Name + '</span></div>' +
+        '</div>' +
+        bodyRps +
+        (r.history.length
+          ? '<div class="meta-line">Gần đây: ' + r.history.map(function (h) { return escapeHtml(h); }).join(' · ') + '</div>'
+          : '') +
+        '</div>';
+    } else if (profileGames.activeGame === 'wordchain') {
+      var wc = profileGames.wordchain;
+      var needSyl = wcLastSyl(wc.currentWord);
+      var turnLabel = wc.status !== 'playing'
+        ? (wc.status === 'won' ? '🎉 Bạn đã thắng (Máy hết từ nối)!' : '🏁 Ván đấu đã kết thúc!')
+        : (wc.mode === 'ai'
+          ? 'Lượt bạn nối tiếp'
+          : ('Lượt ' + (wc.turn === 'p1' ? 'Người chơi 1' : 'Người chơi 2')));
+
+      stageHtml =
+        '<div class="card game-stage-card">' +
+        '<div class="game-head-row">' +
+        '<div><h3 class="section-title-lg no-margin">🔤 Nối từ tiếng Việt</h3><div class="meta-line">Chuỗi: <strong>' + wc.usedWords.length + '</strong> từ · Kỷ lục: <strong>' + wc.bestStreak + '</strong></div></div>' +
+        '<div class="row">' +
+        '<select id="wc-mode-select" class="select" aria-label="Chế độ Nối từ">' +
+        '<option value="ai"' + (wc.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="p2"' + (wc.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
+        '</select>' +
+        '<button type="button" class="btn btn-sm" data-wc-action="reset">Ván mới</button>' +
+        '</div></div>' +
+        '<div class="wordchain-current-card">' +
+        '<div><div class="meta-line">Từ hiện tại</div><div class="wordchain-word-big">' + escapeHtml(wc.currentWord) + '</div></div>' +
+        '<div class="wordchain-need-pill">Bắt đầu bằng: “' + escapeHtml(needSyl) + '”</div>' +
+        '</div>' +
+        '<div class="meta-line fw-700">' + escapeHtml(turnLabel) + '</div>' +
+        (wc.errorMsg ? '<div class="text-sm text-danger">' + escapeHtml(wc.errorMsg) + '</div>' : '') +
+        (wc.hintWord ? '<div class="text-sm text-accent">Gợi ý: <strong>' + escapeHtml(wc.hintWord) + '</strong></div>' : '') +
+        (wc.status === 'playing'
+          ? '<form id="wc-submit-form" class="wordchain-form">' +
+            '<input id="wc-word-input" class="input" placeholder="Nhập từ bắt đầu bằng “' + escapeHtml(needSyl) + '”..." autocomplete="off" />' +
+            '<button type="submit" class="btn btn-primary btn-sm">Nối từ</button>' +
+            '<button type="button" class="btn btn-sm" data-wc-action="hint">Gợi ý</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-wc-action="giveup">Bỏ cuộc</button>' +
+            '</form>'
+          : '<div class="row"><button type="button" class="btn btn-primary btn-sm" data-wc-action="reset">Chơi ván mới</button></div>') +
+        '<div class="wordchain-history">' +
+        wc.chainLog.map(function (entry) {
+          return '<span class="wordchain-chip' + (entry.by === 'Máy' ? ' is-bot' : '') + '">' + escapeHtml(entry.word) + '</span>';
+        }).join('') +
+        '</div></div>';
+    } else if (profileGames.activeGame === 'chess') {
+      var ch = profileGames.chess;
+      var inCheckColor = isKingInCheck(ch.board, ch.turn) ? ch.turn : null;
+      var targetLookup = {};
+      (ch.legalForSelected || []).forEach(function (mv) {
+        targetLookup[mv.toR + ',' + mv.toC] = mv;
+      });
+      var boardCellsHtml = [];
+      for (var vi = 0; vi < 8; vi++) {
+        for (var vj = 0; vj < 8; vj++) {
+          var rr = ch.flipped ? 7 - vi : vi;
+          var cc = ch.flipped ? 7 - vj : vj;
+          var sq = ch.board[rr][cc];
+          var isLight = (rr + cc) % 2 === 0;
+          var isSel = ch.selected && ch.selected.r === rr && ch.selected.c === cc;
+          var mvTarget = targetLookup[rr + ',' + cc];
+          var isLast = ch.lastMove && ((ch.lastMove.fromR === rr && ch.lastMove.fromC === cc) || (ch.lastMove.toR === rr && ch.lastMove.toC === cc));
+          var isChkSq = inCheckColor && sq === inCheckColor + 'K';
+          var cls = 'chess-sq ' + (isLight ? 'is-light' : 'is-dark') +
+            (isLast ? ' is-last' : '') +
+            (isSel ? ' is-selected' : '') +
+            (isChkSq ? ' is-check' : '') +
+            (mvTarget ? (mvTarget.isCapture ? ' is-capture' : ' is-target') : '');
+          boardCellsHtml.push(
+            '<button type="button" class="' + cls + '" data-chess-sq="' + rr + ',' + cc + '" aria-label="Ô ' + String.fromCharCode(97 + cc) + (8 - rr) + '">' +
+            renderChessPieceSvg(sq) +
+            '</button>'
+          );
+        }
+      }
+      var promoHtml = ch.promotionPending
+        ? '<div class="chess-promo-bar"><span class="text-sm fw-700">Phong cấp Tốt:</span>' +
+          ['Q', 'R', 'B', 'N'].map(function (pt) {
+            var lbl = pt === 'Q' ? 'Hậu' : pt === 'R' ? 'Xe' : pt === 'B' ? 'Tượng' : 'Mã';
+            return '<button type="button" class="btn btn-sm btn-primary" data-chess-promo="' + pt + '">' + lbl + '</button>';
+          }).join('') +
+          '</div>'
+        : '';
+
+      stageHtml =
+        '<div class="card game-stage-card">' +
+        '<div class="game-head-row">' +
+        '<div><h3 class="section-title-lg no-margin">♟️ Cờ vua</h3><div class="meta-line fw-700">' + escapeHtml(ch.statusText) + '</div></div>' +
+        '<div class="row">' +
+        '<select id="chess-mode-select" class="select" aria-label="Chế độ Cờ vua">' +
+        '<option value="ai"' + (ch.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="p2"' + (ch.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
+        '</select>' +
+        '<button type="button" class="btn btn-sm" data-chess-action="undo"' + (!ch.history.length ? ' disabled' : '') + '>Đi lại</button>' +
+        '<button type="button" class="btn btn-sm" data-chess-action="flip">Xoay bàn</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-chess-action="reset">Ván mới</button>' +
+        '</div></div>' +
+        promoHtml +
+        '<div class="chess-board-wrap"><div class="chess-board">' + boardCellsHtml.join('') + '</div></div>' +
+        '<div class="chess-captured-row">' +
+        '<span>Trắng mất: ' + (ch.captured.w.length ? ch.captured.w.length + ' quân' : '0') + '</span>' +
+        '<span>Đen mất: ' + (ch.captured.b.length ? ch.captured.b.length + ' quân' : '0') + '</span>' +
+        '</div></div>';
+    } else if (profileGames.activeGame === 'caro') {
+      var cr = profileGames.caro;
+      var winMap = {};
+      (cr.winCells || []).forEach(function (cell) { winMap[cell.r + ',' + cell.c] = true; });
+      var caroCellsHtml = [];
+      for (var crR = 0; crR < cr.size; crR++) {
+        for (var crC = 0; crC < cr.size; crC++) {
+          var sym = cr.board[crR][crC];
+          var isCLast = cr.lastMove && cr.lastMove.r === crR && cr.lastMove.c === crC;
+          var isCWin = Boolean(winMap[crR + ',' + crC]);
+          var cCls = 'caro-cell' +
+            (sym === 'X' ? ' is-x' : sym === 'O' ? ' is-o' : '') +
+            (isCLast ? ' is-last' : '') +
+            (isCWin ? ' is-win' : '');
+          caroCellsHtml.push(
+            '<button type="button" class="' + cCls + '" data-caro-cell="' + crR + ',' + crC + '"' + (cr.status !== 'playing' ? ' disabled' : '') + '>' +
+            (sym ? sym : '') +
+            '</button>'
+          );
+        }
+      }
+      var caroStatusText = cr.status === 'won'
+        ? '🎉 Quân ' + cr.winner + ' thắng (5 liên tiếp)!'
+        : cr.status === 'draw'
+          ? '🤝 Hòa cờ!'
+          : (cr.mode === 'ai'
+            ? (cr.turn === 'X' ? 'Lượt bạn (X)' : 'Máy đang suy nghĩ (O)...')
+            : ('Lượt người chơi ' + cr.turn));
+
+      stageHtml =
+        '<div class="card game-stage-card">' +
+        '<div class="game-head-row">' +
+        '<div><h3 class="section-title-lg no-margin">⭕ Cờ ca rô</h3><div class="meta-line fw-700">' + escapeHtml(caroStatusText) + '</div></div>' +
+        '<div class="row">' +
+        '<select id="caro-mode-select" class="select" aria-label="Chế độ Cờ ca rô">' +
+        '<option value="ai"' + (cr.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="p2"' + (cr.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
+        '</select>' +
+        '<select id="caro-size-select" class="select" aria-label="Kích thước bàn">' +
+        '<option value="12"' + (cr.size === 12 ? ' selected' : '') + '>Bàn 12×12</option>' +
+        '<option value="15"' + (cr.size === 15 ? ' selected' : '') + '>Bàn 15×15</option>' +
+        '</select>' +
+        '<button type="button" class="btn btn-sm" data-caro-action="undo"' + (!cr.history.length ? ' disabled' : '') + '>Đi lại</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-caro-action="reset">Ván mới</button>' +
+        '</div></div>' +
+        '<div class="game-score-strip">' +
+        '<div class="game-score-box"><strong>' + cr.scores.X + '</strong><span>' + (cr.mode === 'ai' ? 'Bạn (X)' : 'Người 1 (X)') + '</span></div>' +
+        '<div class="game-score-box"><strong>' + cr.scores.draw + '</strong><span>Hòa</span></div>' +
+        '<div class="game-score-box"><strong>' + cr.scores.O + '</strong><span>' + (cr.mode === 'ai' ? 'Máy (O)' : 'Người 2 (O)') + '</span></div>' +
+        '</div>' +
+        '<div class="caro-board-wrap"><div class="caro-board" style="grid-template-columns:repeat(' + cr.size + ',minmax(0,1fr));">' +
+        caroCellsHtml.join('') +
+        '</div></div></div>';
+    }
+
+    container.innerHTML = pickerHtml + stageHtml;
   }
 
   function buildLevelTilesHtml(currentLv, claimedSet, fromLv, toLv) {
@@ -9979,7 +10876,345 @@
       renderCharacterDetail();
       return;
     }
+
+    // Profile Games Hub actions
+    var gamePickBtn = target.closest('[data-select-game]');
+    if (gamePickBtn) {
+      profileGames.activeGame = gamePickBtn.getAttribute('data-select-game') || 'rps';
+      renderProfileGames();
+      return;
+    }
+
+    var rpsPickBtn = target.closest('[data-rps-pick]');
+    if (rpsPickBtn) {
+      var pick = rpsPickBtn.getAttribute('data-rps-pick');
+      var rg = profileGames.rps;
+      if (rg.phase === 'p1') {
+        rg.p1Pick = pick;
+        rg.phase = 'handoff';
+        renderProfileGames();
+      } else if (rg.phase === 'p2') {
+        rg.p2Pick = pick;
+        var winSide = rpsJudge(rg.p1Pick, rg.p2Pick);
+        if (winSide === 'p1') rg.scores.p1++;
+        else if (winSide === 'p2') rg.scores.p2++;
+        else rg.scores.draw++;
+        var resText = winSide === 'p1' ? 'Người chơi 1 thắng ván này!' : winSide === 'p2' ? 'Người chơi 2 thắng ván này!' : 'Hòa nhau!';
+        rg.lastRound = { p1: rg.p1Pick, p2: rg.p2Pick, winner: winSide, text: resText };
+        var shortMap = { rock: 'Búa', paper: 'Bao', scissors: 'Kéo' };
+        rg.history.unshift(shortMap[rg.p1Pick] + ' vs ' + shortMap[rg.p2Pick]);
+        if (rg.history.length > 5) rg.history.length = 5;
+        rg.phase = 'reveal';
+        renderProfileGames();
+      }
+      return;
+    }
+
+    var rpsActBtn = target.closest('[data-rps-action]');
+    if (rpsActBtn) {
+      var rAct = rpsActBtn.getAttribute('data-rps-action');
+      if (rAct === 'ready-p2') {
+        profileGames.rps.phase = 'p2';
+      } else if (rAct === 'next') {
+        profileGames.rps.phase = 'p1';
+        profileGames.rps.p1Pick = null;
+        profileGames.rps.p2Pick = null;
+      } else if (rAct === 'reset') {
+        rpsResetMatch();
+      }
+      renderProfileGames();
+      return;
+    }
+
+    var wcActBtn = target.closest('[data-wc-action]');
+    if (wcActBtn) {
+      var wAct = wcActBtn.getAttribute('data-wc-action');
+      var wcObj = profileGames.wordchain;
+      if (wAct === 'reset') {
+        wcResetGame();
+      } else if (wAct === 'hint' && wcObj.status === 'playing') {
+        var usedLookup = {};
+        wcObj.usedWords.forEach(function (u) { usedLookup[u] = true; });
+        var hints = wcFindFollowUps(wcLastSyl(wcObj.currentWord), usedLookup);
+        wcObj.hintWord = hints.length ? hints[0] : 'Từ điển gợi ý chưa có từ bắt đầu bằng “' + wcLastSyl(wcObj.currentWord) + '” (bạn vẫn có thể tự nhập từ hợp lệ!).';
+      } else if (wAct === 'giveup' && wcObj.status === 'playing') {
+        wcObj.status = 'ended';
+        wcObj.errorMsg = wcObj.mode === 'ai'
+          ? 'Bạn đã bỏ cuộc ở chuỗi ' + wcObj.usedWords.length + ' từ.'
+          : (wcObj.turn === 'p1' ? 'Người chơi 1 bỏ cuộc — Người chơi 2 thắng!' : 'Người chơi 2 bỏ cuộc — Người chơi 1 thắng!');
+      }
+      renderProfileGames();
+      return;
+    }
+
+    var chessSqBtn = target.closest('[data-chess-sq]');
+    if (chessSqBtn) {
+      ensureProfileGamesInitialized();
+      var cs = profileGames.chess;
+      if (cs.status !== 'playing' || cs.promotionPending) return;
+      if (cs.mode === 'ai' && cs.turn === 'b') return;
+      var coords = chessSqBtn.getAttribute('data-chess-sq').split(',');
+      var rIdx = Number(coords[0]);
+      var cIdx = Number(coords[1]);
+      var matchedMv = (cs.legalForSelected || []).find(function (m) { return m.toR === rIdx && m.toC === cIdx; });
+      if (matchedMv) {
+        if (matchedMv.needsPromoChoice) {
+          cs.promotionPending = matchedMv;
+          renderProfileGames();
+          return;
+        }
+        executeChessMove(cs, matchedMv);
+        renderProfileGames();
+        if (cs.status === 'playing' && cs.mode === 'ai' && cs.turn === 'b') {
+          if (cs.aiTimer) clearTimeout(cs.aiTimer);
+          cs.aiTimer = setTimeout(function () {
+            if (profileGames.chess !== cs || cs.status !== 'playing' || cs.turn !== 'b') return;
+            var aiMv = pickChessAiMove(cs);
+            if (aiMv) executeChessMove(cs, aiMv);
+            renderProfileGames();
+          }, 120);
+        }
+        return;
+      }
+      var clickedSq = cs.board[rIdx][cIdx];
+      if (clickedSq && clickedSq[0] === cs.turn) {
+        cs.selected = { r: rIdx, c: cIdx };
+        var allLegal = generateLegalMovesForColor(cs.board, cs.turn, cs.castling, cs.enPassant);
+        cs.legalForSelected = allLegal.filter(function (m) { return m.fromR === rIdx && m.fromC === cIdx; });
+      } else {
+        cs.selected = null;
+        cs.legalForSelected = [];
+      }
+      renderProfileGames();
+      return;
+    }
+
+    var promoBtn = target.closest('[data-chess-promo]');
+    if (promoBtn) {
+      ensureProfileGamesInitialized();
+      var cps = profileGames.chess;
+      if (!cps.promotionPending) return;
+      var chosenPromo = promoBtn.getAttribute('data-chess-promo') || 'Q';
+      var finalMv = Object.assign({}, cps.promotionPending, { promo: chosenPromo, needsPromoChoice: false });
+      executeChessMove(cps, finalMv);
+      renderProfileGames();
+      if (cps.status === 'playing' && cps.mode === 'ai' && cps.turn === 'b') {
+        if (cps.aiTimer) clearTimeout(cps.aiTimer);
+        cps.aiTimer = setTimeout(function () {
+          if (profileGames.chess !== cps || cps.status !== 'playing' || cps.turn !== 'b') return;
+          var aiMv = pickChessAiMove(cps);
+          if (aiMv) executeChessMove(cps, aiMv);
+          renderProfileGames();
+        }, 120);
+      }
+      return;
+    }
+
+    var chessActBtn = target.closest('[data-chess-action]');
+    if (chessActBtn) {
+      ensureProfileGamesInitialized();
+      var cAct = chessActBtn.getAttribute('data-chess-action');
+      var cst = profileGames.chess;
+      if (cAct === 'reset') {
+        if (cst.aiTimer) clearTimeout(cst.aiTimer);
+        profileGames.chess = createInitialChessState(cst.mode);
+        profileGames.chess.flipped = cst.flipped;
+      } else if (cAct === 'flip') {
+        cst.flipped = !cst.flipped;
+      } else if (cAct === 'undo' && cst.history.length) {
+        if (cst.aiTimer) clearTimeout(cst.aiTimer);
+        var steps = (cst.mode === 'ai' && cst.turn === 'w' && cst.history.length >= 2) ? 2 : 1;
+        var snap = null;
+        for (var ui = 0; ui < steps && cst.history.length; ui++) snap = cst.history.pop();
+        if (snap) {
+          cst.board = snap.board;
+          cst.turn = snap.turn;
+          cst.castling = snap.castling;
+          cst.enPassant = snap.enPassant;
+          cst.lastMove = snap.lastMove;
+          cst.captured = snap.captured;
+          cst.status = snap.status;
+          cst.statusText = snap.statusText;
+          cst.selected = null;
+          cst.legalForSelected = [];
+          cst.promotionPending = null;
+        }
+      }
+      renderProfileGames();
+      return;
+    }
+
+    var caroCellBtn = target.closest('[data-caro-cell]');
+    if (caroCellBtn) {
+      ensureProfileGamesInitialized();
+      var cr = profileGames.caro;
+      if (cr.status !== 'playing') return;
+      if (cr.mode === 'ai' && cr.turn === 'O') return;
+      var cCoords = caroCellBtn.getAttribute('data-caro-cell').split(',');
+      var crR = Number(cCoords[0]);
+      var crC = Number(cCoords[1]);
+      if (cr.board[crR][crC]) return;
+
+      var placeCaroMark = function (rowIdx, colIdx, mark) {
+        cr.board[rowIdx][colIdx] = mark;
+        cr.history.push({ r: rowIdx, c: colIdx, sym: mark });
+        cr.lastMove = { r: rowIdx, c: colIdx };
+        var winLine = checkCaroWin(cr.board, cr.size, rowIdx, colIdx, mark);
+        if (winLine) {
+          cr.status = 'won';
+          cr.winner = mark;
+          cr.winCells = winLine;
+          cr.scores[mark]++;
+        } else if (cr.history.length >= cr.size * cr.size) {
+          cr.status = 'draw';
+          cr.scores.draw++;
+        } else {
+          cr.turn = mark === 'X' ? 'O' : 'X';
+        }
+      };
+
+      placeCaroMark(crR, crC, cr.turn);
+      renderProfileGames();
+      if (cr.status === 'playing' && cr.mode === 'ai' && cr.turn === 'O') {
+        if (cr.aiTimer) clearTimeout(cr.aiTimer);
+        cr.aiTimer = setTimeout(function () {
+          if (profileGames.caro !== cr || cr.status !== 'playing' || cr.turn !== 'O') return;
+          var aiSpot = pickCaroAiMove(cr);
+          if (aiSpot) placeCaroMark(aiSpot.r, aiSpot.c, 'O');
+          renderProfileGames();
+        }, 140);
+      }
+      return;
+    }
+
+    var caroActBtn = target.closest('[data-caro-action]');
+    if (caroActBtn) {
+      ensureProfileGamesInitialized();
+      var caAct = caroActBtn.getAttribute('data-caro-action');
+      var crs = profileGames.caro;
+      if (caAct === 'reset') {
+        if (crs.aiTimer) clearTimeout(crs.aiTimer);
+        var prevScores = crs.scores;
+        profileGames.caro = createInitialCaroState(crs.mode, crs.size);
+        profileGames.caro.scores = prevScores;
+      } else if (caAct === 'undo' && crs.history.length) {
+        if (crs.aiTimer) clearTimeout(crs.aiTimer);
+        var uSteps = (crs.mode === 'ai' && crs.turn === 'X' && crs.status === 'playing' && crs.history.length >= 2) ? 2 : 1;
+        for (var cui = 0; cui < uSteps && crs.history.length; cui++) {
+          var lastC = crs.history.pop();
+          crs.board[lastC.r][lastC.c] = null;
+        }
+        crs.status = 'playing';
+        crs.winner = null;
+        crs.winCells = [];
+        var tailMove = crs.history[crs.history.length - 1] || null;
+        crs.lastMove = tailMove ? { r: tailMove.r, c: tailMove.c } : null;
+        crs.turn = crs.history.length % 2 === 0 ? 'X' : 'O';
+      }
+      renderProfileGames();
+      return;
+    }
   });
+
+  // Profile Games Hub form submit & mode selects
+  var gamesHostEl = document.getElementById('profile-games-panel');
+  if (gamesHostEl) {
+    gamesHostEl.addEventListener('submit', function (e) {
+      if (e.target && e.target.id === 'wc-submit-form') {
+        e.preventDefault();
+        var wc = profileGames.wordchain;
+        if (wc.status !== 'playing') return;
+        var inp = document.getElementById('wc-word-input');
+        var rawVal = inp ? inp.value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+        if (!rawVal) return;
+        var parts = rawVal.split(' ');
+        var need = wcLastSyl(wc.currentWord);
+        if (parts.length < 2) {
+          wc.errorMsg = 'Vui lòng nhập từ ghép có ít nhất 2 tiếng.';
+          renderProfileGames();
+          return;
+        }
+        if (parts[0] !== need) {
+          wc.errorMsg = 'Từ phải bắt đầu bằng tiếng “' + need + '”.';
+          renderProfileGames();
+          return;
+        }
+        if (wc.usedWords.indexOf(rawVal) !== -1) {
+          wc.errorMsg = 'Từ “' + rawVal + '” đã được dùng trong ván này rồi.';
+          renderProfileGames();
+          return;
+        }
+        wc.errorMsg = '';
+        wc.hintWord = '';
+        wc.usedWords.push(rawVal);
+        wc.currentWord = rawVal;
+        wc.chainLog.push({ word: rawVal, by: wc.mode === 'ai' ? 'Bạn' : (wc.turn === 'p1' ? 'P1' : 'P2') });
+        if (wc.usedWords.length > wc.bestStreak) {
+          wc.bestStreak = wc.usedWords.length;
+          localStorage.setItem('sublime_wordchain_best_v1', String(wc.bestStreak));
+        }
+
+        if (wc.mode === 'ai') {
+          var nextNeed = wcLastSyl(rawVal);
+          var usedMap = {};
+          wc.usedWords.forEach(function (u) { usedMap[u] = true; });
+          var candidates = wcFindFollowUps(nextNeed, usedMap);
+          if (!candidates.length) {
+            wc.status = 'won';
+            renderProfileGames();
+            return;
+          }
+          var smartPick = candidates.find(function (cand) {
+            var testMap = Object.assign({}, usedMap);
+            testMap[cand] = true;
+            return wcFindFollowUps(wcLastSyl(cand), testMap).length > 0;
+          }) || candidates[Math.floor(Math.random() * candidates.length)];
+
+          wc.usedWords.push(smartPick);
+          wc.currentWord = smartPick;
+          wc.chainLog.push({ word: smartPick, by: 'Máy' });
+          if (wc.usedWords.length > wc.bestStreak) {
+            wc.bestStreak = wc.usedWords.length;
+            localStorage.setItem('sublime_wordchain_best_v1', String(wc.bestStreak));
+          }
+        } else {
+          wc.turn = wc.turn === 'p1' ? 'p2' : 'p1';
+        }
+        renderProfileGames();
+        var nextInp = document.getElementById('wc-word-input');
+        if (nextInp) nextInp.focus();
+      }
+    });
+
+    gamesHostEl.addEventListener('change', function (e) {
+      var el = e.target;
+      if (!el) return;
+      if (el.id === 'rps-mode-select') {
+        rpsResetMatch(el.value);
+        renderProfileGames();
+      } else if (el.id === 'wc-mode-select') {
+        wcResetGame(el.value);
+        renderProfileGames();
+      } else if (el.id === 'chess-mode-select') {
+        ensureProfileGamesInitialized();
+        if (profileGames.chess.aiTimer) clearTimeout(profileGames.chess.aiTimer);
+        var prevFlip = profileGames.chess.flipped;
+        profileGames.chess = createInitialChessState(el.value);
+        profileGames.chess.flipped = prevFlip;
+        renderProfileGames();
+      } else if (el.id === 'caro-mode-select') {
+        ensureProfileGamesInitialized();
+        if (profileGames.caro.aiTimer) clearTimeout(profileGames.caro.aiTimer);
+        profileGames.caro = createInitialCaroState(el.value, profileGames.caro.size);
+        renderProfileGames();
+      } else if (el.id === 'caro-size-select') {
+        ensureProfileGamesInitialized();
+        if (profileGames.caro.aiTimer) clearTimeout(profileGames.caro.aiTimer);
+        profileGames.caro = createInitialCaroState(profileGames.caro.mode, Number(el.value) || 12);
+        renderProfileGames();
+      }
+    });
+  }
 
   // --- Chat Auto-Resize ---
   var chatAutoInput = document.getElementById('chat-message-input');
