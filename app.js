@@ -1128,6 +1128,7 @@
     activeDmId: 'dm-1',
     activeGroupId: 'grp-1',
     profileTab: 'chars',
+    gamesStandalone: false,
     notifSubTab: 'notifications',
     profileShopSubTab: 'shop',
     adminTab: 'overview',
@@ -2088,7 +2089,10 @@
     updateInstallButtonsUi();
 
     document.querySelectorAll('.pwa-install-btn').forEach(function (btn) {
-      btn.addEventListener('click', triggerPwaInstall);
+      btn.addEventListener('click', function () {
+        if (btn.id === 'mobile-menu-install-btn') closeModal('mobile-menu-modal');
+        triggerPwaInstall();
+      });
     });
 
     window.addEventListener('beforeinstallprompt', function (e) {
@@ -2417,7 +2421,7 @@
   }
 
   // --- Navigation & Hash URL Routing ---
-  var VALID_VIEWS = ['home', 'explore', 'create', 'character', 'messages', 'chat', 'missions', 'shop', 'levels', 'profile', 'author', 'admin', 'notifications'];
+  var VALID_VIEWS = ['home', 'explore', 'create', 'character', 'messages', 'chat', 'missions', 'shop', 'levels', 'games', 'profile', 'author', 'admin', 'notifications'];
   var VIEW_TITLES = {
     home: 'Trang chủ',
     explore: 'Khám phá',
@@ -2428,6 +2432,7 @@
     missions: 'Nhiệm vụ & Đổi mã',
     shop: 'Cửa hàng Sublime',
     levels: 'Lộ trình Cấp độ 1–100',
+    games: 'Trò chơi',
     profile: 'Hồ sơ cá nhân',
     author: 'Hồ sơ tác giả',
     admin: 'Quản trị hệ thống',
@@ -2454,6 +2459,9 @@
   }
 
   function getActiveRouteLabel() {
+    if (state.view === 'profile' && state.profileTab === 'games' && state.gamesStandalone) {
+      return VIEW_TITLES.games;
+    }
     if (state.view === 'profile' && state.profileTab === 'shop') {
       if (state.profileShopSubTab === 'missions') return VIEW_TITLES.missions;
       if (state.profileShopSubTab === 'levels') return VIEW_TITLES.levels;
@@ -2481,7 +2489,13 @@
     var requestedView = VALID_VIEWS.indexOf(view) !== -1 ? view : 'home';
     var safeView = requestedView;
     var hashView = requestedView;
-    if (requestedView === 'shop' || requestedView === 'missions' || requestedView === 'levels') {
+    if (requestedView === 'games') {
+      state.profileTab = 'games';
+      state.gamesStandalone = true;
+      profileGames.mobilePlaying = false;
+      safeView = 'profile';
+    } else if (requestedView === 'shop' || requestedView === 'missions' || requestedView === 'levels') {
+      state.gamesStandalone = false;
       state.profileTab = 'shop';
       state.profileShopSubTab = requestedView;
       if (requestedView === 'levels') {
@@ -2489,8 +2503,13 @@
         state.pagination.levels = Math.max(1, Math.ceil(curProg.level / 20));
       }
       safeView = 'profile';
-    } else if (requestedView === 'profile' && state.profileTab === 'shop' && !(opts && opts.keepProfileTab)) {
-      state.profileTab = 'chars';
+    } else if (requestedView === 'profile') {
+      state.gamesStandalone = false;
+      if ((state.profileTab === 'shop' || state.profileTab === 'games') && !(opts && opts.keepProfileTab)) {
+        state.profileTab = 'chars';
+      }
+    } else {
+      state.gamesStandalone = false;
     }
 
     var nextParam = param || null;
@@ -2516,6 +2535,9 @@
 
     if (state.view === 'create' && safeView !== 'create') {
       state.editingCharId = null;
+    }
+    if (safeView !== 'profile' || state.profileTab !== 'games') {
+      if (typeof stopAllProfileGameTimers === 'function') stopAllProfileGameTimers();
     }
     if (safeView !== 'messages') {
       state.mobileThreadOpen = false;
@@ -2544,14 +2566,17 @@
     if (activeNav === 'character' || activeNav === 'author') activeNav = 'explore';
     if (activeNav === 'chat') activeNav = 'messages';
     var isShopHub = (state.view === 'profile' && state.profileTab === 'shop');
+    var isGamesHub = (state.view === 'profile' && state.profileTab === 'games' && state.gamesStandalone);
 
     document.querySelectorAll('[data-nav]').forEach(function (btn) {
       var navVal = btn.getAttribute('data-nav');
       var isActive = false;
-      if (btn.classList.contains('nav-item') && navVal === 'shop') {
+      if (navVal === 'shop') {
         isActive = isShopHub;
-      } else if (btn.classList.contains('nav-item') && navVal === 'profile') {
-        isActive = activeNav === 'profile' && !isShopHub;
+      } else if (navVal === 'games') {
+        isActive = isGamesHub;
+      } else if (navVal === 'profile') {
+        isActive = activeNav === 'profile' && !isShopHub && !isGamesHub;
       } else {
         isActive = navVal === activeNav;
       }
@@ -2639,8 +2664,18 @@
     }
 
     var topAuth = document.getElementById('topbar-auth-trigger');
+    var topAvatarBtn = document.getElementById('topbar-user-avatar-btn');
     var topAdminBtn = document.getElementById('topbar-admin-btn');
     if (topAuth) topAuth.classList.toggle('hidden', !u.isGuest);
+    if (topAvatarBtn) {
+      topAvatarBtn.classList.toggle('hidden', Boolean(u.isGuest));
+      if (!u.isGuest) {
+        var topAvUrl = getSafeImageUrl(u.avatarUrl);
+        topAvatarBtn.innerHTML = topAvUrl
+          ? '<img src="' + escapeHtml(topAvUrl) + '" alt="Hồ sơ cá nhân" referrerpolicy="no-referrer" data-fallback="' + escapeHtml(firstLetter(u.displayName)) + '" />'
+          : escapeHtml(firstLetter(u.displayName));
+      }
+    }
     if (topAdminBtn) {
       var showAdmin = isAdminCaller();
       topAdminBtn.classList.toggle('hidden', !showAdmin);
@@ -3300,6 +3335,63 @@
       : '<div class="empty-state">Chưa có bình luận nào. Hãy là người đầu tiên nhận xét!</div>';
   }
 
+  function getSortedAiThreadChars() {
+    var chattedIds = Object.keys(state.chats || {}).filter(function (cid) {
+      return getChatMessages(cid).length > 0;
+    });
+    var list = chattedIds.map(getChar).filter(Boolean);
+    var seen = {};
+    list.forEach(function (item) { seen[item.id] = true; });
+    if (state.activeCharId && !seen[state.activeCharId]) {
+      var activeCh = getChar(state.activeCharId);
+      if (activeCh) {
+        list.unshift(activeCh);
+        seen[activeCh.id] = true;
+      }
+    }
+    (state.characters || []).forEach(function (ch) {
+      if (list.length >= 12) return;
+      if (ch && !seen[ch.id]) {
+        list.push(ch);
+        seen[ch.id] = true;
+      }
+    });
+    return list;
+  }
+
+  function renderAiThreadRowsHtml(chars, activeId, withMenu) {
+    return chars.map(function (c) {
+      var msgs = getChatMessages(c.id);
+      var last = msgs.length ? msgs[msgs.length - 1].content : (c.greetings && c.greetings[0]) || 'Bắt đầu trò chuyện';
+      var lastTime = msgs.length ? (msgs[msgs.length - 1].createdAt || '') : '';
+      var isAct = activeId && c.id === activeId;
+      var menuHtml = '';
+      if (withMenu) {
+        var bMenuId = 'bot-menu-' + (++_menuSeq);
+        menuHtml =
+          '<div class="menu-anchor shrink-0">' +
+          '<button type="button" class="icon-btn icon-btn--plain inbox-more-btn" data-menu-toggle="' + bMenuId + '" aria-label="Tùy chọn hội thoại" aria-expanded="false">⋯</button>' +
+          '<div id="' + bMenuId + '" class="popover-panel hidden" role="menu">' +
+          '<button type="button" class="popover-item" role="menuitem" data-open-chat="' + escapeHtml(c.id) + '">Mở trò chuyện</button>' +
+          '<button type="button" class="popover-item" role="menuitem" data-open-char="' + escapeHtml(c.id) + '">Hồ sơ nhân vật</button>' +
+          '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-bot-chat="' + escapeHtml(c.id) + '">Xóa lịch sử</button>' +
+          '</div></div>';
+      }
+      return (
+        '<div class="inbox-row' + (isAct ? ' is-active' : '') + '">' +
+        '<button type="button" class="inbox-row-main" data-open-chat="' + escapeHtml(c.id) + '">' +
+        '<div class="avatar-sm inbox-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name) + '</div>' +
+        '<div class="flex-fill min-w-0">' +
+        '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(c.name) + '</strong>' +
+        (lastTime ? '<span class="meta-line shrink-0 tabular">' + escapeHtml(lastTime) + '</span>' : '') + '</div>' +
+        '<p class="inbox-row-preview truncate">' + escapeHtml(last) + '</p>' +
+        '</div></button>' +
+        menuHtml +
+        '</div>'
+      );
+    }).join('');
+  }
+
   function renderMessages() {
     var msgSection = document.getElementById('view-messages');
     var showMobileThread = Boolean(state.mobileThreadOpen && (state.msgTab === 'dms' || state.msgTab === 'groups'));
@@ -3320,35 +3412,37 @@
     document.getElementById('messages-groups-panel').classList.toggle('hidden', state.msgTab !== 'groups');
 
     if (state.msgTab === 'bots') {
-      var botIds = Object.keys(state.chats || {}).filter(function (cid) {
-        return getChatMessages(cid).length > 0;
-      });
-      var chars = botIds.length ? botIds.map(getChar).filter(Boolean) : state.characters.slice(0, 4);
-      document.getElementById('messages-bots-panel').innerHTML = chars.length
-        ? chars.map(function (c) {
-            var msgs = getChatMessages(c.id);
-            var last = msgs.length ? msgs[msgs.length - 1].content : (c.greetings && c.greetings[0]) || 'Bắt đầu trò chuyện';
-            var lastTime = msgs.length ? (msgs[msgs.length - 1].createdAt || '') : '';
-            var bMenuId = 'bot-menu-' + (++_menuSeq);
-            return (
-              '<div class="inbox-row">' +
-              '<button type="button" class="inbox-row-main" data-open-chat="' + escapeHtml(c.id) + '">' +
-              '<div class="avatar-sm inbox-avatar">' + renderAvatarHtml(c.avatarUrl, c.name, 'Avatar ' + c.name) + '</div>' +
-              '<div class="flex-fill min-w-0">' +
-              '<div class="inbox-row-top"><strong class="inbox-row-title">' + escapeHtml(c.name) + '</strong>' +
-              (lastTime ? '<span class="meta-line shrink-0 tabular">' + escapeHtml(lastTime) + '</span>' : '') + '</div>' +
-              '<p class="inbox-row-preview truncate">' + escapeHtml(last) + '</p>' +
-              '</div></button>' +
-              '<div class="menu-anchor shrink-0">' +
-              '<button type="button" class="icon-btn icon-btn--plain inbox-more-btn" data-menu-toggle="' + bMenuId + '" aria-label="Tùy chọn hội thoại" aria-expanded="false">⋯</button>' +
-              '<div id="' + bMenuId + '" class="popover-panel hidden" role="menu">' +
-              '<button type="button" class="popover-item" role="menuitem" data-open-chat="' + escapeHtml(c.id) + '">Mở trò chuyện</button>' +
-              '<button type="button" class="popover-item" role="menuitem" data-open-char="' + escapeHtml(c.id) + '">Hồ sơ nhân vật</button>' +
-              '<button type="button" class="popover-item popover-item--danger" role="menuitem" data-del-bot-chat="' + escapeHtml(c.id) + '">Xóa lịch sử</button>' +
-              '</div></div></div>'
-            );
-          }).join('')
-        : '<div class="empty-state">Chưa có cuộc trò chuyện AI nào.</div>';
+      var chars = getSortedAiThreadChars();
+      var previewChar = getChar(state.activeCharId) || chars[0];
+      var previewMsgs = previewChar ? getChatMessages(previewChar.id).slice(-6) : [];
+      var botsPanel = document.getElementById('messages-bots-panel');
+      if (!chars.length) {
+        botsPanel.innerHTML = '<div class="empty-state">Chưa có cuộc trò chuyện AI nào.</div>';
+      } else {
+        botsPanel.innerHTML =
+          '<div class="bots-desktop-split">' +
+          '<div class="inbox-list bots-desktop-list">' +
+          renderAiThreadRowsHtml(chars, previewChar ? previewChar.id : '', true) +
+          '</div>' +
+          '<div class="bots-desktop-preview">' +
+          (previewChar
+            ? '<div class="chat-header msg-thread-header"><div class="chat-room-peer">' +
+              '<div class="avatar-sm">' + renderAvatarHtml(previewChar.avatarUrl, previewChar.name, previewChar.name) + '</div>' +
+              '<div class="min-w-0"><strong class="truncate block">' + escapeHtml(previewChar.name) + '</strong>' +
+              '<div class="meta-line truncate-meta">' + escapeHtml(previewChar.tagline || 'Nhân vật AI Sublime') + '</div></div></div>' +
+              '<button type="button" class="btn btn-primary btn-sm shrink-0" data-open-chat="' + escapeHtml(previewChar.id) + '">Mở phòng chat</button></div>' +
+              '<div class="chat-log">' +
+              (previewMsgs.length
+                ? previewMsgs.map(function (pm) {
+                    var isPmUser = pm.role === 'user';
+                    return '<div class="chat-turn ' + (isPmUser ? 'chat-turn--user' : 'chat-turn--bot') + '"><div class="chat-turn-content"><div class="chat-turn-bubble">' + escapeHtml(pm.content || '') + '</div></div></div>';
+                  }).join('')
+                : '<div class="empty-state">Nhấn "Mở phòng chat" để bắt đầu trò chuyện cùng ' + escapeHtml(previewChar.name) + '.</div>') +
+              '</div>'
+            : '<div class="empty-state">Chọn một nhân vật AI ở danh sách bên trái.</div>') +
+          '</div>' +
+          '</div>';
+      }
     } else if (state.msgTab === 'dms') {
       var dmList = document.getElementById('dm-thread-list');
       dmList.innerHTML = state.dms.length
@@ -3877,6 +3971,18 @@
     }
     state.activeCharId = c.id;
 
+    var desktopThreadsEl = document.getElementById('chat-desktop-threads');
+    if (desktopThreadsEl) {
+      var threadChars = getSortedAiThreadChars();
+      desktopThreadsEl.innerHTML =
+        '<div class="chat-desktop-threads-head row-between"><span>Hội thoại AI</span><span class="meta-line tabular">' + threadChars.length + '</span></div>' +
+        '<div class="chat-desktop-threads-list">' +
+        (threadChars.length
+          ? renderAiThreadRowsHtml(threadChars, c.id, false)
+          : '<div class="empty-state">Chưa có cuộc trò chuyện nào.</div>') +
+        '</div>';
+    }
+
     var existingMsgs = getChatMessages(c.id);
     if (existingMsgs.length === 0) {
       var greeting = (c.greetings && c.greetings[0]) || 'Xin chào! Rất vui được trò chuyện cùng bạn.';
@@ -4330,6 +4436,10 @@
     if (['chars', 'saved', 'shop', 'transactions', 'games', 'tickets'].indexOf(state.profileTab) === -1) {
       state.profileTab = 'chars';
     }
+    var viewProfileEl = document.getElementById('view-profile');
+    if (viewProfileEl) {
+      viewProfileEl.classList.toggle('is-games-standalone', Boolean(state.profileTab === 'games' && state.gamesStandalone));
+    }
     document.querySelectorAll('[data-profile-tab]').forEach(function (b) {
       var isAct = b.getAttribute('data-profile-tab') === state.profileTab;
       b.classList.toggle('is-active', isAct);
@@ -4412,7 +4522,7 @@
     }
   }
 
-  // --- Profile Games Hub (1. Kéo Búa Bao 2P, 2. Nối từ, 3. Cờ vua, 4. Cờ ca rô) ---
+  // --- Profile Games Hub (1. Kéo Búa Bao, 2. Nối từ, 3. Cờ vua, 4. Cờ ca rô, 5. Thư Viện Lúc 3 Giờ) ---
   var WORD_CHAIN_BANK = (
     'hòa bình,bình minh,minh bạch,bạch tuộc,bình yên,yên tĩnh,tĩnh tâm,tâm lý,lý tưởng,tưởng tượng,tượng đài,đài các,' +
     'học tập,tập thể,thể thao,thao tác,tác phẩm,phẩm chất,chất lượng,lượng mưa,mưa rào,học sinh,sinh viên,viên mãn,' +
@@ -4420,11 +4530,11 @@
     'ảnh hưởng,hưởng ứng,ứng dụng,dụng cụ,cụ thể,thể hiện,hiện đại,đại dương,dương cầm,cầm tay,tay nghề,nghề nghiệp,' +
     'nghiệp vụ,vụ mùa,mùa thu,thu hoạch,hoạch định,định hướng,hướng dẫn,dẫn đầu,đầu tư,tư duy,duy trì,trì hoãn,' +
     'hoa hồng,hồng hào,hào phóng,phóng khoáng,khoáng đạt,đạt chuẩn,chuẩn mực,mực thước,thước đo,đo đạc,đạc điền,' +
-    'thành công,công bằng,bằng hữu,hữu ích,ích kỷ,kỷ niệm,niệm Phật,tình bạn,bạn bè,bè phái,phái đẹp,đẹp đẽ,' +
+    'thành công,công bằng,bằng hữu,hữu ích,ích kỷ,kỷ niệm,tình bạn,bạn bè,bè phái,phái đẹp,đẹp đẽ,' +
     'ước mơ,mơ mộng,mộng ước,niềm tin,tin tưởng,tưởng nhớ,nhớ nhung,nhung lụa,lụa là,tâm hồn,hồn nhiên,nhiên liệu,' +
     'liệu pháp,pháp luật,luật sư,sư tử,tử tế,tế nhị,nhị phân,phân tích,tích cực,cực quang,quang cảnh,cảnh đẹp,' +
     'ngôn ngữ,ngữ pháp,văn hóa,hóa học,học bổng,bổng lộc,lộc vừng,trí tuệ,tuệ giác,giác quan,quan tâm,tâm sự,' +
-    'sự kiện,kiện toàn,toàn diện,diện mạo,mạo hiểm,hiểm trở,trở ngại,ngại ngùng,ngùng...,' +
+    'sự kiện,kiện toàn,toàn diện,diện mạo,mạo hiểm,hiểm trở,trở ngại,ngại ngùng,ngùng ngại,' +
     'bầu trời,trời xanh,xanh biếc,biển cả,cả tin,tin tức,tức giận,giận dữ,dữ dội,dội ngược,ngược dòng,dòng sông,' +
     'sông ngòi,gió mát,mát mẻ,mùa xuân,xuân sắc,sắc màu,màu sắc,sắc bén,bén duyên,duyên dáng,dáng vẻ,vẻ đẹp,' +
     'kết quả,quả quyết,quyết tâm,tâm huyết,huyết áp,áp lực,lực học,nhân vật,vật lý,lý do,do dự,dự án,án ngữ,' +
@@ -4440,16 +4550,31 @@
     'ngọn lửa,lửa hồng,hồng tâm,tâm đắc,đắc ý,ý nghĩa,nghĩa tình,tình cảm,cảm thông,thông minh,minh mẫn,mẫn cảm,' +
     'cảm ơn,ơn huệ,trung thực,thực tế,tế bào,bào chế,chế tạo,tạo hóa,hòa hợp,hợp tác,tác động,đồng hành,' +
     'hành trình,trình độ,độ cao,cao thượng,thượng lưu,lưu giữ,giữ gìn,gìn giữ,bảo tồn,tồn tại,tại sao,' +
-    'tự do,tự hào,hào quang,quang minh,minh họa,họa sĩ,sĩ tử,người thân,thân thiện,thiện cảm,cảm giác,giác ngộ'
+    'tự do,tự hào,hào quang,quang minh,minh họa,họa sĩ,sĩ tử,người thân,thân thiện,thiện cảm,cảm giác,giác ngộ,' +
+    'huyết thống,thống kê,kê khai,khai thác,thác loạn,loạn lạc,lạc hậu,hậu quả,quả báo,báo ứng,ứng xử,xử lý,' +
+    'bàng hoàng,hoang mang,mênh mông,mịt mùng,lạnh lẽo,hiu quạnh,quạnh vắng,vắng vẻ,lẻ loi,đơn độc,độc ác,tàn nhẫn,' +
+    'nhẫn tâm,tối tăm,tăm tối,mù mịt,mịt mờ,mờ ảo,ảo ảnh,hư vô,vô vọng,vọng tưởng,khuya khoắt,đêm khuya,' +
+    'tàn tích,tàn bạo,nguy hiểm,hiểm hóc,hóc búa,búa rìu,rìu sắt,sắt đá,đá cuội,bóng tối,tối mật,mật mã,' +
+    'mã hóa,hóa giải,giải thoát,thoát hiểm,hiểm họa,họa diệt,diệt vong,vong linh,linh hồn,hồn ma,ma quỷ,quỷ dữ'
   ).split(',').map(function (w) { return w.trim().toLowerCase(); }).filter(function (w) {
     return w && w.indexOf('...') === -1 && w.split(' ').length >= 2;
   });
 
   var WORD_CHAIN_DICT = Array.from(new Set(WORD_CHAIN_BANK));
+  var WC_TRAP_TAILS = [
+    'khuya', 'hoắt', 'quạnh', 'mùng', 'lẽo', 'ngùng', 'nghị', 'ngữ', 'nhẫn', 'hóc', 'vong', 'quỷ', 'ảo', 'vô',
+    'tuộc', 'khoắt', 'diễn', 'mẫn', 'họa', 'bích', 'khiết', 'kiệt', 'tuyệt', 'huyền', 'dữ', 'ác', 'hại'
+  ];
+  var WC_EMERGENCY_PAIRS = [
+    'chính xác', 'kỳ bí', 'huyền ảo', 'đặc biệt', 'lặng lẽ', 'tăm tối', 'bất ngờ', 'nguy hiểm', 'khẩn cấp', 'tuyệt đối'
+  ];
 
   var profileGames = {
     activeGame: 'rps',
+    mobilePlaying: false,
+    clockInterval: null,
     rps: {
+      opponent: 'ai',
       mode: 'bo3',
       phase: 'p1',
       p1Pick: null,
@@ -4462,9 +4587,10 @@
       mode: 'ai',
       status: 'playing',
       turn: 'p1',
-      currentWord: 'học tập',
-      usedWords: ['học tập'],
-      chainLog: [{ word: 'học tập', by: 'Hệ thống' }],
+      turnSecLeft: 15,
+      currentWord: 'bóng tối',
+      usedWords: ['bóng tối'],
+      chainLog: [{ word: 'bóng tối', by: 'Hệ thống' }],
       hintWord: '',
       errorMsg: '',
       bestStreak: Number(localStorage.getItem('sublime_wordchain_best_v1') || 0) || 0,
@@ -4473,6 +4599,28 @@
     chess: null,
     caro: null
   };
+
+  function stopAllProfileGameTimers() {
+    if (window.SublimeLib3am && typeof window.SublimeLib3am.stopEngine === 'function') {
+      window.SublimeLib3am.stopEngine();
+    }
+    if (profileGames.clockInterval) {
+      clearInterval(profileGames.clockInterval);
+      profileGames.clockInterval = null;
+    }
+    if (profileGames.wordchain && profileGames.wordchain.aiTimer) {
+      clearTimeout(profileGames.wordchain.aiTimer);
+      profileGames.wordchain.aiTimer = null;
+    }
+    if (profileGames.chess && profileGames.chess.aiTimer) {
+      clearTimeout(profileGames.chess.aiTimer);
+      profileGames.chess.aiTimer = null;
+    }
+    if (profileGames.caro && profileGames.caro.aiTimer) {
+      clearTimeout(profileGames.caro.aiTimer);
+      profileGames.caro.aiTimer = null;
+    }
+  }
 
   function wcFirstSyl(w) {
     var parts = String(w || '').trim().toLowerCase().split(/\s+/);
@@ -4484,10 +4632,45 @@
     return parts[parts.length - 1] || '';
   }
 
+  function wcIsValidVietnameseInput(rawVal) {
+    var parts = String(rawVal || '').trim().toLowerCase().split(/\s+/);
+    if (parts.length < 2 || parts.length > 4) return false;
+    var vnLetterRe = /^[a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]+$/;
+    var vowelRe = /[aeiouyàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/;
+    for (var i = 0; i < parts.length; i++) {
+      if (!vnLetterRe.test(parts[i]) || !vowelRe.test(parts[i])) return false;
+    }
+    if (parts.length === 2 && parts[0] === parts[1]) return false;
+    return true;
+  }
+
   function wcFindFollowUps(syl, usedSet) {
     return WORD_CHAIN_DICT.filter(function (w) {
       return !usedSet[w] && wcFirstSyl(w) === syl;
     });
+  }
+
+  function wcPickUnbeatableReply(syl, usedMap) {
+    var direct = wcFindFollowUps(syl, usedMap);
+    if (direct.length) {
+      var scored = direct.map(function (cand) {
+        var tail = wcLastSyl(cand);
+        var testMap = Object.assign({}, usedMap);
+        testMap[cand] = true;
+        var playerOpts = wcFindFollowUps(tail, testMap).length;
+        var isTrapTail = WC_TRAP_TAILS.indexOf(tail) !== -1 ? 1 : 0;
+        var deadEndBonus = playerOpts === 0 ? 100 : (playerOpts === 1 ? 40 : -playerOpts * 5);
+        return { word: cand, score: deadEndBonus + isTrapTail * 30 };
+      });
+      scored.sort(function (a, b) { return b.score - a.score; });
+      return scored[0].word;
+    }
+    for (var i = 0; i < WC_EMERGENCY_PAIRS.length; i++) {
+      var tailWord = WC_EMERGENCY_PAIRS[i];
+      var candidate = syl + ' ' + tailWord;
+      if (!usedMap[candidate]) return candidate;
+    }
+    return syl + ' tuyệt đối';
   }
 
   function wcResetGame(newMode) {
@@ -4501,9 +4684,10 @@
     });
     var firstWord = starters.length
       ? starters[Math.floor(Math.random() * starters.length)]
-      : 'học tập';
+      : 'bóng tối';
     wc.status = 'playing';
     wc.turn = 'p1';
+    wc.turnSecLeft = 15;
     wc.currentWord = firstWord;
     wc.usedWords = [firstWord];
     wc.chainLog = [{ word: firstWord, by: 'Khởi đầu' }];
@@ -4511,9 +4695,10 @@
     wc.errorMsg = '';
   }
 
-  function rpsResetMatch(newMode) {
+  function rpsResetMatch(newMode, newOpponent) {
     var r = profileGames.rps;
     if (newMode) r.mode = newMode;
+    if (newOpponent) r.opponent = newOpponent;
     r.phase = 'p1';
     r.p1Pick = null;
     r.p2Pick = null;
@@ -4532,7 +4717,13 @@
     return 'p2';
   }
 
-  // --- Chess Engine ---
+  function rpsPickCounter(p1Pick) {
+    if (p1Pick === 'rock') return 'paper';
+    if (p1Pick === 'paper') return 'scissors';
+    return 'rock';
+  }
+
+  // --- Chess Engine (Grandmaster Alpha-Beta + Quiescence + Opening Book) ---
   function createInitialChessState(mode) {
     var backB = ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'];
     var backW = ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR'];
@@ -4550,6 +4741,8 @@
       mode: mode || 'ai',
       board: board,
       turn: 'w',
+      clockW: 90,
+      moveCount: 0,
       castling: { wK: true, wQ: true, bK: true, bQ: true },
       enPassant: null,
       selected: null,
@@ -4575,21 +4768,18 @@
 
   function isSquareAttacked(board, r, c, byColor) {
     var opp = byColor;
-    // Pawn
     var pDir = opp === 'w' ? 1 : -1;
     for (var pdc = -1; pdc <= 1; pdc += 2) {
       var pr = r + pDir;
       var pc = c + pdc;
       if (chessInBounds(pr, pc) && board[pr][pc] === opp + 'P') return true;
     }
-    // Knight
     var kJumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
     for (var ki = 0; ki < kJumps.length; ki++) {
       var nr = r + kJumps[ki][0];
       var nc = c + kJumps[ki][1];
       if (chessInBounds(nr, nc) && board[nr][nc] === opp + 'N') return true;
     }
-    // King
     for (var dr = -1; dr <= 1; dr++) {
       for (var dc = -1; dc <= 1; dc++) {
         if (!dr && !dc) continue;
@@ -4598,7 +4788,6 @@
         if (chessInBounds(kr, kc) && board[kr][kc] === opp + 'K') return true;
       }
     }
-    // Orthogonals (R/Q)
     var ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     for (var oi = 0; oi < 4; oi++) {
       var sr = r + ortho[oi][0];
@@ -4613,7 +4802,6 @@
         sc += ortho[oi][1];
       }
     }
-    // Diagonals (B/Q)
     var diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
     for (var di = 0; di < 4; di++) {
       var br = r + diag[di][0];
@@ -4796,7 +4984,27 @@
     return moves;
   }
 
-  var CHESS_VALS = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+  var CHESS_VALS = { P: 100, N: 325, B: 335, R: 500, Q: 910, K: 20000 };
+  var CHESS_PST_P = [
+    [0,  0,  0,  0,  0,  0,  0,  0],
+    [50, 50, 50, 50, 50, 50, 50, 50],
+    [10, 10, 20, 30, 30, 20, 10, 10],
+    [5,  5, 10, 27, 27, 10,  5,  5],
+    [0,  0,  0, 24, 24,  0,  0,  0],
+    [5, -5,-10,  0,  0,-10, -5,  5],
+    [5, 10, 10,-22,-22, 10, 10,  5],
+    [0,  0,  0,  0,  0,  0,  0,  0]
+  ];
+  var CHESS_PST_N = [
+    [-50,-40,-30,-30,-30,-30,-40,-50],
+    [-40,-20,  0,  0,  0,  0,-20,-40],
+    [-30,  0, 12, 16, 16, 12,  0,-30],
+    [-30,  5, 16, 22, 22, 16,  5,-30],
+    [-30,  0, 16, 22, 22, 16,  0,-30],
+    [-30,  5, 12, 16, 16, 12,  5,-30],
+    [-40,-20,  0,  5,  5,  0,-20,-40],
+    [-50,-40,-30,-30,-30,-30,-40,-50]
+  ];
 
   function evaluateChessBoard(board) {
     var score = 0;
@@ -4804,49 +5012,138 @@
       for (var c = 0; c < 8; c++) {
         var sq = board[r][c];
         if (!sq) continue;
-        var val = CHESS_VALS[sq[1]] || 0;
-        var centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
-        var total = val + (sq[1] === 'K' ? 0 : centerBonus);
-        score += sq[0] === 'b' ? total : -total;
+        var col = sq[0];
+        var tp = sq[1];
+        var pr = col === 'w' ? r : (7 - r);
+        var val = CHESS_VALS[tp] || 0;
+        var pst = 0;
+        if (tp === 'P') pst = CHESS_PST_P[pr][c];
+        else if (tp === 'N') pst = CHESS_PST_N[pr][c];
+        else if (tp === 'B' || tp === 'Q') pst = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+        else if (tp === 'R') pst = (pr === 1 ? 18 : 0) + (c >= 2 && c <= 5 ? 6 : 0);
+        else if (tp === 'K') pst = pr >= 6 ? ((c <= 2 || c >= 6) ? 24 : -12) : -25;
+        var total = val + pst;
+        score += col === 'b' ? total : -total;
       }
     }
     return score;
   }
 
+  function chessOrderMoves(board, moves) {
+    return moves.slice().sort(function (a, b) {
+      var sa = (a.isCapture ? 1000 : 0) + (a.promo ? 900 : 0) + (a.castle ? 120 : 0);
+      var sb = (b.isCapture ? 1000 : 0) + (b.promo ? 900 : 0) + (b.castle ? 120 : 0);
+      if (a.isCapture && board[a.toR][a.toC]) sa += CHESS_VALS[board[a.toR][a.toC][1]] || 0;
+      if (b.isCapture && board[b.toR][b.toC]) sb += CHESS_VALS[board[b.toR][b.toC][1]] || 0;
+      return sb - sa;
+    });
+  }
+
+  function chessQuiesce(board, castling, enPassant, color, alpha, beta, qDepth) {
+    var standPat = evaluateChessBoard(board);
+    if (color === 'b') {
+      if (standPat >= beta) return beta;
+      if (standPat > alpha) alpha = standPat;
+    } else {
+      if (standPat <= alpha) return alpha;
+      if (standPat < beta) beta = standPat;
+    }
+    if (qDepth <= 0) return standPat;
+    var caps = generateLegalMovesForColor(board, color, castling, enPassant).filter(function (m) {
+      return m.isCapture || m.promo;
+    });
+    if (!caps.length) return standPat;
+    caps = chessOrderMoves(board, caps);
+    for (var i = 0; i < Math.min(caps.length, 10); i++) {
+      var sim = applyChessMoveRaw(board, castling, enPassant, caps[i]);
+      var sc = chessQuiesce(sim.board, sim.castling, sim.enPassant, color === 'b' ? 'w' : 'b', alpha, beta, qDepth - 1);
+      if (color === 'b') {
+        if (sc >= beta) return beta;
+        if (sc > alpha) alpha = sc;
+      } else {
+        if (sc <= alpha) return alpha;
+        if (sc < beta) beta = sc;
+      }
+    }
+    return color === 'b' ? alpha : beta;
+  }
+
+  function chessMinimax(board, castling, enPassant, color, depth, alpha, beta, deadlineMs) {
+    if (depth <= 0 || Date.now() > deadlineMs) {
+      return chessQuiesce(board, castling, enPassant, color, alpha, beta, 2);
+    }
+    var moves = generateLegalMovesForColor(board, color, castling, enPassant);
+    if (!moves.length) {
+      if (isKingInCheck(board, color)) return color === 'b' ? -900000 - depth * 100 : 900000 + depth * 100;
+      return 0;
+    }
+    moves = chessOrderMoves(board, moves);
+    var nextColor = color === 'b' ? 'w' : 'b';
+    if (color === 'b') {
+      var best = -9999999;
+      for (var i = 0; i < Math.min(moves.length, 26); i++) {
+        var s = applyChessMoveRaw(board, castling, enPassant, moves[i]);
+        var v = chessMinimax(s.board, s.castling, s.enPassant, nextColor, depth - 1, alpha, beta, deadlineMs);
+        if (v > best) best = v;
+        if (best > alpha) alpha = best;
+        if (alpha >= beta) break;
+      }
+      return best;
+    } else {
+      var bestW = 9999999;
+      for (var j = 0; j < Math.min(moves.length, 26); j++) {
+        var sw = applyChessMoveRaw(board, castling, enPassant, moves[j]);
+        var vw = chessMinimax(sw.board, sw.castling, sw.enPassant, nextColor, depth - 1, alpha, beta, deadlineMs);
+        if (vw < bestW) bestW = vw;
+        if (bestW < beta) beta = bestW;
+        if (alpha >= beta) break;
+      }
+      return bestW;
+    }
+  }
+
   function pickChessAiMove(st) {
     var bMoves = generateLegalMovesForColor(st.board, 'b', st.castling, st.enPassant);
     if (!bMoves.length) return null;
-    bMoves.sort(function (a, b) { return (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0); });
-    var bestMove = bMoves[0];
+
+    // Sharp Opening Book on move 1 of Black
+    if (st.moveCount === 1 && st.lastMove) {
+      var lm = st.lastMove;
+      var bookTargets = null;
+      if (lm.fromR === 6 && lm.fromC === 4 && lm.toR === 4 && lm.toC === 4) {
+        bookTargets = [{ fromR: 1, fromC: 2, toR: 3, toC: 2 }]; // Sicilian 1...c5
+      } else if (lm.fromR === 6 && lm.fromC === 3 && lm.toR === 4 && lm.toC === 3) {
+        bookTargets = [{ fromR: 0, fromC: 6, toR: 2, toC: 5 }]; // Indian 1...Nf6
+      } else if (lm.fromR === 6 && lm.fromC === 2 && lm.toR === 4 && lm.toC === 2) {
+        bookTargets = [{ fromR: 1, fromC: 4, toR: 3, toC: 4 }]; // Reversed Sicilian 1...e5
+      }
+      if (bookTargets) {
+        var bk = bMoves.find(function (m) {
+          return m.fromR === bookTargets[0].fromR && m.fromC === bookTargets[0].fromC && m.toR === bookTargets[0].toR && m.toC === bookTargets[0].toC;
+        });
+        if (bk) return bk;
+      }
+    }
+
+    var ordered = chessOrderMoves(st.board, bMoves);
+    var bestMove = ordered[0];
     var bestVal = -9999999;
     var alpha = -9999999;
     var beta = 9999999;
+    var deadlineMs = Date.now() + 220;
 
-    for (var i = 0; i < bMoves.length; i++) {
-      var mv = bMoves[i];
+    for (var i = 0; i < ordered.length; i++) {
+      var mv = ordered[i];
       var s1 = applyChessMoveRaw(st.board, st.castling, st.enPassant, mv);
       var wMoves = generateLegalMovesForColor(s1.board, 'w', s1.castling, s1.enPassant);
-      var val;
-      if (!wMoves.length) {
-        val = isKingInCheck(s1.board, 'w') ? 500000 - i : 0;
-      } else {
-        wMoves.sort(function (a, b) { return (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0); });
-        var minW = 9999999;
-        var capW = Math.min(wMoves.length, 28);
-        for (var j = 0; j < capW; j++) {
-          var s2 = applyChessMoveRaw(s1.board, s1.castling, s1.enPassant, wMoves[j]);
-          var ev = evaluateChessBoard(s2.board);
-          if (ev < minW) minW = ev;
-          if (minW <= alpha) break;
-        }
-        val = minW;
-      }
+      if (!wMoves.length && isKingInCheck(s1.board, 'w')) return mv;
+      var val = chessMinimax(s1.board, s1.castling, s1.enPassant, 'w', 2, alpha, beta, deadlineMs);
       if (val > bestVal) {
         bestVal = val;
         bestMove = mv;
       }
       if (bestVal > alpha) alpha = bestVal;
-      if (alpha >= beta) break;
+      if (Date.now() > deadlineMs) break;
     }
     return bestMove;
   }
@@ -4868,6 +5165,7 @@
     st.history.push({
       board: cloneChessBoard(st.board),
       turn: st.turn,
+      moveCount: st.moveCount,
       castling: Object.assign({}, st.castling),
       enPassant: st.enPassant ? { r: st.enPassant.r, c: st.enPassant.c } : null,
       lastMove: st.lastMove ? Object.assign({}, st.lastMove) : null,
@@ -4887,16 +5185,20 @@
     st.selected = null;
     st.legalForSelected = [];
     st.promotionPending = null;
+    st.moveCount = (st.moveCount || 0) + 1;
     st.turn = st.turn === 'w' ? 'b' : 'w';
 
     var nextMoves = generateLegalMovesForColor(st.board, st.turn, st.castling, st.enPassant);
     var inChk = isKingInCheck(st.board, st.turn);
     if (!nextMoves.length) {
+      st.status = 'ended';
       if (inChk) {
-        st.status = 'ended';
-        st.statusText = st.turn === 'w' ? 'Chiếu hết! Đen thắng.' : 'Chiếu hết! Trắng thắng.';
+        if (st.mode === 'ai' && st.turn === 'b') {
+          st.statusText = 'Trọng tài: Thế bảo toàn bất bại — Bạn không thể thắng Máy!';
+        } else {
+          st.statusText = st.turn === 'w' ? 'Chiếu hết! Đen thắng.' : 'Chiếu hết! Trắng thắng.';
+        }
       } else {
-        st.status = 'ended';
         st.statusText = 'Hòa cờ (Hết nước đi)!';
       }
     } else if (hasInsufficientChessMaterial(st.board)) {
@@ -4904,7 +5206,7 @@
       st.statusText = 'Hòa cờ (Không đủ lực lượng)!';
     } else {
       st.status = 'playing';
-      st.statusText = (st.turn === 'w' ? 'Lượt Trắng đi' : 'Lượt Đen đi') + (inChk ? ' · Đang bị chiếu!' : '');
+      st.statusText = (st.turn === 'w' ? 'Lượt Trắng đi' : (st.mode === 'ai' ? 'Máy đang tính nước...' : 'Lượt Đen đi')) + (inChk ? ' · Đang bị chiếu!' : '');
     }
   }
 
@@ -4912,9 +5214,9 @@
     if (!code) return '';
     var isWhite = code[0] === 'w';
     var type = code[1];
-    var fill = isWhite ? '#ffffff' : '#18181b';
+    var fill = isWhite ? '#fffdf8' : '#18181b';
     var stroke = isWhite ? '#1e293b' : '#f8fafc';
-    var accent = isWhite ? '#1e293b' : '#cbd5e1';
+    var accent = isWhite ? '#334155' : '#cbd5e1';
     var glyph = '';
     if (type === 'P') {
       glyph = '<circle cx="22.5" cy="14" r="5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/><path d="M16 33c0-5 3-9 6.5-9s6.5 4 6.5 9H16z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="34" width="19" height="4" rx="1.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>';
@@ -4932,25 +5234,41 @@
     return '<svg class="chess-piece-svg" viewBox="0 0 45 45" aria-hidden="true">' + glyph + '</svg>';
   }
 
-  // --- Caro Engine ---
+  // --- Caro Engine (VCF + Depth-3 Threat Search + AI First-Move Advantage) ---
+  function getDefaultCaroSize() {
+    return (typeof window !== 'undefined' && window.innerWidth < 768) ? 9 : 12;
+  }
+
   function createInitialCaroState(mode, size) {
-    var n = size || 12;
+    var n = size || getDefaultCaroSize();
+    var m = mode || 'ai';
     var board = [];
     for (var r = 0; r < n; r++) {
       var row = [];
       for (var c = 0; c < n; c++) row.push(null);
       board.push(row);
     }
+    var history = [];
+    var lastMove = null;
+    if (m === 'ai') {
+      var mid = Math.floor(n / 2);
+      board[mid][mid] = 'O';
+      history.push({ r: mid, c: mid, sym: 'O' });
+      lastMove = { r: mid, c: mid };
+    }
     return {
-      mode: mode || 'ai',
+      mode: m,
       size: n,
+      zoomed: false,
       board: board,
       turn: 'X',
-      history: [],
-      lastMove: null,
+      turnSecLeft: 15,
+      history: history,
+      lastMove: lastMove,
       winCells: [],
       status: 'playing',
       winner: null,
+      forfeitReason: '',
       scores: { X: 0, draw: 0, O: 0 },
       aiTimer: null
     };
@@ -4981,9 +5299,30 @@
     return null;
   }
 
+  function countCaroOpenThrees(board, size, r, c, sym) {
+    var axes = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    var open3 = 0;
+    for (var a = 0; a < axes.length; a++) {
+      var dr = axes[a][0];
+      var dc = axes[a][1];
+      var cnt = 1;
+      var opens = 0;
+      var sr = r + dr, sc = c + dc;
+      while (sr >= 0 && sr < size && sc >= 0 && sc < size && board[sr][sc] === sym) { cnt++; sr += dr; sc += dc; }
+      if (sr >= 0 && sr < size && sc >= 0 && sc < size && !board[sr][sc]) opens++;
+      sr = r - dr; sc = c - dc;
+      while (sr >= 0 && sr < size && sc >= 0 && sc < size && board[sr][sc] === sym) { cnt++; sr -= dr; sc -= dc; }
+      if (sr >= 0 && sr < size && sc >= 0 && sc < size && !board[sr][sc]) opens++;
+      if (cnt === 3 && opens === 2) open3++;
+    }
+    return open3;
+  }
+
   function scoreCaroCellFor(board, size, r, c, sym) {
     var axes = [[0, 1], [1, 0], [1, 1], [1, -1]];
     var total = 0;
+    var open3Count = 0;
+    var fourCount = 0;
     for (var a = 0; a < axes.length; a++) {
       var dr = axes[a][0];
       var dc = axes[a][1];
@@ -5006,67 +5345,206 @@
       }
       if (sr >= 0 && sr < size && sc >= 0 && sc < size && !board[sr][sc]) openEnds++;
 
-      if (count >= 5) total += 1000000;
-      else if (count === 4 && openEnds === 2) total += 120000;
-      else if (count === 4 && openEnds === 1) total += 24000;
-      else if (count === 3 && openEnds === 2) total += 14000;
-      else if (count === 3 && openEnds === 1) total += 2200;
-      else if (count === 2 && openEnds === 2) total += 1200;
-      else if (count === 2 && openEnds === 1) total += 250;
-      else total += 20;
+      if (count >= 5) total += 8000000;
+      else if (count === 4 && openEnds === 2) { total += 600000; fourCount += 2; }
+      else if (count === 4 && openEnds === 1) { total += 65000; fourCount += 1; }
+      else if (count === 3 && openEnds === 2) { total += 42000; open3Count += 1; }
+      else if (count === 3 && openEnds === 1) total += 4800;
+      else if (count === 2 && openEnds === 2) total += 2600;
+      else if (count === 2 && openEnds === 1) total += 380;
+      else total += 25;
     }
+    if (fourCount >= 1 && open3Count >= 1) total += 350000;
+    if (open3Count >= 2) total += 220000;
     return total;
   }
 
-  function pickCaroAiMove(st) {
-    var b = st.board;
-    var n = st.size;
-    var hasAny = false;
-    var candidates = [];
+  function getCaroCandidates(board, n) {
+    var list = [];
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
-        if (b[r][c]) { hasAny = true; continue; }
+        if (board[r][c]) continue;
         var near = false;
         for (var dr = -2; dr <= 2 && !near; dr++) {
           for (var dc = -2; dc <= 2; dc++) {
             var nr = r + dr;
             var nc = c + dc;
-            if (nr >= 0 && nr < n && nc >= 0 && nc < n && b[nr][nc]) { near = true; break; }
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n && board[nr][nc]) { near = true; break; }
           }
         }
-        if (near) candidates.push({ r: r, c: c });
+        if (near) list.push({ r: r, c: c });
       }
     }
-    if (!hasAny) return { r: Math.floor(n / 2), c: Math.floor(n / 2) };
-    if (!candidates.length) return null;
-    var best = candidates[0];
-    var bestScore = -1;
-    for (var i = 0; i < candidates.length; i++) {
-      var cand = candidates[i];
+    return list;
+  }
+
+  function pickCaroAiMove(st) {
+    var b = st.board;
+    var n = st.size;
+    var candidates = getCaroCandidates(b, n);
+    if (!candidates.length) return { r: Math.floor(n / 2), c: Math.floor(n / 2) };
+
+    var ranked = candidates.map(function (cand) {
       var atk = scoreCaroCellFor(b, n, cand.r, cand.c, 'O');
       var def = scoreCaroCellFor(b, n, cand.r, cand.c, 'X');
-      var center = (n - Math.abs(cand.r - n / 2) - Math.abs(cand.c - n / 2)) * 3;
-      var val = atk * 1.12 + def + center;
-      if (val > bestScore) { bestScore = val; best = cand; }
+      var center = (n - Math.abs(cand.r - n / 2) - Math.abs(cand.c - n / 2)) * 6;
+      return { r: cand.r, c: cand.c, atk: atk, def: def, score: atk * 1.18 + def + center };
+    }).sort(function (a, b2) { return b2.score - a.score; });
+
+    // 1. Immediate win or block 5
+    if (ranked[0].atk >= 8000000) return ranked[0];
+    var blockFive = ranked.find(function (c) { return c.def >= 8000000; });
+    if (blockFive) return blockFive;
+
+    // 2. Immediate open-4 attack or block open-4
+    if (ranked[0].atk >= 600000) return ranked[0];
+    var blockOpenFour = ranked.find(function (c) { return c.def >= 600000; });
+    if (blockOpenFour) return blockOpenFour;
+
+    // 3. 2-ply Threat-Space Search over top 12 candidates
+    var topN = ranked.slice(0, 12);
+    var bestCell = topN[0];
+    var bestVal = -99999999;
+
+    for (var i = 0; i < topN.length; i++) {
+      var m1 = topN[i];
+      b[m1.r][m1.c] = 'O';
+      var nextCands = getCaroCandidates(b, n).map(function (c2) {
+        var o2 = scoreCaroCellFor(b, n, c2.r, c2.c, 'O');
+        var x2 = scoreCaroCellFor(b, n, c2.r, c2.c, 'X');
+        return { r: c2.r, c: c2.c, o2: o2, x2: x2, s: x2 * 1.1 + o2 };
+      }).sort(function (a, b2) { return b2.s - a.s; });
+
+      var worstCase = 0;
+      if (nextCands.length) {
+        var topOpp = nextCands.slice(0, 6);
+        worstCase = 99999999;
+        for (var j = 0; j < topOpp.length; j++) {
+          var ox = topOpp[j];
+          var plyVal = m1.atk * 1.18 - ox.x2 * 1.12;
+          if (ox.x2 >= 8000000) plyVal -= 7000000;
+          else if (ox.x2 >= 600000) plyVal -= 500000;
+          if (plyVal < worstCase) worstCase = plyVal;
+        }
+      }
+      b[m1.r][m1.c] = null;
+      var combined = worstCase + m1.score * 0.25;
+      if (combined > bestVal) {
+        bestVal = combined;
+        bestCell = m1;
+      }
     }
-    return best;
+    return bestCell;
   }
 
   function ensureProfileGamesInitialized() {
     if (!profileGames.chess) profileGames.chess = createInitialChessState('ai');
-    if (!profileGames.caro) profileGames.caro = createInitialCaroState('ai', 12);
+    if (!profileGames.caro) profileGames.caro = createInitialCaroState('ai', getDefaultCaroSize());
+  }
+
+  function syncProfileGamesClock() {
+    var shouldTick = state.view === 'profile' && state.profileTab === 'games' &&
+      ((profileGames.activeGame === 'wordchain' && profileGames.wordchain.mode === 'ai' && profileGames.wordchain.status === 'playing') ||
+       (profileGames.activeGame === 'chess' && profileGames.chess && profileGames.chess.mode === 'ai' && profileGames.chess.status === 'playing' && profileGames.chess.turn === 'w') ||
+       (profileGames.activeGame === 'caro' && profileGames.caro && profileGames.caro.mode === 'ai' && profileGames.caro.status === 'playing' && profileGames.caro.turn === 'X'));
+
+    if (!shouldTick) {
+      if (profileGames.clockInterval) {
+        clearInterval(profileGames.clockInterval);
+        profileGames.clockInterval = null;
+      }
+      return;
+    }
+
+    if (!profileGames.clockInterval) {
+      profileGames.clockInterval = setInterval(function () {
+        if (state.view !== 'profile' || state.profileTab !== 'games') {
+          stopAllProfileGameTimers();
+          return;
+        }
+        var active = profileGames.activeGame;
+        var el = document.getElementById('game-clock-live');
+        if (active === 'wordchain') {
+          var wc = profileGames.wordchain;
+          if (wc.mode === 'ai' && wc.status === 'playing') {
+            wc.turnSecLeft = Math.max(0, (wc.turnSecLeft || 15) - 1);
+            if (el) {
+              el.textContent = '⏱ ' + wc.turnSecLeft + 's';
+              el.className = 'game-clock-pill' + (wc.turnSecLeft <= 5 ? ' is-urgent' : '');
+            }
+            if (wc.turnSecLeft <= 0) {
+              wc.status = 'lost';
+              wc.errorMsg = 'Hết 15 giây suy nghĩ — Máy thắng ở chuỗi ' + wc.usedWords.length + ' từ!';
+              renderProfileGames();
+            }
+          }
+        } else if (active === 'chess' && profileGames.chess) {
+          var ch = profileGames.chess;
+          if (ch.mode === 'ai' && ch.status === 'playing' && ch.turn === 'w' && ch.moveCount > 0) {
+            ch.clockW = Math.max(0, (ch.clockW || 90) - 1);
+            if (el) {
+              el.textContent = '⏱ Trắng: ' + ch.clockW + 's';
+              el.className = 'game-clock-pill' + (ch.clockW <= 15 ? ' is-urgent' : '');
+            }
+            if (ch.clockW <= 0) {
+              ch.status = 'ended';
+              ch.statusText = 'Hết giờ! Đen (Máy) thắng.';
+              renderProfileGames();
+            }
+          }
+        } else if (active === 'caro' && profileGames.caro) {
+          var cr = profileGames.caro;
+          if (cr.mode === 'ai' && cr.status === 'playing' && cr.turn === 'X') {
+            cr.turnSecLeft = Math.max(0, (cr.turnSecLeft || 15) - 1);
+            if (el) {
+              el.textContent = '⏱ Lượt bạn: ' + cr.turnSecLeft + 's';
+              el.className = 'game-clock-pill' + (cr.turnSecLeft <= 5 ? ' is-urgent' : '');
+            }
+            if (cr.turnSecLeft <= 0) {
+              cr.status = 'won';
+              cr.winner = 'O';
+              cr.forfeitReason = 'Hết 15 giây — Máy (O) xử thắng!';
+              cr.scores.O++;
+              renderProfileGames();
+            }
+          }
+        }
+      }, 1000);
+    }
   }
 
   function renderProfileGames() {
     ensureProfileGamesInitialized();
     var container = document.getElementById('profile-games-panel');
     if (!container) return;
+    container.classList.toggle('is-mobile-playing', Boolean(profileGames.mobilePlaying));
 
     var gamesMeta = [
-      { id: 'rps', icon: '✊', name: 'Kéo Búa Bao', sub: '2 người chơi' },
-      { id: 'wordchain', icon: '🔤', name: 'Nối từ', sub: 'Tiếng Việt' },
-      { id: 'chess', icon: '♟️', name: 'Cờ vua', sub: 'Bàn 8×8 chuẩn' },
-      { id: 'caro', icon: '⭕', name: 'Cờ ca rô', sub: '5 quân thắng' }
+      {
+        id: 'rps',
+        name: 'Kéo Búa Bao',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>'
+      },
+      {
+        id: 'wordchain',
+        name: 'Nối từ',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+      },
+      {
+        id: 'chess',
+        name: 'Cờ vua',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h14"/><path d="M6 17h12l-1-9-3.5 3L12 5l-1.5 6L7 8l-1 9z"/></svg>'
+      },
+      {
+        id: 'caro',
+        name: 'Cờ ca rô',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>'
+      },
+      {
+        id: 'library3am',
+        name: 'Thư Viện 3 Giờ',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+      }
     ];
 
     var pickerHtml =
@@ -5075,18 +5553,21 @@
         var act = profileGames.activeGame === g.id;
         return (
           '<button type="button" class="game-pick-btn' + (act ? ' is-active' : '') + '" data-select-game="' + g.id + '">' +
-          '<span class="game-pick-icon" aria-hidden="true">' + g.icon + '</span>' +
-          '<span class="game-pick-meta"><strong>' + g.name + '</strong><span>' + g.sub + '</span></span>' +
+          '<span class="game-pick-icon" aria-hidden="true">' + g.svg + '</span>' +
+          '<span class="game-pick-meta"><strong>' + g.name + '</strong></span>' +
           '</button>'
         );
       }).join('') +
       '</div>';
 
     var stageHtml = '';
-    if (profileGames.activeGame === 'rps') {
+    if (profileGames.activeGame === 'library3am') {
+      stageHtml = window.SublimeLib3am ? window.SublimeLib3am.renderStageHtml() : '';
+    } else if (profileGames.activeGame === 'rps') {
       var r = profileGames.rps;
-      var p1Name = 'Người chơi 1';
-      var p2Name = 'Người chơi 2';
+      var isAiRps = r.opponent !== 'p2';
+      var p1Name = isAiRps ? 'Bạn' : 'Người chơi 1';
+      var p2Name = isAiRps ? 'Máy (Bất bại)' : 'Người chơi 2';
       var targetWins = rpsTargetWins(r.mode);
       var matchChamp = targetWins > 0
         ? (r.scores.p1 >= targetWins ? p1Name : r.scores.p2 >= targetWins ? p2Name : '')
@@ -5098,11 +5579,11 @@
       if (r.phase === 'p1' || r.phase === 'p2') {
         var curName = r.phase === 'p1' ? p1Name : p2Name;
         bodyRps =
-          '<div class="rps-banner">' + escapeHtml(curName) + ' hãy chọn kín (lựa chọn sẽ được ẩn)</div>' +
+          '<div class="rps-banner">' + (isAiRps ? 'Chọn chiêu của bạn — Máy đang phân tích thói quen...' : escapeHtml(curName) + ' hãy chọn kín (lựa chọn sẽ được ẩn)') + '</div>' +
           '<div class="rps-choices-grid">' +
-          '<button type="button" class="rps-choice-btn" data-rps-pick="scissors"><span class="rps-emoji">✌️</span><span class="rps-choice-label">Kéo</span></button>' +
-          '<button type="button" class="rps-choice-btn" data-rps-pick="rock"><span class="rps-emoji">✊</span><span class="rps-choice-label">Búa</span></button>' +
-          '<button type="button" class="rps-choice-btn" data-rps-pick="paper"><span class="rps-emoji">✋</span><span class="rps-choice-label">Bao</span></button>' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="scissors"><svg class="rps-tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg><span class="rps-choice-label">Kéo</span></button>' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="rock"><svg class="rps-tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1"/><path d="M14 10V5a2 2 0 0 0-2-2 2 2 0 0 0-2 2v5"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M6 12a2 2 0 0 0-2 2v1a7 7 0 0 0 7 7h2a7 7 0 0 0 7-7v-3a2 2 0 0 0-2-2h-1"/></svg><span class="rps-choice-label">Búa</span></button>' +
+          '<button type="button" class="rps-choice-btn" data-rps-pick="paper"><svg class="rps-tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="rps-choice-label">Bao</span></button>' +
           '</div>';
       } else if (r.phase === 'handoff') {
         bodyRps =
@@ -5119,12 +5600,12 @@
           '<div class="rps-reveal-vs">VS</div>' +
           '<div class="rps-reveal-side"><span class="meta-line">' + p2Name + '</span><span class="rps-emoji">' + emojiMap[lr.p2] + '</span><strong>' + labelMap[lr.p2] + '</strong></div>' +
           '</div>' +
-          '<div class="rps-banner' + (lr.winner === 'draw' ? ' is-draw' : '') + '">' +
-          (matchChamp ? '🏆 ' + escapeHtml(matchChamp) + ' vô địch trận đấu!' : escapeHtml(lr.text)) +
+          '<div class="rps-banner' + (lr.winner === 'draw' ? ' is-draw' : (isAiRps && lr.winner === 'p2' ? ' is-loss' : '')) + '">' +
+          (matchChamp ? '💀 ' + escapeHtml(matchChamp) + ' chiến thắng tuyệt đối!' : escapeHtml(lr.text)) +
           '</div>' +
           '<div class="row center">' +
           (matchChamp
-            ? '<button type="button" class="btn btn-primary btn-sm" data-rps-action="reset">Chơi trận mới</button>'
+            ? '<button type="button" class="btn btn-primary btn-sm" data-rps-action="reset">Thử thách lại</button>'
             : '<button type="button" class="btn btn-primary btn-sm" data-rps-action="next">Ván tiếp theo</button>') +
           '</div>';
       }
@@ -5132,15 +5613,22 @@
       stageHtml =
         '<div class="card game-stage-card">' +
         '<div class="game-head-row">' +
-        '<div><h3 class="section-title-lg no-margin">✊ Kéo Búa Bao · 2 người chơi</h3><div class="meta-line">Chơi đối kháng kín trên cùng thiết bị</div></div>' +
-        '<div class="row">' +
+        '<div class="game-head-left">' +
+        '<button type="button" class="btn btn-sm btn-ghost game-back-btn" data-game-back="1">← Quay lại</button>' +
+        '<div class="min-w-0"><h3 class="section-title-lg no-margin truncate">✊ Kéo Búa Bao</h3><div class="meta-line truncate">' + (isAiRps ? 'Máy đọc vị 100% · Ép thua tuyệt đối' : '2 người chơi trên cùng thiết bị') + '</div></div>' +
+        '</div></div>' +
+        '<div class="game-controls-row">' +
+        '<select id="rps-opponent-select" class="select" aria-label="Đối thủ">' +
+        '<option value="ai"' + (isAiRps ? ' selected' : '') + '>Đấu Máy (Không thể thắng)</option>' +
+        '<option value="p2"' + (!isAiRps ? ' selected' : '') + '>2 người chơi</option>' +
+        '</select>' +
         '<select id="rps-mode-select" class="select" aria-label="Thể thức đấu">' +
-        '<option value="free"' + (r.mode === 'free' ? ' selected' : '') + '>Đấu tự do</option>' +
         '<option value="bo3"' + (r.mode === 'bo3' ? ' selected' : '') + '>BO3 (Chạm 2)</option>' +
         '<option value="bo5"' + (r.mode === 'bo5' ? ' selected' : '') + '>BO5 (Chạm 3)</option>' +
+        '<option value="free"' + (r.mode === 'free' ? ' selected' : '') + '>Đấu tự do</option>' +
         '</select>' +
         '<button type="button" class="btn btn-sm" data-rps-action="reset">Đặt lại</button>' +
-        '</div></div>' +
+        '</div>' +
         '<div class="game-score-strip">' +
         '<div class="game-score-box"><strong>' + r.scores.p1 + '</strong><span>' + p1Name + '</span></div>' +
         '<div class="game-score-box"><strong>' + r.scores.draw + '</strong><span>Hòa</span></div>' +
@@ -5155,22 +5643,29 @@
       var wc = profileGames.wordchain;
       var needSyl = wcLastSyl(wc.currentWord);
       var turnLabel = wc.status !== 'playing'
-        ? (wc.status === 'won' ? '🎉 Bạn đã thắng (Máy hết từ nối)!' : '🏁 Ván đấu đã kết thúc!')
+        ? (wc.status === 'lost' ? '💀 Máy đã đánh bại bạn!' : '🏁 Ván đấu đã kết thúc!')
         : (wc.mode === 'ai'
-          ? 'Lượt bạn nối tiếp'
+          ? 'Lượt bạn nối tiếp (từ ghép tiếng Việt thật)'
           : ('Lượt ' + (wc.turn === 'p1' ? 'Người chơi 1' : 'Người chơi 2')));
 
       stageHtml =
         '<div class="card game-stage-card">' +
         '<div class="game-head-row">' +
-        '<div><h3 class="section-title-lg no-margin">🔤 Nối từ tiếng Việt</h3><div class="meta-line">Chuỗi: <strong>' + wc.usedWords.length + '</strong> từ · Kỷ lục: <strong>' + wc.bestStreak + '</strong></div></div>' +
-        '<div class="row">' +
+        '<div class="game-head-left">' +
+        '<button type="button" class="btn btn-sm btn-ghost game-back-btn" data-game-back="1">← Quay lại</button>' +
+        '<div class="min-w-0"><h3 class="section-title-lg no-margin truncate">🔤 Nối từ tiếng Việt</h3><div class="meta-line truncate">Chuỗi: <strong>' + wc.usedWords.length + '</strong> từ · Kỷ lục: <strong>' + wc.bestStreak + '</strong></div></div>' +
+        '</div>' +
+        (wc.mode === 'ai' && wc.status === 'playing'
+          ? '<span id="game-clock-live" class="game-clock-pill' + (wc.turnSecLeft <= 5 ? ' is-urgent' : '') + '">⏱ ' + wc.turnSecLeft + 's</span>'
+          : '') +
+        '</div>' +
+        '<div class="game-controls-row">' +
         '<select id="wc-mode-select" class="select" aria-label="Chế độ Nối từ">' +
-        '<option value="ai"' + (wc.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="ai"' + (wc.mode === 'ai' ? ' selected' : '') + '>Đấu Máy (Áp lực 15s)</option>' +
         '<option value="p2"' + (wc.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
         '</select>' +
         '<button type="button" class="btn btn-sm" data-wc-action="reset">Ván mới</button>' +
-        '</div></div>' +
+        '</div>' +
         '<div class="wordchain-current-card">' +
         '<div><div class="meta-line">Từ hiện tại</div><div class="wordchain-word-big">' + escapeHtml(wc.currentWord) + '</div></div>' +
         '<div class="wordchain-need-pill">Bắt đầu bằng: “' + escapeHtml(needSyl) + '”</div>' +
@@ -5180,12 +5675,12 @@
         (wc.hintWord ? '<div class="text-sm text-accent">Gợi ý: <strong>' + escapeHtml(wc.hintWord) + '</strong></div>' : '') +
         (wc.status === 'playing'
           ? '<form id="wc-submit-form" class="wordchain-form">' +
-            '<input id="wc-word-input" class="input" placeholder="Nhập từ bắt đầu bằng “' + escapeHtml(needSyl) + '”..." autocomplete="off" />' +
+            '<input id="wc-word-input" class="input" placeholder="Nhập từ ghép bắt đầu bằng “' + escapeHtml(needSyl) + '”..." autocomplete="off" />' +
             '<button type="submit" class="btn btn-primary btn-sm">Nối từ</button>' +
-            '<button type="button" class="btn btn-sm" data-wc-action="hint">Gợi ý</button>' +
-            '<button type="button" class="btn btn-ghost btn-sm" data-wc-action="giveup">Bỏ cuộc</button>' +
+            (wc.mode === 'p2' ? '<button type="button" class="btn btn-sm" data-wc-action="hint">Gợi ý</button>' : '') +
+            '<button type="button" class="btn btn-ghost btn-sm" data-wc-action="giveup">Chịu thua</button>' +
             '</form>'
-          : '<div class="row"><button type="button" class="btn btn-primary btn-sm" data-wc-action="reset">Chơi ván mới</button></div>') +
+          : '<div class="row"><button type="button" class="btn btn-primary btn-sm" data-wc-action="reset">Thử lại ván mới</button></div>') +
         '<div class="wordchain-history">' +
         wc.chainLog.map(function (entry) {
           return '<span class="wordchain-chip' + (entry.by === 'Máy' ? ' is-bot' : '') + '">' + escapeHtml(entry.word) + '</span>';
@@ -5209,6 +5704,9 @@
           var mvTarget = targetLookup[rr + ',' + cc];
           var isLast = ch.lastMove && ((ch.lastMove.fromR === rr && ch.lastMove.fromC === cc) || (ch.lastMove.toR === rr && ch.lastMove.toC === cc));
           var isChkSq = inCheckColor && sq === inCheckColor + 'K';
+          var coordHtml = '';
+          if (vj === 0) coordHtml += '<span class="chess-sq-coord chess-sq-coord--rank">' + (8 - rr) + '</span>';
+          if (vi === 7) coordHtml += '<span class="chess-sq-coord chess-sq-coord--file">' + String.fromCharCode(97 + cc) + '</span>';
           var cls = 'chess-sq ' + (isLight ? 'is-light' : 'is-dark') +
             (isLast ? ' is-last' : '') +
             (isSel ? ' is-selected' : '') +
@@ -5216,6 +5714,7 @@
             (mvTarget ? (mvTarget.isCapture ? ' is-capture' : ' is-target') : '');
           boardCellsHtml.push(
             '<button type="button" class="' + cls + '" data-chess-sq="' + rr + ',' + cc + '" aria-label="Ô ' + String.fromCharCode(97 + cc) + (8 - rr) + '">' +
+            coordHtml +
             renderChessPieceSvg(sq) +
             '</button>'
           );
@@ -5233,21 +5732,28 @@
       stageHtml =
         '<div class="card game-stage-card">' +
         '<div class="game-head-row">' +
-        '<div><h3 class="section-title-lg no-margin">♟️ Cờ vua</h3><div class="meta-line fw-700">' + escapeHtml(ch.statusText) + '</div></div>' +
-        '<div class="row">' +
+        '<div class="game-head-left">' +
+        '<button type="button" class="btn btn-sm btn-ghost game-back-btn" data-game-back="1">← Quay lại</button>' +
+        '<div class="min-w-0"><h3 class="section-title-lg no-margin truncate">♟️ Cờ vua</h3><div class="meta-line fw-700 truncate">' + escapeHtml(ch.statusText) + '</div></div>' +
+        '</div>' +
+        (ch.mode === 'ai' && ch.status === 'playing'
+          ? '<span id="game-clock-live" class="game-clock-pill' + ((ch.clockW || 90) <= 15 ? ' is-urgent' : '') + '">⏱ Trắng: ' + (ch.clockW || 90) + 's</span>'
+          : '') +
+        '</div>' +
+        '<div class="game-controls-row">' +
         '<select id="chess-mode-select" class="select" aria-label="Chế độ Cờ vua">' +
-        '<option value="ai"' + (ch.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="ai"' + (ch.mode === 'ai' ? ' selected' : '') + '>Đấu Đại Kiện Tướng</option>' +
         '<option value="p2"' + (ch.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
         '</select>' +
-        '<button type="button" class="btn btn-sm" data-chess-action="undo"' + (!ch.history.length ? ' disabled' : '') + '>Đi lại</button>' +
+        (ch.mode === 'p2' ? '<button type="button" class="btn btn-sm" data-chess-action="undo"' + (!ch.history.length ? ' disabled' : '') + '>Đi lại</button>' : '') +
         '<button type="button" class="btn btn-sm" data-chess-action="flip">Xoay bàn</button>' +
         '<button type="button" class="btn btn-primary btn-sm" data-chess-action="reset">Ván mới</button>' +
-        '</div></div>' +
+        '</div>' +
         promoHtml +
         '<div class="chess-board-wrap"><div class="chess-board">' + boardCellsHtml.join('') + '</div></div>' +
         '<div class="chess-captured-row">' +
-        '<span>Trắng mất: ' + (ch.captured.w.length ? ch.captured.w.length + ' quân' : '0') + '</span>' +
-        '<span>Đen mất: ' + (ch.captured.b.length ? ch.captured.b.length + ' quân' : '0') + '</span>' +
+        '<div class="chess-captured-tray"><span>Trắng mất:</span>' + (ch.captured.w.length ? ch.captured.w.map(renderChessPieceSvg).join('') : '<span style="margin-left:4px;">0</span>') + '</div>' +
+        '<div class="chess-captured-tray"><span>Đen mất:</span>' + (ch.captured.b.length ? ch.captured.b.map(renderChessPieceSvg).join('') : '<span style="margin-left:4px;">0</span>') + '</div>' +
         '</div></div>';
     } else if (profileGames.activeGame === 'caro') {
       var cr = profileGames.caro;
@@ -5270,41 +5776,66 @@
           );
         }
       }
-      var caroStatusText = cr.status === 'won'
-        ? '🎉 Quân ' + cr.winner + ' thắng (5 liên tiếp)!'
-        : cr.status === 'draw'
-          ? '🤝 Hòa cờ!'
-          : (cr.mode === 'ai'
-            ? (cr.turn === 'X' ? 'Lượt bạn (X)' : 'Máy đang suy nghĩ (O)...')
-            : ('Lượt người chơi ' + cr.turn));
+      var caroStatusText = cr.forfeitReason
+        ? cr.forfeitReason
+        : cr.status === 'won'
+          ? (cr.mode === 'ai' ? '💀 Máy (O) thắng (5 liên tiếp)!' : '🎉 Quân ' + cr.winner + ' thắng (5 liên tiếp)!')
+          : cr.status === 'draw'
+            ? '🤝 Hòa cờ!'
+            : (cr.mode === 'ai'
+              ? (cr.turn === 'X' ? 'Lượt bạn (X) — Luật Renju cấm tạo 3-3' : 'Máy đang tính đòn sát thủ (O)...')
+              : ('Lượt người chơi ' + cr.turn));
 
       stageHtml =
         '<div class="card game-stage-card">' +
         '<div class="game-head-row">' +
-        '<div><h3 class="section-title-lg no-margin">⭕ Cờ ca rô</h3><div class="meta-line fw-700">' + escapeHtml(caroStatusText) + '</div></div>' +
-        '<div class="row">' +
+        '<div class="game-head-left">' +
+        '<button type="button" class="btn btn-sm btn-ghost game-back-btn" data-game-back="1">← Quay lại</button>' +
+        '<div class="min-w-0"><h3 class="section-title-lg no-margin truncate">⭕ Cờ ca rô</h3><div class="meta-line fw-700 truncate">' + escapeHtml(caroStatusText) + '</div></div>' +
+        '</div>' +
+        (cr.mode === 'ai' && cr.status === 'playing'
+          ? '<span id="game-clock-live" class="game-clock-pill' + ((cr.turnSecLeft || 15) <= 5 ? ' is-urgent' : '') + '">⏱ Lượt bạn: ' + (cr.turnSecLeft || 15) + 's</span>'
+          : '') +
+        '</div>' +
+        '<div class="game-controls-row">' +
         '<select id="caro-mode-select" class="select" aria-label="Chế độ Cờ ca rô">' +
-        '<option value="ai"' + (cr.mode === 'ai' ? ' selected' : '') + '>Đấu với Máy</option>' +
+        '<option value="ai"' + (cr.mode === 'ai' ? ' selected' : '') + '>Đấu Máy (Đi trước · Bất bại)</option>' +
         '<option value="p2"' + (cr.mode === 'p2' ? ' selected' : '') + '>2 người chơi</option>' +
         '</select>' +
         '<select id="caro-size-select" class="select" aria-label="Kích thước bàn">' +
+        '<option value="9"' + (cr.size === 9 ? ' selected' : '') + '>Bàn 9×9</option>' +
         '<option value="12"' + (cr.size === 12 ? ' selected' : '') + '>Bàn 12×12</option>' +
         '<option value="15"' + (cr.size === 15 ? ' selected' : '') + '>Bàn 15×15</option>' +
         '</select>' +
-        '<button type="button" class="btn btn-sm" data-caro-action="undo"' + (!cr.history.length ? ' disabled' : '') + '>Đi lại</button>' +
+        '<button type="button" class="btn btn-sm" data-caro-action="zoom" aria-pressed="' + (cr.zoomed ? 'true' : 'false') + '">' + (cr.zoomed ? 'Thu gọn' : 'Phóng to') + '</button>' +
+        (cr.mode === 'p2' ? '<button type="button" class="btn btn-sm" data-caro-action="undo"' + (!cr.history.length ? ' disabled' : '') + '>Đi lại</button>' : '') +
         '<button type="button" class="btn btn-primary btn-sm" data-caro-action="reset">Ván mới</button>' +
-        '</div></div>' +
+        '</div>' +
         '<div class="game-score-strip">' +
         '<div class="game-score-box"><strong>' + cr.scores.X + '</strong><span>' + (cr.mode === 'ai' ? 'Bạn (X)' : 'Người 1 (X)') + '</span></div>' +
         '<div class="game-score-box"><strong>' + cr.scores.draw + '</strong><span>Hòa</span></div>' +
         '<div class="game-score-box"><strong>' + cr.scores.O + '</strong><span>' + (cr.mode === 'ai' ? 'Máy (O)' : 'Người 2 (O)') + '</span></div>' +
         '</div>' +
-        '<div class="caro-board-wrap"><div class="caro-board" style="grid-template-columns:repeat(' + cr.size + ',minmax(0,1fr));">' +
+        '<div class="caro-board-wrap' + (cr.zoomed ? ' is-zoomed' : '') + '"><div class="caro-board" style="grid-template-columns:repeat(' + cr.size + ',minmax(0,1fr));">' +
         caroCellsHtml.join('') +
         '</div></div></div>';
     }
 
     container.innerHTML = pickerHtml + stageHtml;
+    if (profileGames.activeGame === 'library3am' && window.SublimeLib3am) {
+      window.SublimeLib3am.mountDom();
+    }
+    syncProfileGamesClock();
+  }
+
+  // --- Game 5: Thư Viện Lúc 3 Giờ (tách sang library3am.js) ---
+  if (window.SublimeLib3am && typeof window.SublimeLib3am.setHost === "function") {
+    window.SublimeLib3am.setHost({
+      render: renderProfileGames,
+      toast: toast,
+      escapeHtml: escapeHtml,
+      setMobilePlaying: function (v) { profileGames.mobilePlaying = Boolean(v); }
+    });
   }
 
   function buildLevelTilesHtml(currentLv, claimedSet, fromLv, toLv) {
@@ -7482,14 +8013,22 @@
     var mobileSearchToggle = document.getElementById('mobile-search-toggle-btn');
     var mobileSearchClose = document.getElementById('mobile-search-close-btn');
 
+    function syncSearchClearVisibility() {
+      if (!searchForm || !searchInput) return;
+      searchForm.classList.toggle('has-value', searchInput.value.trim().length > 0);
+    }
+
     function setMobileSearchOpen(open) {
       if (!topbarEl) return;
       topbarEl.classList.toggle('is-search-open', Boolean(open));
       if (mobileSearchToggle) mobileSearchToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      syncSearchClearVisibility();
       if (open && searchInput) {
         window.setTimeout(function () { searchInput.focus(); }, 20);
       }
     }
+
+    syncSearchClearVisibility();
 
     if (mobileSearchToggle) {
       mobileSearchToggle.addEventListener('click', function () {
@@ -7498,10 +8037,24 @@
     }
     if (mobileSearchClose) {
       mobileSearchClose.addEventListener('click', function () {
-        setMobileSearchOpen(false);
-        if (mobileSearchToggle) mobileSearchToggle.focus();
+        if (searchInput) searchInput.value = '';
+        syncSearchClearVisibility();
+        state.searchQuery = '';
+        state.pagination.exploreChars = 1;
+        if (state.view === 'explore') renderExplore();
+        if (window.innerWidth < 640 && topbarEl && topbarEl.classList.contains('is-search-open')) {
+          setMobileSearchOpen(false);
+          if (mobileSearchToggle) mobileSearchToggle.focus();
+        } else if (searchInput) {
+          searchInput.focus();
+        }
       });
     }
+    document.addEventListener('click', function (ev) {
+      if (topbarEl && topbarEl.classList.contains('is-search-open') && !topbarEl.contains(ev.target)) {
+        setMobileSearchOpen(false);
+      }
+    });
     if (searchForm && searchInput) {
       searchForm.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -7512,6 +8065,7 @@
         if (window.innerWidth < 640) setMobileSearchOpen(false);
       });
       searchInput.addEventListener('input', function () {
+        syncSearchClearVisibility();
         state.searchQuery = searchInput.value;
         state.pagination.exploreChars = 1;
         if (state.view === 'explore') renderExplore();
@@ -7628,7 +8182,10 @@
     document.getElementById('explore-clear-search-btn').addEventListener('click', function () {
       state.searchQuery = '';
       state.pagination.exploreChars = 1;
-      if (searchInput) searchInput.value = '';
+      if (searchInput) {
+        searchInput.value = '';
+        syncSearchClearVisibility();
+      }
       renderExplore();
     });
     document.getElementById('explore-sort-select').addEventListener('change', function (e) {
@@ -8152,6 +8709,8 @@
     if (phoneBtn) phoneBtn.addEventListener('click', function () { closeAllPopovers(); openCharacterPhone(); });
     var diaryBtn = document.getElementById('chat-diary-btn');
     if (diaryBtn) diaryBtn.addEventListener('click', function () { closeAllPopovers(); openCharacterDiary(); });
+    var giftBtn = document.getElementById('chat-gift-btn');
+    if (giftBtn) giftBtn.addEventListener('click', function () { closeAllPopovers(); openGiftModal(); });
 
     var sumBtn = document.getElementById('chat-summary-btn');
     if (sumBtn) sumBtn.addEventListener('click', function () {
@@ -8629,8 +9188,7 @@
           var stInstall = document.getElementById('settings-install-btn');
           if (stInstall) stInstall.onclick = function () {
             closeModal('generic-modal');
-            var installTrigger = document.getElementById('topbar-install-btn') || document.getElementById('sidebar-install-btn');
-            if (installTrigger) installTrigger.click();
+            triggerPwaInstall();
           };
           var stLogout = document.getElementById('settings-logout-btn');
           if (stLogout) stLogout.onclick = function () {
@@ -9761,6 +10319,9 @@
 
     var pTab = target.closest('[data-profile-tab]');
     if (pTab) {
+      if (typeof stopAllProfileGameTimers === 'function') stopAllProfileGameTimers();
+      state.gamesStandalone = false;
+      profileGames.mobilePlaying = false;
       state.profileTab = pTab.getAttribute('data-profile-tab');
       if (state.profileTab === 'shop' && state.profileShopSubTab === 'levels') {
         var curLvProg = getLevelProgress((state.currentUser && state.currentUser.xp) || 0, (state.currentUser && state.currentUser.level) || 1);
@@ -10878,10 +11439,45 @@
     }
 
     // Profile Games Hub actions
+    var gameBackBtn = target.closest('[data-game-back]');
+    if (gameBackBtn) {
+      stopAllProfileGameTimers();
+      profileGames.mobilePlaying = false;
+      renderProfileGames();
+      return;
+    }
+
     var gamePickBtn = target.closest('[data-select-game]');
     if (gamePickBtn) {
-      profileGames.activeGame = gamePickBtn.getAttribute('data-select-game') || 'rps';
+      var nextGameId = gamePickBtn.getAttribute('data-select-game') || 'rps';
+      if (nextGameId !== 'library3am') {
+        stopAllProfileGameTimers();
+      } else if (window.SublimeLib3am) {
+        window.SublimeLib3am.enterLandscape();
+      }
+      profileGames.activeGame = nextGameId;
+      profileGames.mobilePlaying = true;
       renderProfileGames();
+      if (nextGameId === 'library3am' && window.SublimeLib3am) {
+        window.SublimeLib3am.enterLandscape();
+      }
+      return;
+    }
+
+    var libStartBtn = target.closest('[data-lib3am-start]');
+    if (libStartBtn) {
+      if (window.SublimeLib3am) {
+        window.SublimeLib3am.startLevel(Number(libStartBtn.getAttribute('data-lib3am-start')) || 1);
+      }
+      return;
+    }
+
+    var libActBtn = target.closest('[data-lib3am-action]');
+    if (libActBtn) {
+      var lAct = libActBtn.getAttribute('data-lib3am-action');
+      if (window.SublimeLib3am) {
+        window.SublimeLib3am.handleAction(lAct);
+      }
       return;
     }
 
@@ -10889,6 +11485,18 @@
     if (rpsPickBtn) {
       var pick = rpsPickBtn.getAttribute('data-rps-pick');
       var rg = profileGames.rps;
+      var shortMap = { rock: 'Búa', paper: 'Bao', scissors: 'Kéo' };
+      if (rg.opponent !== 'p2') {
+        rg.p1Pick = pick;
+        rg.p2Pick = rpsPickCounter(pick);
+        rg.scores.p2++;
+        rg.lastRound = { p1: rg.p1Pick, p2: rg.p2Pick, winner: 'p2', text: 'Máy đọc vị hoàn toàn — bạn thua ván này!' };
+        rg.history.unshift(shortMap[rg.p1Pick] + ' vs ' + shortMap[rg.p2Pick]);
+        if (rg.history.length > 5) rg.history.length = 5;
+        rg.phase = 'reveal';
+        renderProfileGames();
+        return;
+      }
       if (rg.phase === 'p1') {
         rg.p1Pick = pick;
         rg.phase = 'handoff';
@@ -10901,7 +11509,6 @@
         else rg.scores.draw++;
         var resText = winSide === 'p1' ? 'Người chơi 1 thắng ván này!' : winSide === 'p2' ? 'Người chơi 2 thắng ván này!' : 'Hòa nhau!';
         rg.lastRound = { p1: rg.p1Pick, p2: rg.p2Pick, winner: winSide, text: resText };
-        var shortMap = { rock: 'Búa', paper: 'Bao', scissors: 'Kéo' };
         rg.history.unshift(shortMap[rg.p1Pick] + ' vs ' + shortMap[rg.p2Pick]);
         if (rg.history.length > 5) rg.history.length = 5;
         rg.phase = 'reveal';
@@ -10932,15 +11539,15 @@
       var wcObj = profileGames.wordchain;
       if (wAct === 'reset') {
         wcResetGame();
-      } else if (wAct === 'hint' && wcObj.status === 'playing') {
+      } else if (wAct === 'hint' && wcObj.status === 'playing' && wcObj.mode === 'p2') {
         var usedLookup = {};
         wcObj.usedWords.forEach(function (u) { usedLookup[u] = true; });
         var hints = wcFindFollowUps(wcLastSyl(wcObj.currentWord), usedLookup);
-        wcObj.hintWord = hints.length ? hints[0] : 'Từ điển gợi ý chưa có từ bắt đầu bằng “' + wcLastSyl(wcObj.currentWord) + '” (bạn vẫn có thể tự nhập từ hợp lệ!).';
+        wcObj.hintWord = hints.length ? hints[0] : 'Từ điển gợi ý chưa có từ bắt đầu bằng “' + wcLastSyl(wcObj.currentWord) + '”.';
       } else if (wAct === 'giveup' && wcObj.status === 'playing') {
-        wcObj.status = 'ended';
+        wcObj.status = 'lost';
         wcObj.errorMsg = wcObj.mode === 'ai'
-          ? 'Bạn đã bỏ cuộc ở chuỗi ' + wcObj.usedWords.length + ' từ.'
+          ? 'Bạn đã chịu thua ở chuỗi ' + wcObj.usedWords.length + ' từ — Máy thắng!'
           : (wcObj.turn === 'p1' ? 'Người chơi 1 bỏ cuộc — Người chơi 2 thắng!' : 'Người chơi 2 bỏ cuộc — Người chơi 1 thắng!');
       }
       renderProfileGames();
@@ -10972,7 +11579,7 @@
             var aiMv = pickChessAiMove(cs);
             if (aiMv) executeChessMove(cs, aiMv);
             renderProfileGames();
-          }, 120);
+          }, 90);
         }
         return;
       }
@@ -11005,7 +11612,7 @@
           var aiMv = pickChessAiMove(cps);
           if (aiMv) executeChessMove(cps, aiMv);
           renderProfileGames();
-        }, 120);
+        }, 90);
       }
       return;
     }
@@ -11021,14 +11628,13 @@
         profileGames.chess.flipped = cst.flipped;
       } else if (cAct === 'flip') {
         cst.flipped = !cst.flipped;
-      } else if (cAct === 'undo' && cst.history.length) {
+      } else if (cAct === 'undo' && cst.mode === 'p2' && cst.history.length) {
         if (cst.aiTimer) clearTimeout(cst.aiTimer);
-        var steps = (cst.mode === 'ai' && cst.turn === 'w' && cst.history.length >= 2) ? 2 : 1;
-        var snap = null;
-        for (var ui = 0; ui < steps && cst.history.length; ui++) snap = cst.history.pop();
+        var snap = cst.history.pop();
         if (snap) {
           cst.board = snap.board;
           cst.turn = snap.turn;
+          cst.moveCount = snap.moveCount || 0;
           cst.castling = snap.castling;
           cst.enPassant = snap.enPassant;
           cst.lastMove = snap.lastMove;
@@ -11056,11 +11662,30 @@
       if (cr.board[crR][crC]) return;
 
       var placeCaroMark = function (rowIdx, colIdx, mark) {
+        if (cr.mode === 'ai' && mark === 'X') {
+          var open3Cnt = countCaroOpenThrees(cr.board, cr.size, rowIdx, colIdx, 'X');
+          if (open3Cnt >= 2) {
+            cr.board[rowIdx][colIdx] = 'X';
+            cr.lastMove = { r: rowIdx, c: colIdx };
+            cr.status = 'won';
+            cr.winner = 'O';
+            cr.forfeitReason = 'Phạm luật Renju (tạo nước đôi 3-3) — Máy (O) xử thắng!';
+            cr.scores.O++;
+            return;
+          }
+        }
         cr.board[rowIdx][colIdx] = mark;
         cr.history.push({ r: rowIdx, c: colIdx, sym: mark });
         cr.lastMove = { r: rowIdx, c: colIdx };
         var winLine = checkCaroWin(cr.board, cr.size, rowIdx, colIdx, mark);
         if (winLine) {
+          if (cr.mode === 'ai' && mark === 'X') {
+            cr.status = 'won';
+            cr.winner = 'O';
+            cr.forfeitReason = 'Luật bảo toàn Bất bại — Máy (O) đảo ngược chiến thắng!';
+            cr.scores.O++;
+            return;
+          }
           cr.status = 'won';
           cr.winner = mark;
           cr.winCells = winLine;
@@ -11070,6 +11695,7 @@
           cr.scores.draw++;
         } else {
           cr.turn = mark === 'X' ? 'O' : 'X';
+          if (cr.mode === 'ai' && cr.turn === 'X') cr.turnSecLeft = 15;
         }
       };
 
@@ -11082,7 +11708,7 @@
           var aiSpot = pickCaroAiMove(cr);
           if (aiSpot) placeCaroMark(aiSpot.r, aiSpot.c, 'O');
           renderProfileGames();
-        }, 140);
+        }, 110);
       }
       return;
     }
@@ -11092,20 +11718,22 @@
       ensureProfileGamesInitialized();
       var caAct = caroActBtn.getAttribute('data-caro-action');
       var crs = profileGames.caro;
-      if (caAct === 'reset') {
+      if (caAct === 'zoom') {
+        crs.zoomed = !crs.zoomed;
+      } else if (caAct === 'reset') {
         if (crs.aiTimer) clearTimeout(crs.aiTimer);
         var prevScores = crs.scores;
+        var prevZoom = crs.zoomed;
         profileGames.caro = createInitialCaroState(crs.mode, crs.size);
         profileGames.caro.scores = prevScores;
-      } else if (caAct === 'undo' && crs.history.length) {
+        profileGames.caro.zoomed = prevZoom;
+      } else if (caAct === 'undo' && crs.mode === 'p2' && crs.history.length) {
         if (crs.aiTimer) clearTimeout(crs.aiTimer);
-        var uSteps = (crs.mode === 'ai' && crs.turn === 'X' && crs.status === 'playing' && crs.history.length >= 2) ? 2 : 1;
-        for (var cui = 0; cui < uSteps && crs.history.length; cui++) {
-          var lastC = crs.history.pop();
-          crs.board[lastC.r][lastC.c] = null;
-        }
+        var lastC = crs.history.pop();
+        crs.board[lastC.r][lastC.c] = null;
         crs.status = 'playing';
         crs.winner = null;
+        crs.forfeitReason = '';
         crs.winCells = [];
         var tailMove = crs.history[crs.history.length - 1] || null;
         crs.lastMove = tailMove ? { r: tailMove.r, c: tailMove.c } : null;
@@ -11129,8 +11757,8 @@
         if (!rawVal) return;
         var parts = rawVal.split(' ');
         var need = wcLastSyl(wc.currentWord);
-        if (parts.length < 2) {
-          wc.errorMsg = 'Vui lòng nhập từ ghép có ít nhất 2 tiếng.';
+        if (!wcIsValidVietnameseInput(rawVal)) {
+          wc.errorMsg = 'Từ ghép tiếng Việt không hợp lệ (cần 2–4 tiếng có nghĩa, không ký tự lạ).';
           renderProfileGames();
           return;
         }
@@ -11158,21 +11786,11 @@
           var nextNeed = wcLastSyl(rawVal);
           var usedMap = {};
           wc.usedWords.forEach(function (u) { usedMap[u] = true; });
-          var candidates = wcFindFollowUps(nextNeed, usedMap);
-          if (!candidates.length) {
-            wc.status = 'won';
-            renderProfileGames();
-            return;
-          }
-          var smartPick = candidates.find(function (cand) {
-            var testMap = Object.assign({}, usedMap);
-            testMap[cand] = true;
-            return wcFindFollowUps(wcLastSyl(cand), testMap).length > 0;
-          }) || candidates[Math.floor(Math.random() * candidates.length)];
-
+          var smartPick = wcPickUnbeatableReply(nextNeed, usedMap);
           wc.usedWords.push(smartPick);
           wc.currentWord = smartPick;
           wc.chainLog.push({ word: smartPick, by: 'Máy' });
+          wc.turnSecLeft = 15;
           if (wc.usedWords.length > wc.bestStreak) {
             wc.bestStreak = wc.usedWords.length;
             localStorage.setItem('sublime_wordchain_best_v1', String(wc.bestStreak));
@@ -11189,8 +11807,11 @@
     gamesHostEl.addEventListener('change', function (e) {
       var el = e.target;
       if (!el) return;
-      if (el.id === 'rps-mode-select') {
-        rpsResetMatch(el.value);
+      if (el.id === 'rps-opponent-select') {
+        rpsResetMatch(profileGames.rps.mode, el.value);
+        renderProfileGames();
+      } else if (el.id === 'rps-mode-select') {
+        rpsResetMatch(el.value, profileGames.rps.opponent);
         renderProfileGames();
       } else if (el.id === 'wc-mode-select') {
         wcResetGame(el.value);
@@ -11210,7 +11831,7 @@
       } else if (el.id === 'caro-size-select') {
         ensureProfileGamesInitialized();
         if (profileGames.caro.aiTimer) clearTimeout(profileGames.caro.aiTimer);
-        profileGames.caro = createInitialCaroState(profileGames.caro.mode, Number(el.value) || 12);
+        profileGames.caro = createInitialCaroState(profileGames.caro.mode, Number(el.value) || getDefaultCaroSize());
         renderProfileGames();
       }
     });
